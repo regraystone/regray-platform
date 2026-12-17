@@ -19,24 +19,24 @@ Each step unlocks the next one, so a role can act only when the inquiry has reac
 
 ## Roles
 
-Eleven business roles share the process, plus a system administrator. This is the full list of roles. Each person signs in with their own account, and each role sees only the inquiries and actions it needs.
+Eleven business roles share the process, plus a system administrator. This is the full list of roles. Each person signs in with their own account, and each role sees only the inquiries and actions it needs. The Administrator is the exception, with full control of the whole system.
 
 The "sales accounting manager" is named **Records Coordinator** here. This role checks the whole order before operations starts.
 
-| Role                     | Responsibility                                                                                                                                     | Hands over to                                                       |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Client                   | Chats, books showroom visits, sends inquiries and preorders, negotiates, approves quotations and schedules, pays                                   | Marketing (new inquiry), Accounting (after approving the quotation) |
-| Marketing                | Claims leads, records inquiries for clients, tracks each lead to qualified or lost, assigns sales and draftsman, books and assigns showroom visits | Sales and Draftsman                                                 |
-| Sales                    | Negotiates in the group chat, updates the inquiry status, books site visits, uploads quotations and revisions, approves showroom bookings          | Owner                                                               |
-| Draftsman                | Supports the negotiation with measurements and technical answers, prepares the drawings attached to the quotation                                  | Sales                                                               |
-| Owner                    | Approves or returns every quotation and revision before the client sees it, approves refunds                                                       | Client                                                              |
-| Accounting               | Requests the initial payment stated in the quotation, confirms payments, collects the balance, pays refunds                                        | Records Coordinator                                                 |
-| Records Coordinator      | Checks the quotation and payments, adds a note for operations if needed, approves the order, records approvals a client gives outside the app      | Operations Coordinator                                              |
-| Operations Coordinator   | Creates and uploads the job order                                                                                                                  | Supply Operations                                                   |
-| Supply Operations        | Manages inventory and preorders, releases the project's materials                                                                                  | Installation Coordinator                                            |
-| Installation Coordinator | Manages the installer list, checks installer schedules, assigns installers to the project                                                          | Project Coordinator                                                 |
-| Project Coordinator      | Schedules the delivery and target dates, updates project progress to completion                                                                    | Accounting                                                          |
-| Administrator            | Manages staff accounts, roles, catalog, holidays and settings, moves claimed leads, links client records to accounts                               | None                                                                |
+| Role                     | Responsibility                                                                                                                                                                       | Hands over to                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Client                   | Chats, books showroom visits, sends inquiries and preorders, negotiates, approves quotations and schedules, pays                                                                     | Marketing (new inquiry), Accounting (after approving the quotation) |
+| Marketing                | Claims leads, records inquiries for clients, tracks each lead to qualified or lost, assigns sales and draftsman, books and assigns showroom visits                                   | Sales and Draftsman                                                 |
+| Sales                    | Negotiates in the group chat, updates the inquiry status, books site visits, uploads quotations and revisions, approves showroom bookings                                            | Owner                                                               |
+| Draftsman                | Supports the negotiation with measurements and technical answers, prepares the drawings attached to the quotation                                                                    | Sales                                                               |
+| Owner                    | Approves or returns every quotation and revision before the client sees it, approves refunds                                                                                         | Client                                                              |
+| Accounting               | Requests the initial payment stated in the quotation, confirms payments, collects the balance, pays refunds                                                                          | Records Coordinator                                                 |
+| Records Coordinator      | Checks the quotation and payments, adds a note for operations if needed, approves the order, records approvals a client gives outside the app                                        | Operations Coordinator                                              |
+| Operations Coordinator   | Creates and uploads the job order                                                                                                                                                    | Supply Operations                                                   |
+| Supply Operations        | Manages inventory and preorders, releases the project's materials                                                                                                                    | Installation Coordinator                                            |
+| Installation Coordinator | Manages the installer list, checks installer schedules, assigns installers to the project                                                                                            | Project Coordinator                                                 |
+| Project Coordinator      | Schedules the delivery and target dates, updates project progress to completion                                                                                                      | Accounting                                                          |
+| Administrator            | Has full control: can open, change and approve everything. Also manages staff accounts, roles, catalog, holidays and settings, moves claimed leads, links client records to accounts | None                                                                |
 
 Installers are records managed by the Installation Coordinator. They have no login in this version.
 
@@ -149,7 +149,7 @@ _Diagram: Only an approved quotation crosses to the client (quotation approval �
 - A quotation is valid for 30 days unless it states another period. An expired quotation cannot be approved, so Sales sends a new revision.
 - Only one quotation waits for the owner at a time.
 - The owner must give a reason when returning a quotation. Sales corrects it and submits again.
-- When the owner is away, only the backup the owner has named can approve. The Administrator cannot.
+- When the owner is away, the backup the owner has named can approve. The Administrator can approve at any time.
 - A revision gets a new number (R1, R2, R3). Older versions stay readable and are marked as replaced.
 - While a revision waits for the owner, the client still sees the last approved version.
 - The client can approve only the latest approved version.
@@ -375,8 +375,9 @@ An inquiry cannot move forward until the approval for its current step is record
 
 - The client can approve the schedule or ask for another date, with a reason. The Project Coordinator then sends a new schedule.
 - Changing the dates or duration of an approved schedule needs the client’s approval again. The approved schedule stays in force until then.
-- When a client approves outside the app, by phone or on paper, only the Records Coordinator can record it, with proof.
-- Nobody can skip a gate, including the Administrator. Only the owner’s named backup can approve for the owner.
+- When a client approves outside the app, by phone or on paper, only the Records Coordinator or the Administrator can record it, with proof.
+- The Administrator can give any approval in this table. Apart from the Administrator, only the owner’s named backup can approve for the owner.
+- Every gate still needs a recorded approval, and the steps stay in order. An approval given by the Administrator is recorded under their own name and role, so it never looks like the owner, the client or another role gave it.
 
 ## Statuses
 
@@ -639,7 +640,7 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 | Manage brands, products, services, website projects, the price list and holidays | `catalog.manage`            | Administrator                                             |
 | Manage accounts, roles and settings                                              | `accounts.manage`           | Administrator                                             |
 
-In Regray, the Administrator passes every permission check automatically. The new project must not copy that for approvals, or the Administrator could skip the gates.
+The Administrator has every permission in this table, including the approvals, so the Roles column lists who else has each one. As in Regray, the Administrator passes every permission check automatically. The system still checks that the earlier steps are done, and the audit log records everything the Administrator changes or approves.
 
 ### What each role can open
 
@@ -647,7 +648,8 @@ In Regray, the Administrator passes every permission check automatically. The ne
 - **Marketing:** unclaimed leads, and the leads they own with their inquiries
 - **Sales and Draftsman:** inquiries they are assigned to
 - **Accounting through Project Coordinator:** every inquiry that has reached their step, and its history
-- **Owner and Administrator:** every inquiry. The Administrator cannot approve a quotation on the owner's behalf
+- **Owner:** every inquiry
+- **Administrator:** everything in the system, with the right to change and approve it
 
 ## Data model
 

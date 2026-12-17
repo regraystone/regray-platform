@@ -80,17 +80,53 @@ vendor/bin/sail composer require laravel/socialite
 
 ## Phase 2: Set up the AI
 
-1. Install Laravel Boost first. It adds the Wayfinder, Inertia and Tailwind skills for the packages it finds.
-2. Add Superpowers and Playwright. Use the design skills, such as UI UX Pro Max, only for the design work in Phases 3 and 4, so they do not change an approved layout.
-3. Add the rules below to `CLAUDE.md`, outside the part that Boost writes, because Boost replaces its own part when it updates.
-4. Open a new Claude Code session and test it with the prompt below.
+1. Install Laravel Boost first. It adds skills for the Laravel packages it finds, such as Wayfinder, Inertia, Tailwind, Fortify, Horizon, Socialite and Echo.
+2. When Boost asks about other packages, choose `spatie/laravel-permission`, so its skill is added too.
+3. Install the AI skills in the table below.
+4. Add the rules below to `AGENTS.md`, outside the part that Boost writes, because Boost replaces its own part when it updates. Claude Code reads this file.
+5. Open a new Claude Code session, so the new skills load, and test it with the prompt below.
 
 ```bash
 vendor/bin/sail composer require laravel/boost --dev
 vendor/bin/sail artisan boost:install
 ```
 
-Rules for `CLAUDE.md`. Change the file path to where you saved the documentation:
+Choose Sail when Boost asks, so its database tools can reach PostgreSQL.
+
+### Install the AI skills
+
+| Skill         | What it is for                               | When to use it                                                |
+| ------------- | -------------------------------------------- | ------------------------------------------------------------- |
+| Superpowers   | Planning, test-first coding and debugging    | Every feature in Phase 5                                      |
+| Playwright    | Testing the system in a browser              | Phases 5 and 6                                                |
+| UI UX Pro Max | Styles, colors, fonts and layout rules       | Phases 3 and 4 only, so it does not change an approved layout |
+| Ponytail      | Simpler code, by reusing what already exists | Phase 5                                                       |
+| Claude-Mem    | Remembering earlier work sessions            | All phases                                                    |
+
+Run these in the terminal, from the project folder:
+
+```bash
+claude plugin install superpowers@claude-plugins-official --scope project
+
+claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
+claude plugin install ui-ux-pro-max@ui-ux-pro-max-skill --scope project
+
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin install ponytail@ponytail --scope project
+
+npm install -g --prefix ~/.local @playwright/cli@latest
+playwright-cli install --skills
+
+npx claude-mem install --ide claude-code --provider claude --runtime worker
+npx claude-mem telemetry disable
+```
+
+- `--scope project` keeps a skill in this project only. Claude-Mem works in every project on the computer.
+- Keep Claude-Mem’s cloud sync off, so work notes stay on the computer. It uses the developer’s own Claude plan to write its notes.
+- When the designs are approved, turn off UI UX Pro Max with `claude plugin disable ui-ux-pro-max@ui-ux-pro-max-skill --scope project`.
+- Not installed: GSD Core and Browser Use, because Superpowers and Playwright already do their work, and Impeccable and Taste, because one design skill is enough. Graphify can be added when there is more code.
+
+Rules for `AGENTS.md`:
 
 ```text
 # Project rules
@@ -103,7 +139,10 @@ Rules for `CLAUDE.md`. Change the file path to where you saved the documentation
   If they disagree, or a design is missing, stop and ask.
 - Build one feature at a time, following the build order.
 - Check permissions on the server for every action, not only on the page.
-- Nobody can skip an approval gate, including the Administrator.
+- The Administrator can open, change and approve everything. Every other
+  role can give only its own approvals.
+- Every approval gate needs a recorded approval, under the name of the
+  person who really gave it. Steps stay in order.
 - Every change to a status, payment, stock or approval writes to the
   audit log in the same database transaction.
 - Use the table and column names in the data model section.
@@ -119,7 +158,7 @@ quotation, up to the job order. Name the role, the status and the
 approval for each step.
 ```
 
-The answer should name Accounting, then the Records Coordinator, then the Operations Coordinator. If it does not, check the file path in `CLAUDE.md`.
+The answer should name Accounting, then the Records Coordinator, then the Operations Coordinator. If it does not, check the file path in `AGENTS.md`.
 
 ## Phase 3: Design system (made outside)
 
@@ -307,6 +346,6 @@ For the first two weeks, check errors, failed payments and unsent emails every d
 ## Start here
 
 - [ ] Finish the Phase 1 checklist.
-- [ ] Install Boost, Superpowers and Playwright.
+- [ ] Install Boost and the AI skills in Phase 2.
 - [ ] In Claude Design, make the design system and the screens for step 1, then save them in the project.
 - [ ] Turn the design system into code, then build the first feature: roles and permissions.

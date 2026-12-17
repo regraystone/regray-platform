@@ -43,3 +43,5 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
