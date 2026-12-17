@@ -13,7 +13,7 @@ This system takes a stone project from first inquiry to completed installation, 
 
 An inquiry passes through thirteen steps and ten staff roles. The owner approves every quotation before the client sees it, and operations starts only after payment and order verification. The client approves the quotation and the schedule, then pays the remaining balance when the Project Coordinator marks the work as completed.
 
-*Diagram: Thirteen steps and one owner gate, from first contact to final payment (end-to-end flow · 13 steps)*
+_Diagram: Thirteen steps and one owner gate, from first contact to final payment (end-to-end flow · 13 steps)_
 
 Each step unlocks the next one, so a role can act only when the inquiry has reached its stage.
 
@@ -23,20 +23,20 @@ Eleven business roles share the process, plus a system administrator. This is th
 
 The "sales accounting manager" is named **Records Coordinator** here. This role checks the whole order before operations starts.
 
-| Role | Responsibility | Hands over to |
-| --- | --- | --- |
-| Client | Chats, books showroom visits, sends inquiries and preorders, negotiates, approves quotations and schedules, pays | Marketing (new inquiry), Accounting (after approving the quotation) |
-| Marketing | Claims leads, records inquiries for clients, tracks each lead to qualified or lost, assigns sales and draftsman, books and assigns showroom visits | Sales and Draftsman |
-| Sales | Negotiates in the group chat, updates the inquiry status, books site visits, uploads quotations and revisions, approves showroom bookings | Owner |
-| Draftsman | Supports the negotiation with measurements and technical answers, prepares the drawings attached to the quotation | Sales |
-| Owner | Approves or returns every quotation and revision before the client sees it, approves refunds | Client |
-| Accounting | Requests the initial payment stated in the quotation, confirms payments, collects the balance, pays refunds | Records Coordinator |
-| Records Coordinator | Checks the quotation and payments, adds a note for operations if needed, approves the order, records approvals a client gives outside the app | Operations Coordinator |
-| Operations Coordinator | Creates and uploads the job order | Supply Operations |
-| Supply Operations | Manages inventory and preorders, releases the project's materials | Installation Coordinator |
-| Installation Coordinator | Manages the installer list, checks installer schedules, assigns installers to the project | Project Coordinator |
-| Project Coordinator | Schedules the delivery and target dates, updates project progress to completion | Accounting |
-| Administrator | Manages staff accounts, roles, catalog, holidays and settings, moves claimed leads, links client records to accounts | None |
+| Role                     | Responsibility                                                                                                                                     | Hands over to                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Client                   | Chats, books showroom visits, sends inquiries and preorders, negotiates, approves quotations and schedules, pays                                   | Marketing (new inquiry), Accounting (after approving the quotation) |
+| Marketing                | Claims leads, records inquiries for clients, tracks each lead to qualified or lost, assigns sales and draftsman, books and assigns showroom visits | Sales and Draftsman                                                 |
+| Sales                    | Negotiates in the group chat, updates the inquiry status, books site visits, uploads quotations and revisions, approves showroom bookings          | Owner                                                               |
+| Draftsman                | Supports the negotiation with measurements and technical answers, prepares the drawings attached to the quotation                                  | Sales                                                               |
+| Owner                    | Approves or returns every quotation and revision before the client sees it, approves refunds                                                       | Client                                                              |
+| Accounting               | Requests the initial payment stated in the quotation, confirms payments, collects the balance, pays refunds                                        | Records Coordinator                                                 |
+| Records Coordinator      | Checks the quotation and payments, adds a note for operations if needed, approves the order, records approvals a client gives outside the app      | Operations Coordinator                                              |
+| Operations Coordinator   | Creates and uploads the job order                                                                                                                  | Supply Operations                                                   |
+| Supply Operations        | Manages inventory and preorders, releases the project's materials                                                                                  | Installation Coordinator                                            |
+| Installation Coordinator | Manages the installer list, checks installer schedules, assigns installers to the project                                                          | Project Coordinator                                                 |
+| Project Coordinator      | Schedules the delivery and target dates, updates project progress to completion                                                                    | Accounting                                                          |
+| Administrator            | Manages staff accounts, roles, catalog, holidays and settings, moves claimed leads, links client records to accounts                               | None                                                                |
 
 Installers are records managed by the Installation Coordinator. They have no login in this version.
 
@@ -48,12 +48,12 @@ An inquiry starts with the client or with Marketing, and Marketing claims the le
 
 ### Ways in
 
-| Entry point | What happens | Who claims it |
-| --- | --- | --- |
-| Public Regray chat | The client signs in and messages the Regray team inbox. A lead opens on the first message. | Any Marketing user, by claiming the chat |
-| Inquiry form | The client sends an inquiry without chatting first. It enters the unclaimed list. | Any Marketing user, by claiming the inquiry |
-| Showroom booking | The client books a showroom visit. If they have no lead yet, one opens in the unclaimed list. | Any Marketing user, by claiming the lead |
-| Outside the app | Marketing records a walk-in, phone, email or social media inquiry for the client. | The Marketing user who records it |
+| Entry point        | What happens                                                                                  | Who claims it                               |
+| ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Public Regray chat | The client signs in and messages the Regray team inbox. A lead opens on the first message.    | Any Marketing user, by claiming the chat    |
+| Inquiry form       | The client sends an inquiry without chatting first. It enters the unclaimed list.             | Any Marketing user, by claiming the inquiry |
+| Showroom booking   | The client books a showroom visit. If they have no lead yet, one opens in the unclaimed list. | Any Marketing user, by claiming the lead    |
+| Outside the app    | Marketing records a walk-in, phone, email or social media inquiry for the client.             | The Marketing user who records it           |
 
 ### Claiming
 
@@ -67,14 +67,14 @@ An inquiry starts with the client or with Marketing, and Marketing claims the le
 
 One inquiry holds one to five projects at the same site, such as a kitchen counter, a lobby wall and a dining table. The client enters the site details once, then adds each project.
 
-| Shared by the whole inquiry | Entered for each project |
-| --- | --- |
-| Client name, contact details and company | Project name |
-| Site address, picked from the client’s saved addresses, or pickup | Service, such as flooring or countertop |
-| Property type | Stones or furniture, with size, thickness, finish, edge profile and quantity |
-| Target date | Preferred brands, or a request for Regray to recommend a stone |
-| Source: chat, form, showroom booking, walk-in, phone, email or social media | Notes |
-|  | Files: drawings, site photos and reference images |
+| Shared by the whole inquiry                                                 | Entered for each project                                                     |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Client name, contact details and company                                    | Project name                                                                 |
+| Site address, picked from the client’s saved addresses, or pickup           | Service, such as flooring or countertop                                      |
+| Property type                                                               | Stones or furniture, with size, thickness, finish, edge profile and quantity |
+| Target date                                                                 | Preferred brands, or a request for Regray to recommend a stone               |
+| Source: chat, form, showroom booking, walk-in, phone, email or social media | Notes                                                                        |
+|                                                                             | Files: drawings, site photos and reference images                            |
 
 - All projects in an inquiry share one sales person, draftsman, group chat, quotation, payment, job order and inquiry status.
 - Work at a different site needs a separate inquiry.
@@ -136,7 +136,7 @@ A site visit is for checking and measuring the client’s site before the quotat
 
 The owner approves every quotation, including revisions, before the client can see it. Approval is what moves the inquiry to **Quoted**.
 
-*Diagram: Only an approved quotation crosses to the client (quotation approval · the first quotation and every revision follow the same path)*
+_Diagram: Only an approved quotation crosses to the client (quotation approval · the first quotation and every revision follow the same path)_
 
 ### Rules
 
@@ -163,14 +163,14 @@ The owner approves every quotation, including revisions, before the client can s
 
 The new system creates its own quotation letter as a PDF. Regray’s quotation template is the sample for its layout and wording.
 
-| Part | What it shows |
-| --- | --- |
-| Cover | Client, subject, date, location, the sales person and draftsman, and an opening message |
-| Scope | Each project with its photo, stones, price table and subtotal |
-| Cost summary | Subtotals, discount, delivery and installation fees, 12% VAT, the total and the loyalty points used |
-| Payment scheme | The initial payment and balance entered for this quotation |
-| Other terms | Delivery time, delivery and unloading rules, extra charges, projects outside Metro Manila, how long the quotation is valid, and bank details |
-| Signatures | The owner, and the client under Conforme |
+| Part           | What it shows                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cover          | Client, subject, date, location, the sales person and draftsman, and an opening message                                                      |
+| Scope          | Each project with its photo, stones, price table and subtotal                                                                                |
+| Cost summary   | Subtotals, discount, delivery and installation fees, 12% VAT, the total and the loyalty points used                                          |
+| Payment scheme | The initial payment and balance entered for this quotation                                                                                   |
+| Other terms    | Delivery time, delivery and unloading rules, extra charges, projects outside Metro Manila, how long the quotation is valid, and bank details |
+| Signatures     | The owner, and the client under Conforme                                                                                                     |
 
 - The sample prints fixed payment percentages. The new letter does not, because the payment scheme comes from each quotation.
 - The other terms start from the sample’s wording. The Administrator can edit them in settings, so a new rate or bank account needs no code change.
@@ -193,12 +193,12 @@ A paid inquiry keeps its current status while the revision is being approved. Th
 
 The examples use a first total of ₱100,000 and a quotation that asks for half as the initial payment.
 
-| Case | Example | What happens |
-| --- | --- | --- |
-| Higher total, initial payment made | Paid ₱50,000. New total is ₱110,000 | The initial payment becomes ₱55,000. The client pays the missing ₱5,000 before the inquiry can proceed. The balance is ₱55,000 |
-| Higher total, already paid in full | Paid ₱100,000. New total is ₱110,000 | The payment status goes back to Partially paid. The ₱10,000 is collected as the balance after completion |
-| Lower total, balance remains | Paid ₱50,000. New total is ₱90,000 | The balance becomes ₱40,000. Nothing is returned |
-| Lower total than the amount paid | Paid ₱100,000. New total is ₱90,000 | The client gets ₱10,000 back |
+| Case                               | Example                              | What happens                                                                                                                   |
+| ---------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Higher total, initial payment made | Paid ₱50,000. New total is ₱110,000  | The initial payment becomes ₱55,000. The client pays the missing ₱5,000 before the inquiry can proceed. The balance is ₱55,000 |
+| Higher total, already paid in full | Paid ₱100,000. New total is ₱110,000 | The payment status goes back to Partially paid. The ₱10,000 is collected as the balance after completion                       |
+| Lower total, balance remains       | Paid ₱50,000. New total is ₱90,000   | The balance becomes ₱40,000. Nothing is returned                                                                               |
+| Lower total than the amount paid   | Paid ₱100,000. New total is ₱90,000  | The client gets ₱10,000 back                                                                                                   |
 
 - The revision shows the new initial payment, and any amount the client must add or will get back.
 - When more initial payment is due, Accounting sends a payment request for it. The inquiry keeps its status but cannot move to the next step until the amount is confirmed.
@@ -216,14 +216,15 @@ Accounting confirms the initial payment, then the Records Coordinator checks the
 3. The client pays either the full initial amount or the full amount, online or in person. The inquiry does not move forward until the full initial amount is received.
 4. Accounting confirms the payment, and both the inquiry and payment status move to **Partially paid** or **Fully paid**.
 
-   Partially paid means the initial payment is complete but a balance remains on the inquiry’s total.
+    Partially paid means the initial payment is complete but a balance remains on the inquiry’s total.
+
 5. The system reserves the inquiry’s stock as soon as the initial payment is confirmed, so two clients cannot be promised the same slab.
 6. The order goes to the Records Coordinator for checking.
 
-| Channel | Methods | How it is confirmed |
-| --- | --- | --- |
-| Online, through PayMongo | Card, GCash, Maya, QR Ph | PayMongo notifies the system, which records the payment and posts a receipt card |
-| In person | Cash, bank transfer, check | Accounting enters the amount, method, reference number and date, and attaches the receipt |
+| Channel                  | Methods                    | How it is confirmed                                                                       |
+| ------------------------ | -------------------------- | ----------------------------------------------------------------------------------------- |
+| Online, through PayMongo | Card, GCash, Maya, QR Ph   | PayMongo notifies the system, which records the payment and posts a receipt card          |
+| In person                | Cash, bank transfer, check | Accounting enters the amount, method, reference number and date, and attaches the receipt |
 
 The browser returning from PayMongo never counts as payment. Only the signed PayMongo notification does. A check counts once it clears.
 
@@ -330,18 +331,18 @@ The first version has no rule for a client who cancels a preorder after paying. 
 
 A showroom visit is booked by the client or by Marketing. The client’s lead must be claimed before a sales person is assigned, and the sales person then approves the visit. A booking is separate from the inquiry stages, so it can happen before or during an inquiry.
 
-*Diagram: Only the Marketing user who claimed the lead assigns Sales (showroom booking · booked by the client or Marketing)*
+_Diagram: Only the Marketing user who claimed the lead assigns Sales (showroom booking · booked by the client or Marketing)_
 
 ### Booking status
 
-| Status | When | Client sees |
-| --- | --- | --- |
-| Pending | The client booked, or Sales declined. Waiting for the lead to be claimed or the lead owner to assign | Pending |
-| Awaiting sales | The lead owner assigned a sales person | Pending |
-| Confirmed | The sales person approved. The booking is ready | Confirmed |
-| Attended | Sales marked that the client came | Attended |
-| Cancelled | The client or Marketing cancelled, or the client did not attend | Cancelled |
-| Expired | The visit time passed before Sales approved | Expired |
+| Status         | When                                                                                                 | Client sees |
+| -------------- | ---------------------------------------------------------------------------------------------------- | ----------- |
+| Pending        | The client booked, or Sales declined. Waiting for the lead to be claimed or the lead owner to assign | Pending     |
+| Awaiting sales | The lead owner assigned a sales person                                                               | Pending     |
+| Confirmed      | The sales person approved. The booking is ready                                                      | Confirmed   |
+| Attended       | Sales marked that the client came                                                                    | Attended    |
+| Cancelled      | The client or Marketing cancelled, or the client did not attend                                      | Cancelled   |
+| Expired        | The visit time passed before Sales approved                                                          | Expired     |
 
 ### Rules
 
@@ -360,17 +361,17 @@ A showroom visit is booked by the client or by Marketing. The client’s lead mu
 
 An inquiry cannot move forward until the approval for its current step is recorded. The system blocks the next step and shows who it is waiting for.
 
-| Approval needed | Given by | Blocked until then |
-| --- | --- | --- |
-| Site visit date, if a visit is needed | Client | The site visit |
-| Quotation or revision | Owner | Showing it to the client |
-| Quotation and its drawings | Client | Payment, order verification and every step after |
-| Initial payment | Accounting | Order verification |
-| Added initial payment, if a revision raises it | Accounting | The inquiry’s next step |
-| Order verification | Records Coordinator | Job order |
-| Schedule | Client | Production, delivery and installation |
-| Finished work | Project Coordinator | Completed status and the balance payment request |
-| Refund | Owner | Paying the refund |
+| Approval needed                                | Given by            | Blocked until then                               |
+| ---------------------------------------------- | ------------------- | ------------------------------------------------ |
+| Site visit date, if a visit is needed          | Client              | The site visit                                   |
+| Quotation or revision                          | Owner               | Showing it to the client                         |
+| Quotation and its drawings                     | Client              | Payment, order verification and every step after |
+| Initial payment                                | Accounting          | Order verification                               |
+| Added initial payment, if a revision raises it | Accounting          | The inquiry’s next step                          |
+| Order verification                             | Records Coordinator | Job order                                        |
+| Schedule                                       | Client              | Production, delivery and installation            |
+| Finished work                                  | Project Coordinator | Completed status and the balance payment request |
+| Refund                                         | Owner               | Paying the refund                                |
 
 - The client can approve the schedule or ask for another date, with a reason. The Project Coordinator then sends a new schedule.
 - Changing the dates or duration of an approved schedule needs the client’s approval again. The approved schedule stays in force until then.
@@ -383,12 +384,12 @@ Each inquiry has one inquiry status and one payment status. The lead has its own
 
 ### Lead status
 
-| Status | Set by | When |
-| --- | --- | --- |
-| Unclaimed | System | The client chats, sends an inquiry or books a showroom visit |
-| Claimed | System | A Marketing user claims it |
+| Status    | Set by    | When                                                            |
+| --------- | --------- | --------------------------------------------------------------- |
+| Unclaimed | System    | The client chats, sends an inquiry or books a showroom visit    |
+| Claimed   | System    | A Marketing user claims it                                      |
 | Qualified | Marketing | The lead is worth a quotation. Sales and draftsman are assigned |
-| Lost | Marketing | The lead will not proceed. A reason is required |
+| Lost      | Marketing | The lead will not proceed. A reason is required                 |
 
 ### Inquiry status
 
@@ -396,42 +397,42 @@ An inquiry shows one status at a time, from first inquiry to completion. The sys
 
 The status covers every project in the inquiry. It moves forward when the last project reaches that step, so the inquiry is Completed only when all of its projects are done.
 
-| Status | Set by | When | Client sees |
-| --- | --- | --- | --- |
-| Pending | System | The inquiry is created and the lead is not yet qualified | Pending |
-| Negotiation | System | The lead is qualified and staff are assigned | Negotiation |
-| Site visited | Sales | The team has visited the site during the negotiation | Site visited |
-| For approval | System | Sales submits a quotation or revision | Negotiation |
-| Quoted | System | The owner approves the quotation | Quoted |
-| For revision | Sales or Client | The client asks for changes | For revision |
-| Awaiting payment | System | The client approves the quotation | Awaiting initial payment |
-| Partially paid | System | Accounting confirms the initial payment and a balance remains. The Records Coordinator checks the order | Partially paid |
-| Fully paid | System | Accounting confirms payment of the full amount. The Records Coordinator checks the order | Fully paid |
-| For job order | System | The Records Coordinator approves the order | Order confirmed |
-| Preparing materials | System | The job order is uploaded | Preparing materials |
-| Sourcing | System | The order has a preorder stone that has not arrived yet | Sourcing |
-| Materials ready | System | All materials are released | Preparing materials |
-| Not started | System | Installers are assigned, or none are needed. Waiting for the client to approve the schedule | Not started |
-| Production | Project Coordinator | The client has approved the schedule, and the stone is being cut, finished or built into furniture | Production |
-| For delivery | Project Coordinator | The order is ready and waiting for its delivery or pickup date | For delivery |
-| For installation | Project Coordinator | The order is on site and waiting for the installers | For installation |
-| Ongoing | Project Coordinator | Installers are working on site | Ongoing |
-| Delayed | Project Coordinator | A target date will be missed. A reason is required | Delayed |
-| Completed | Project Coordinator | Every project in the inquiry is finished | Completed |
-| On hold | Sales or Project Coordinator | Work pauses. A reason is required | On hold |
-| For refund | Sales | The client asks for a refund after paying | For refund |
-| Cancelled | Client, Sales or System | The client cancels or declines, the lead is lost, Sales cancels an unpaid inquiry, or the approved refund is paid | Cancelled |
+| Status              | Set by                       | When                                                                                                              | Client sees              |
+| ------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Pending             | System                       | The inquiry is created and the lead is not yet qualified                                                          | Pending                  |
+| Negotiation         | System                       | The lead is qualified and staff are assigned                                                                      | Negotiation              |
+| Site visited        | Sales                        | The team has visited the site during the negotiation                                                              | Site visited             |
+| For approval        | System                       | Sales submits a quotation or revision                                                                             | Negotiation              |
+| Quoted              | System                       | The owner approves the quotation                                                                                  | Quoted                   |
+| For revision        | Sales or Client              | The client asks for changes                                                                                       | For revision             |
+| Awaiting payment    | System                       | The client approves the quotation                                                                                 | Awaiting initial payment |
+| Partially paid      | System                       | Accounting confirms the initial payment and a balance remains. The Records Coordinator checks the order           | Partially paid           |
+| Fully paid          | System                       | Accounting confirms payment of the full amount. The Records Coordinator checks the order                          | Fully paid               |
+| For job order       | System                       | The Records Coordinator approves the order                                                                        | Order confirmed          |
+| Preparing materials | System                       | The job order is uploaded                                                                                         | Preparing materials      |
+| Sourcing            | System                       | The order has a preorder stone that has not arrived yet                                                           | Sourcing                 |
+| Materials ready     | System                       | All materials are released                                                                                        | Preparing materials      |
+| Not started         | System                       | Installers are assigned, or none are needed. Waiting for the client to approve the schedule                       | Not started              |
+| Production          | Project Coordinator          | The client has approved the schedule, and the stone is being cut, finished or built into furniture                | Production               |
+| For delivery        | Project Coordinator          | The order is ready and waiting for its delivery or pickup date                                                    | For delivery             |
+| For installation    | Project Coordinator          | The order is on site and waiting for the installers                                                               | For installation         |
+| Ongoing             | Project Coordinator          | Installers are working on site                                                                                    | Ongoing                  |
+| Delayed             | Project Coordinator          | A target date will be missed. A reason is required                                                                | Delayed                  |
+| Completed           | Project Coordinator          | Every project in the inquiry is finished                                                                          | Completed                |
+| On hold             | Sales or Project Coordinator | Work pauses. A reason is required                                                                                 | On hold                  |
+| For refund          | Sales                        | The client asks for a refund after paying                                                                         | For refund               |
+| Cancelled           | Client, Sales or System      | The client cancels or declines, the lead is lost, Sales cancels an unpaid inquiry, or the approved refund is paid | Cancelled                |
 
 Sales updates the status up to the client's approval, and sets For refund. The Project Coordinator updates it from **Production** to Completed. The balance is paid after completion and changes only the payment status, so the inquiry stays at Completed. After On hold or Delayed, the inquiry goes back to the status it had before.
 
 ### Payment status
 
-| Status | Meaning |
-| --- | --- |
-| Awaiting | Payment requested, nothing received |
-| Partially paid | Some of the total is confirmed |
-| Fully paid | The whole total is confirmed |
-| Refunded | The approved refund was paid back to the client |
+| Status         | Meaning                                         |
+| -------------- | ----------------------------------------------- |
+| Awaiting       | Payment requested, nothing received             |
+| Partially paid | Some of the total is confirmed                  |
+| Fully paid     | The whole total is confirmed                    |
+| Refunded       | The approved refund was paid back to the client |
 
 ## Feature requirements
 
@@ -441,14 +442,14 @@ These are the modules behind the process. Intake, quotation and payment rules ar
 
 Anyone can browse the website without signing in. It carries over Regray’s current pages.
 
-| Page | What it shows |
-| --- | --- |
-| Home | Regray, its brands and its latest finished projects |
-| Our brands | Every brand, each with its own page, company profile, stones and furniture |
-| Stone and furniture pages | Photos, sizes, finishes and details of each product |
-| Showroom | Location and visiting hours |
-| About, News, Rewards, Contact | Company story, finished projects, the points program and contact details |
-| Terms, Privacy, Refund policy | The legal pages, updated to the new payment and refund rules |
+| Page                          | What it shows                                                              |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| Home                          | Regray, its brands and its latest finished projects                        |
+| Our brands                    | Every brand, each with its own page, company profile, stones and furniture |
+| Stone and furniture pages     | Photos, sizes, finishes and details of each product                        |
+| Showroom                      | Location and visiting hours                                                |
+| About, News, Rewards, Contact | Company story, finished projects, the points program and contact details   |
+| Terms, Privacy, Refund policy | The legal pages, updated to the new payment and refund rules               |
 
 - A visitor signs in or registers to chat, send an inquiry, preorder, book a visit or save a product.
 - Signed-in clients can save products into folders and keep their addresses for the next inquiry.
@@ -500,11 +501,11 @@ Clients keep an address book, the way TikTok Shop does, so they do not type the 
 
 Three legal pages are open to everyone on the website. Regray already has all three, so the new system starts from them and changes what no longer matches.
 
-| Page | What it covers | What must change from Regray |
-| --- | --- | --- |
-| Terms & Conditions | Accounts, inquiries, quotations, prices and VAT, payment, delivery and installation, natural stone variation, cancellation, visits, loyalty points, governing law | Replace the fixed 100%, or 70% and 30%, with the payment terms stated in the client’s quotation. Add preorders, the client’s approval of the schedule, and the automatic use of loyalty points |
-| Privacy Policy | What personal data is collected, why, who receives it, how long it is kept, and the client’s rights under the Data Privacy Act of 2012 | Add saved addresses, the contact person at the site, and Mapbox as a service that receives map searches and locations |
-| Return & Refund Policy | Cancelling before and after payment, items that cannot be returned, defects, and how refunds are paid | Add that the owner approves every refund, and that the client gets the difference back when a revision lowers the total below what they paid. The rule for cancelled preorders comes later |
+| Page                   | What it covers                                                                                                                                                    | What must change from Regray                                                                                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terms & Conditions     | Accounts, inquiries, quotations, prices and VAT, payment, delivery and installation, natural stone variation, cancellation, visits, loyalty points, governing law | Replace the fixed 100%, or 70% and 30%, with the payment terms stated in the client’s quotation. Add preorders, the client’s approval of the schedule, and the automatic use of loyalty points |
+| Privacy Policy         | What personal data is collected, why, who receives it, how long it is kept, and the client’s rights under the Data Privacy Act of 2012                            | Add saved addresses, the contact person at the site, and Mapbox as a service that receives map searches and locations                                                                          |
+| Return & Refund Policy | Cancelling before and after payment, items that cannot be returned, defects, and how refunds are paid                                                             | Add that the owner approves every refund, and that the client gets the difference back when a revision lowers the total below what they paid. The rule for cancelled preorders comes later     |
 
 - A client must tick **I agree to the Terms & Conditions** to register, including with Google. The box starts empty, and the Terms open without losing what they typed.
 - The system records which version they agreed to, the date and time, and the IP address. These records are never changed or deleted.
@@ -563,12 +564,12 @@ Three legal pages are open to everyone on the website. Regray already has all th
 
 The tiers and rates are the same as in Regray. Once a client has at least 1,000 points, they are used automatically on the next order, with no request and no approval.
 
-| Tier | Lifetime purchases from | Earns back |
-| --- | --- | --- |
-| Silver | ₱0 | 1% |
-| Gold | ₱1,000,000 | 1.5% |
-| Platinum | ₱5,000,000 | 2% |
-| Black | ₱10,000,000 | 3% |
+| Tier     | Lifetime purchases from | Earns back |
+| -------- | ----------------------- | ---------- |
+| Silver   | ₱0                      | 1%         |
+| Gold     | ₱1,000,000              | 1.5%       |
+| Platinum | ₱5,000,000              | 2%         |
+| Black    | ₱10,000,000             | 3%         |
 
 - Silver earns one point for every ₱25. Each point is worth ₱0.25.
 - Points are credited only when the inquiry is both Completed and fully paid, and removed if it is refunded.
@@ -590,52 +591,52 @@ The tiers and rates are the same as in Regray. Once a client has at least 1,000 
 
 Permissions are granted to roles with Spatie, never to a user directly. Code checks the permission, so a role can be renamed without changing code.
 
-| Action | Permission | Roles |
-| --- | --- | --- |
-| Claim a lead | `leads.claim` | Marketing |
-| Move a claimed lead to another Marketing user | `leads.reassign` | Administrator |
-| Link a client record to a new account | `clients.link` | Administrator |
-| Mark a lead qualified or lost | `leads.update` | Marketing |
-| Create an inquiry | `inquiries.create` | Client, Marketing |
-| Save products and manage folders | `saved.manage` | Client |
-| Manage saved addresses | `addresses.manage` | Client |
-| Assign sales and draftsman | `inquiries.assign-staff` | Marketing |
-| Replace the assigned sales person or draftsman | `inquiries.replace-staff` | Administrator |
-| Edit inquiry details until the client approves the quotation | `inquiries.edit` | Client, Marketing, Sales |
-| Cancel an unpaid inquiry | `inquiries.cancel` | Client until they approve the quotation, Sales after that |
-| Update the status during negotiation | `inquiries.status.sales` | Sales |
-| Upload drawings | `drawings.upload` | Draftsman |
-| Submit or withdraw a quotation | `quotations.submit` | Sales |
-| Approve or return a quotation | `quotations.decide` | Owner, or their named backup |
-| Name a backup approver | `approvals.name-backup` | Owner |
-| Accept, decline or ask to revise a quotation | `quotations.respond` | Client |
-| Request and record payments, pay approved refunds | `payments.manage` | Accounting |
-| Pay online | `payments.pay` | Client |
-| Request a refund for a client | `refunds.request` | Sales |
-| Approve or decline a refund | `refunds.decide` | Owner, or their named backup |
-| Verify an order and add a note | `orders.verify` | Records Coordinator |
-| Record an approval a client gave outside the app | `approvals.record` | Records Coordinator |
-| Create a job order | `job-orders.create` | Operations Coordinator |
-| Manage stock and preorders | `inventory.manage` | Supply Operations |
-| Release materials | `materials.release` | Supply Operations |
-| Manage installers | `installers.manage` | Installation Coordinator |
-| Assign installers | `installers.assign` | Installation Coordinator |
-| Ask for an installer to be reassigned | `installers.request-change` | Project Coordinator |
-| Book a showroom visit | `bookings.create` | Client, Marketing |
-| Change or cancel a booking | `bookings.update` | Client, Marketing |
-| Assign a booking to Sales | `bookings.assign` | Marketing, lead owner only |
-| Approve or decline a booking | `bookings.confirm` | Sales |
-| Mark a booking attended or not attended | `bookings.attend` | Sales |
-| Book or change a site visit | `site-visits.manage` | Sales |
-| Confirm a site visit or ask for another date | `site-visits.respond` | Client |
-| Set project schedules | `schedules.manage` | Project Coordinator |
-| Approve a schedule or ask for another date | `schedules.respond` | Client |
-| Update project progress and mark an inquiry Completed | `inquiries.status.project` | Project Coordinator |
-| Draft a quotation with AI | `ai.quotations` | Sales |
-| Ask AI for analytics | `ai.analytics` | Owner, Sales, Accounting |
-| View audit logs | `audit.view` | Owner, Administrator |
-| Manage brands, products, services, website projects, the price list and holidays | `catalog.manage` | Administrator |
-| Manage accounts, roles and settings | `accounts.manage` | Administrator |
+| Action                                                                           | Permission                  | Roles                                                     |
+| -------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------- |
+| Claim a lead                                                                     | `leads.claim`               | Marketing                                                 |
+| Move a claimed lead to another Marketing user                                    | `leads.reassign`            | Administrator                                             |
+| Link a client record to a new account                                            | `clients.link`              | Administrator                                             |
+| Mark a lead qualified or lost                                                    | `leads.update`              | Marketing                                                 |
+| Create an inquiry                                                                | `inquiries.create`          | Client, Marketing                                         |
+| Save products and manage folders                                                 | `saved.manage`              | Client                                                    |
+| Manage saved addresses                                                           | `addresses.manage`          | Client                                                    |
+| Assign sales and draftsman                                                       | `inquiries.assign-staff`    | Marketing                                                 |
+| Replace the assigned sales person or draftsman                                   | `inquiries.replace-staff`   | Administrator                                             |
+| Edit inquiry details until the client approves the quotation                     | `inquiries.edit`            | Client, Marketing, Sales                                  |
+| Cancel an unpaid inquiry                                                         | `inquiries.cancel`          | Client until they approve the quotation, Sales after that |
+| Update the status during negotiation                                             | `inquiries.status.sales`    | Sales                                                     |
+| Upload drawings                                                                  | `drawings.upload`           | Draftsman                                                 |
+| Submit or withdraw a quotation                                                   | `quotations.submit`         | Sales                                                     |
+| Approve or return a quotation                                                    | `quotations.decide`         | Owner, or their named backup                              |
+| Name a backup approver                                                           | `approvals.name-backup`     | Owner                                                     |
+| Accept, decline or ask to revise a quotation                                     | `quotations.respond`        | Client                                                    |
+| Request and record payments, pay approved refunds                                | `payments.manage`           | Accounting                                                |
+| Pay online                                                                       | `payments.pay`              | Client                                                    |
+| Request a refund for a client                                                    | `refunds.request`           | Sales                                                     |
+| Approve or decline a refund                                                      | `refunds.decide`            | Owner, or their named backup                              |
+| Verify an order and add a note                                                   | `orders.verify`             | Records Coordinator                                       |
+| Record an approval a client gave outside the app                                 | `approvals.record`          | Records Coordinator                                       |
+| Create a job order                                                               | `job-orders.create`         | Operations Coordinator                                    |
+| Manage stock and preorders                                                       | `inventory.manage`          | Supply Operations                                         |
+| Release materials                                                                | `materials.release`         | Supply Operations                                         |
+| Manage installers                                                                | `installers.manage`         | Installation Coordinator                                  |
+| Assign installers                                                                | `installers.assign`         | Installation Coordinator                                  |
+| Ask for an installer to be reassigned                                            | `installers.request-change` | Project Coordinator                                       |
+| Book a showroom visit                                                            | `bookings.create`           | Client, Marketing                                         |
+| Change or cancel a booking                                                       | `bookings.update`           | Client, Marketing                                         |
+| Assign a booking to Sales                                                        | `bookings.assign`           | Marketing, lead owner only                                |
+| Approve or decline a booking                                                     | `bookings.confirm`          | Sales                                                     |
+| Mark a booking attended or not attended                                          | `bookings.attend`           | Sales                                                     |
+| Book or change a site visit                                                      | `site-visits.manage`        | Sales                                                     |
+| Confirm a site visit or ask for another date                                     | `site-visits.respond`       | Client                                                    |
+| Set project schedules                                                            | `schedules.manage`          | Project Coordinator                                       |
+| Approve a schedule or ask for another date                                       | `schedules.respond`         | Client                                                    |
+| Update project progress and mark an inquiry Completed                            | `inquiries.status.project`  | Project Coordinator                                       |
+| Draft a quotation with AI                                                        | `ai.quotations`             | Sales                                                     |
+| Ask AI for analytics                                                             | `ai.analytics`              | Owner, Sales, Accounting                                  |
+| View audit logs                                                                  | `audit.view`                | Owner, Administrator                                      |
+| Manage brands, products, services, website projects, the price list and holidays | `catalog.manage`            | Administrator                                             |
+| Manage accounts, roles and settings                                              | `accounts.manage`           | Administrator                                             |
 
 In Regray, the Administrator passes every permission check automatically. The new project must not copy that for approvals, or the Administrator could skip the gates.
 
@@ -651,7 +652,7 @@ In Regray, the Administrator passes every permission check automatically. The ne
 
 The inquiry is the center of the database. One inquiry holds one to five projects at the same site, and a client can have many inquiries.
 
-*Diagram: Every table group connects through the inquiry (main tables by group)*
+_Diagram: Every table group connects through the inquiry (main tables by group)_
 
 The models are normalized to third normal form. Each table is one Laravel model, named in the singular, such as `Quotation` for `quotations`.
 
@@ -663,123 +664,123 @@ Laravel’s default tables, including `users`, sessions, jobs and notifications,
 
 ### Clients and leads
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `clients` | user\_id, full\_name, company, created\_by | Every client. user\_id is empty when they have no account |
-| `client_contacts` | client\_id, type (phone, email), value | One row per phone number or email |
-| `client_addresses` | client\_id, label, barangay\_code, postal\_code, house\_number, street, landmark, latitude, longitude, contact\_name, contact\_phone, is\_default | Saved addresses. The city, province and region come from the barangay |
-| `leads` | client\_id, owner\_id, claimed\_at | One lead per client and the Marketing user who claimed it |
-| `lead_notes` | lead\_id, user\_id, body | Marketing’s follow-up notes |
-| `showroom_bookings` | lead\_id, booked\_by, sales\_id, starts\_at, ends\_at, status, notes | Showroom visits |
-| `saved_products` | client\_id, product\_id | Products the client saved |
-| `saved_folders` | client\_id, name | The client’s folders |
-| `saved_folder_products` | saved\_folder\_id, product\_id | Which products are in which folder |
+| Table                   | Main columns                                                                                                                                      | What it holds                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `clients`               | user\_id, full\_name, company, created\_by                                                                                                        | Every client. user\_id is empty when they have no account             |
+| `client_contacts`       | client\_id, type (phone, email), value                                                                                                            | One row per phone number or email                                     |
+| `client_addresses`      | client\_id, label, barangay\_code, postal\_code, house\_number, street, landmark, latitude, longitude, contact\_name, contact\_phone, is\_default | Saved addresses. The city, province and region come from the barangay |
+| `leads`                 | client\_id, owner\_id, claimed\_at                                                                                                                | One lead per client and the Marketing user who claimed it             |
+| `lead_notes`            | lead\_id, user\_id, body                                                                                                                          | Marketing’s follow-up notes                                           |
+| `showroom_bookings`     | lead\_id, booked\_by, sales\_id, starts\_at, ends\_at, status, notes                                                                              | Showroom visits                                                       |
+| `saved_products`        | client\_id, product\_id                                                                                                                           | Products the client saved                                             |
+| `saved_folders`         | client\_id, name                                                                                                                                  | The client’s folders                                                  |
+| `saved_folder_products` | saved\_folder\_id, product\_id                                                                                                                    | Which products are in which folder                                    |
 
 ### Products and stock
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `products` | brand\_id, type (stone, furniture), name, slug, description, is\_active | Everything that can be saved, quoted or stocked |
-| `stones` | product\_id, stone\_type\_id, origin, size\_note | Details only a stone has |
-| `furniture` | product\_id, furniture\_type\_id | Details only furniture has |
-| `product_images` | product\_id, file\_id, position | Product photos |
-| `product_variants` | product\_id, size\_id, thickness\_id, low\_stock\_level | The sizes a product is sold in, and when to send a low-stock alert |
-| `product_prices` | product\_variant\_id, unit, price, effective\_from | Price list for products |
-| `service_prices` | service\_id, unit, price, effective\_from | Price list for services |
-| `stock_locations` | name | Where stock is kept |
-| `stock_items` | product\_id, finish\_id, width, length, thickness, code, stock\_location\_id, photo\_file\_id | One row per natural stone slab, or one per kind of anything else |
-| `stock_movements` | stock\_item\_id, inquiry\_item\_id, type, quantity, reason, user\_id, moved\_at | Every stock change: received, reserved, released, returned, adjusted or damaged |
-| `preorders` | inquiry\_item\_id, quantity, expected\_at, arrived\_at | Stone a client is waiting for |
+| Table              | Main columns                                                                                  | What it holds                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `products`         | brand\_id, type (stone, furniture), name, slug, description, is\_active                       | Everything that can be saved, quoted or stocked                                 |
+| `stones`           | product\_id, stone\_type\_id, origin, size\_note                                              | Details only a stone has                                                        |
+| `furniture`        | product\_id, furniture\_type\_id                                                              | Details only furniture has                                                      |
+| `product_images`   | product\_id, file\_id, position                                                               | Product photos                                                                  |
+| `product_variants` | product\_id, size\_id, thickness\_id, low\_stock\_level                                       | The sizes a product is sold in, and when to send a low-stock alert              |
+| `product_prices`   | product\_variant\_id, unit, price, effective\_from                                            | Price list for products                                                         |
+| `service_prices`   | service\_id, unit, price, effective\_from                                                     | Price list for services                                                         |
+| `stock_locations`  | name                                                                                          | Where stock is kept                                                             |
+| `stock_items`      | product\_id, finish\_id, width, length, thickness, code, stock\_location\_id, photo\_file\_id | One row per natural stone slab, or one per kind of anything else                |
+| `stock_movements`  | stock\_item\_id, inquiry\_item\_id, type, quantity, reason, user\_id, moved\_at               | Every stock change: received, reserved, released, returned, adjusted or damaged |
+| `preorders`        | inquiry\_item\_id, quantity, expected\_at, arrived\_at                                        | Stone a client is waiting for                                                   |
 
 ### Inquiries
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `inquiries` | reference, client\_id, source, property\_type, delivery\_method, target\_date, status, created\_by | Details shared by all its projects |
-| `inquiry_addresses` | inquiry\_id, then the same columns as a saved address without the label and default | The site address as it was when the inquiry was sent |
-| `inquiry_projects` | inquiry\_id, position, name, service\_id, application\_id, wants\_stone\_advice, notes, started\_at, finished\_at | One to five projects |
-| `inquiry_project_brands` | inquiry\_project\_id, brand\_id | Preferred brands |
-| `inquiry_items` | inquiry\_project\_id, product\_id, finish\_id, edge\_profile\_id, width, length, thickness, quantity | Stones and furniture requested |
-| `inquiry_answers` | inquiry\_project\_id, detail\_field\_id, option\_id or value | Answers to the questions a service asks |
-| `inquiry_project_files` | inquiry\_project\_id, file\_id, type (client file, completion photo) | Files of a project |
-| `inquiry_staff` | inquiry\_id, user\_id, role (sales, draftsman), assigned\_by, assigned\_at, removed\_at, reason | Who is assigned, and who was replaced |
-| `inquiry_decisions` | inquiry\_id, decision (qualified, lost), reason, decided\_by, decided\_at | Marketing’s decision |
-| `inquiry_notes` | inquiry\_id, user\_id, body | Staff notes, such as a negotiation outside the app |
-| `inquiry_status_history` | inquiry\_id, status, reason, changed\_by, changed\_at | Every status the inquiry has had |
-| `site_visits` | inquiry\_id, booked\_by, starts\_at, ends\_at, visited\_at, cancelled\_at | Site visits. A new date is a new row |
-| `site_visit_responses` | site\_visit\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id | The client’s confirmation, or request for another date |
+| Table                    | Main columns                                                                                                      | What it holds                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `inquiries`              | reference, client\_id, source, property\_type, delivery\_method, target\_date, status, created\_by                | Details shared by all its projects                     |
+| `inquiry_addresses`      | inquiry\_id, then the same columns as a saved address without the label and default                               | The site address as it was when the inquiry was sent   |
+| `inquiry_projects`       | inquiry\_id, position, name, service\_id, application\_id, wants\_stone\_advice, notes, started\_at, finished\_at | One to five projects                                   |
+| `inquiry_project_brands` | inquiry\_project\_id, brand\_id                                                                                   | Preferred brands                                       |
+| `inquiry_items`          | inquiry\_project\_id, product\_id, finish\_id, edge\_profile\_id, width, length, thickness, quantity              | Stones and furniture requested                         |
+| `inquiry_answers`        | inquiry\_project\_id, detail\_field\_id, option\_id or value                                                      | Answers to the questions a service asks                |
+| `inquiry_project_files`  | inquiry\_project\_id, file\_id, type (client file, completion photo)                                              | Files of a project                                     |
+| `inquiry_staff`          | inquiry\_id, user\_id, role (sales, draftsman), assigned\_by, assigned\_at, removed\_at, reason                   | Who is assigned, and who was replaced                  |
+| `inquiry_decisions`      | inquiry\_id, decision (qualified, lost), reason, decided\_by, decided\_at                                         | Marketing’s decision                                   |
+| `inquiry_notes`          | inquiry\_id, user\_id, body                                                                                       | Staff notes, such as a negotiation outside the app     |
+| `inquiry_status_history` | inquiry\_id, status, reason, changed\_by, changed\_at                                                             | Every status the inquiry has had                       |
+| `site_visits`            | inquiry\_id, booked\_by, starts\_at, ends\_at, visited\_at, cancelled\_at                                         | Site visits. A new date is a new row                   |
+| `site_visit_responses`   | site\_visit\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                   | The client’s confirmation, or request for another date |
 
 ### Quotations
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `quotations` | inquiry\_id, revision, source (ai, upload), discount, vat\_rate, total, initial\_payment\_type (percent, amount), initial\_payment\_value, valid\_until, letter\_subject, opening\_message, revision\_reason, created\_by, submitted\_at, withdrawn\_at | One row per revision |
-| `quotation_items` | quotation\_id, inquiry\_item\_id, unit, quantity, unit\_price | Priced stones and furniture. The project comes from the inquiry item |
-| `quotation_fees` | quotation\_id, inquiry\_project\_id, type, description, amount | Delivery, installation and other fees. inquiry\_project\_id is empty for a fee on the whole inquiry |
-| `quotation_terms` | quotation\_id, position, body | The other terms printed on that quotation |
-| `quotation_term_templates` | position, body | The current wording, edited in settings |
-| `quotation_files` | quotation\_id, file\_id, type (letter, drawing) | The quotation letter and the drawings |
-| `quotation_approvals` | quotation\_id, decision, reason, decided\_by, decided\_at | The owner’s decision |
-| `quotation_responses` | quotation\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id | The client’s decision |
-| `approval_backups` | owner\_id, backup\_id, starts\_at, ends\_at | Who approves while the owner is away |
+| Table                      | Main columns                                                                                                                                                                                                                                            | What it holds                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `quotations`               | inquiry\_id, revision, source (ai, upload), discount, vat\_rate, total, initial\_payment\_type (percent, amount), initial\_payment\_value, valid\_until, letter\_subject, opening\_message, revision\_reason, created\_by, submitted\_at, withdrawn\_at | One row per revision                                                                                |
+| `quotation_items`          | quotation\_id, inquiry\_item\_id, unit, quantity, unit\_price                                                                                                                                                                                           | Priced stones and furniture. The project comes from the inquiry item                                |
+| `quotation_fees`           | quotation\_id, inquiry\_project\_id, type, description, amount                                                                                                                                                                                          | Delivery, installation and other fees. inquiry\_project\_id is empty for a fee on the whole inquiry |
+| `quotation_terms`          | quotation\_id, position, body                                                                                                                                                                                                                           | The other terms printed on that quotation                                                           |
+| `quotation_term_templates` | position, body                                                                                                                                                                                                                                          | The current wording, edited in settings                                                             |
+| `quotation_files`          | quotation\_id, file\_id, type (letter, drawing)                                                                                                                                                                                                         | The quotation letter and the drawings                                                               |
+| `quotation_approvals`      | quotation\_id, decision, reason, decided\_by, decided\_at                                                                                                                                                                                               | The owner’s decision                                                                                |
+| `quotation_responses`      | quotation\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                                                                                                                                                           | The client’s decision                                                                               |
+| `approval_backups`         | owner\_id, backup\_id, starts\_at, ends\_at                                                                                                                                                                                                             | Who approves while the owner is away                                                                |
 
 ### Payments, refunds and points
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `payment_requests` | quotation\_id, type (initial, added initial, balance), amount, requested\_by, billing\_file\_id, cancelled\_at | What Accounting asked the client to pay |
-| `payments` | payment\_request\_id, method, amount, reference\_number, received\_at, confirmed\_at, recorded\_by, receipt\_file\_id, invoice\_file\_id, corrects\_payment\_id | Online and in-person payments. A correction is a new row |
-| `payment_checkouts` | payment\_id, checkout\_session\_id, status, card\_brand, card\_last4, expires\_at | PayMongo details of an online payment |
-| `paymongo_webhook_events` | event\_id, type, payload, processed\_at | Signed messages from PayMongo, each handled once |
-| `refunds` | quotation\_id, type (cancellation, revision), amount, reason, requested\_by, decision, decision\_reason, decided\_by, decided\_at | Each refund. The inquiry comes from the quotation |
-| `refund_payments` | refund\_id, payment\_id, amount, paid\_by, paid\_at, proof\_file\_id | Which payment the money was returned from |
-| `order_verifications` | inquiry\_id, verified\_by, verified\_at, note | The Records Coordinator’s check |
-| `loyalty_tiers` | name, lifetime\_from, rate | Silver, Gold, Platinum and Black |
-| `loyalty_entries` | inquiry\_id, type (earned, used, returned, removed), points, point\_value | Every change to a client’s points |
-| `loyalty_opening_points` | client\_id, points | Points brought over from Regray |
+| Table                     | Main columns                                                                                                                                                    | What it holds                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `payment_requests`        | quotation\_id, type (initial, added initial, balance), amount, requested\_by, billing\_file\_id, cancelled\_at                                                  | What Accounting asked the client to pay                  |
+| `payments`                | payment\_request\_id, method, amount, reference\_number, received\_at, confirmed\_at, recorded\_by, receipt\_file\_id, invoice\_file\_id, corrects\_payment\_id | Online and in-person payments. A correction is a new row |
+| `payment_checkouts`       | payment\_id, checkout\_session\_id, status, card\_brand, card\_last4, expires\_at                                                                               | PayMongo details of an online payment                    |
+| `paymongo_webhook_events` | event\_id, type, payload, processed\_at                                                                                                                         | Signed messages from PayMongo, each handled once         |
+| `refunds`                 | quotation\_id, type (cancellation, revision), amount, reason, requested\_by, decision, decision\_reason, decided\_by, decided\_at                               | Each refund. The inquiry comes from the quotation        |
+| `refund_payments`         | refund\_id, payment\_id, amount, paid\_by, paid\_at, proof\_file\_id                                                                                            | Which payment the money was returned from                |
+| `order_verifications`     | inquiry\_id, verified\_by, verified\_at, note                                                                                                                   | The Records Coordinator’s check                          |
+| `loyalty_tiers`           | name, lifetime\_from, rate                                                                                                                                      | Silver, Gold, Platinum and Black                         |
+| `loyalty_entries`         | inquiry\_id, type (earned, used, returned, removed), points, point\_value                                                                                       | Every change to a client’s points                        |
+| `loyalty_opening_points`  | client\_id, points                                                                                                                                              | Points brought over from Regray                          |
 
 ### Job orders, installers and schedules
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `job_orders` | inquiry\_id, number, file\_id, created\_by, issued\_at | One job order per inquiry |
-| `job_order_items` | job\_order\_id, inquiry\_item\_id, quantity, cutting\_notes | What to prepare. The release itself is a stock movement |
-| `installers` | name, phone, is\_active | Installer list |
-| `installer_assignments` | inquiry\_project\_id, installer\_id, is\_lead, starts\_on, ends\_on, assigned\_by, removed\_at, removal\_reason | Who works on which project and when |
-| `installer_change_requests` | installer\_assignment\_id, requested\_by, reason, resolved\_at | Requests to reassign an installer |
-| `schedules` | inquiry\_id, version, delivery\_starts\_at, delivery\_ends\_at, reason, created\_by, sent\_at | Each version of the schedule sent to the client |
-| `schedule_projects` | schedule\_id, inquiry\_project\_id, starts\_on, ends\_on | Target dates of each project |
-| `schedule_extra_days` | schedule\_project\_id, work\_date | Sundays and holidays added as working days |
-| `schedule_responses` | schedule\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id | The client’s decision on each version |
-| `holidays` | holiday\_date, name | Days skipped when a duration is counted, and closed for showroom visits |
+| Table                       | Main columns                                                                                                    | What it holds                                                           |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `job_orders`                | inquiry\_id, number, file\_id, created\_by, issued\_at                                                          | One job order per inquiry                                               |
+| `job_order_items`           | job\_order\_id, inquiry\_item\_id, quantity, cutting\_notes                                                     | What to prepare. The release itself is a stock movement                 |
+| `installers`                | name, phone, is\_active                                                                                         | Installer list                                                          |
+| `installer_assignments`     | inquiry\_project\_id, installer\_id, is\_lead, starts\_on, ends\_on, assigned\_by, removed\_at, removal\_reason | Who works on which project and when                                     |
+| `installer_change_requests` | installer\_assignment\_id, requested\_by, reason, resolved\_at                                                  | Requests to reassign an installer                                       |
+| `schedules`                 | inquiry\_id, version, delivery\_starts\_at, delivery\_ends\_at, reason, created\_by, sent\_at                   | Each version of the schedule sent to the client                         |
+| `schedule_projects`         | schedule\_id, inquiry\_project\_id, starts\_on, ends\_on                                                        | Target dates of each project                                            |
+| `schedule_extra_days`       | schedule\_project\_id, work\_date                                                                               | Sundays and holidays added as working days                              |
+| `schedule_responses`        | schedule\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                    | The client’s decision on each version                                   |
+| `holidays`                  | holiday\_date, name                                                                                             | Days skipped when a duration is counted, and closed for showroom visits |
 
 ### Chat
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `conversations` | type (team, inquiry group, staff), client\_id, inquiry\_id | client\_id is for the team chat and inquiry\_id for the group chat |
-| `conversation_members` | conversation\_id, user\_id, role, last\_read\_message\_id, muted\_at, left\_at | Who is in the chat and what they have read |
-| `messages` | conversation\_id, sender\_id, type, body, reply\_to\_id, edited\_at, deleted\_at | Messages |
-| `message_files` | message\_id, file\_id | Files sent in a message |
-| `message_cards` | message\_id, subject\_type, subject\_id | The quotation, payment, schedule or status a card shows |
-| `message_alerts` | user\_id, message\_id, due\_at, sent\_at, closed\_at | Chat emails waiting to be sent |
+| Table                  | Main columns                                                                     | What it holds                                                      |
+| ---------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `conversations`        | type (team, inquiry group, staff), client\_id, inquiry\_id                       | client\_id is for the team chat and inquiry\_id for the group chat |
+| `conversation_members` | conversation\_id, user\_id, role, last\_read\_message\_id, muted\_at, left\_at   | Who is in the chat and what they have read                         |
+| `messages`             | conversation\_id, sender\_id, type, body, reply\_to\_id, edited\_at, deleted\_at | Messages                                                           |
+| `message_files`        | message\_id, file\_id                                                            | Files sent in a message                                            |
+| `message_cards`        | message\_id, subject\_type, subject\_id                                          | The quotation, payment, schedule or status a card shows            |
+| `message_alerts`       | user\_id, message\_id, due\_at, sent\_at, closed\_at                             | Chat emails waiting to be sent                                     |
 
 ### Accounts, files, history and AI
 
-| Table | Main columns | What it holds |
-| --- | --- | --- |
-| `user_profiles` | user\_id, phone, photo\_file\_id, must\_change\_password, deactivated\_at | Extra account details. The phone is for staff, since a client’s is in `client_contacts` |
-| `social_accounts` | user\_id, provider, provider\_user\_id | Google sign-in |
-| `legal_documents` | type (terms, privacy, refund), version, body, published\_at | Every version of the three policies |
-| `terms_acceptances` | user\_id, legal\_document\_id, source, ip\_address, accepted\_at | Who agreed to which version |
-| `email_preferences` | user\_id, is\_on, source, ip\_address, changed\_at | Every change of the email switch. The latest row is the current setting |
-| `files` | disk, path, original\_name, mime\_type, size\_bytes, uploaded\_by | Every file once. Other tables point to it |
-| `audit_logs` | user\_id, role, event, subject\_type, subject\_id, reason, ip\_address, created\_at | One row per change |
-| `audit_log_values` | audit\_log\_id, field, old\_value, new\_value | Each field that changed |
-| `settings` | name, value | Limits and other settings the Administrator can edit |
-| `assistant_conversations` | user\_id, title, pinned\_at | AI chats |
-| `assistant_messages` | assistant\_conversation\_id, role, body, status, model, input\_tokens, output\_tokens | AI questions and answers |
-| `assistant_message_sources` | assistant\_message\_id, position, type, title, reference | The records an answer came from |
+| Table                       | Main columns                                                                          | What it holds                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `user_profiles`             | user\_id, phone, photo\_file\_id, must\_change\_password, deactivated\_at             | Extra account details. The phone is for staff, since a client’s is in `client_contacts` |
+| `social_accounts`           | user\_id, provider, provider\_user\_id                                                | Google sign-in                                                                          |
+| `legal_documents`           | type (terms, privacy, refund), version, body, published\_at                           | Every version of the three policies                                                     |
+| `terms_acceptances`         | user\_id, legal\_document\_id, source, ip\_address, accepted\_at                      | Who agreed to which version                                                             |
+| `email_preferences`         | user\_id, is\_on, source, ip\_address, changed\_at                                    | Every change of the email switch. The latest row is the current setting                 |
+| `files`                     | disk, path, original\_name, mime\_type, size\_bytes, uploaded\_by                     | Every file once. Other tables point to it                                               |
+| `audit_logs`                | user\_id, role, event, subject\_type, subject\_id, reason, ip\_address, created\_at   | One row per change                                                                      |
+| `audit_log_values`          | audit\_log\_id, field, old\_value, new\_value                                         | Each field that changed                                                                 |
+| `settings`                  | name, value                                                                           | Limits and other settings the Administrator can edit                                    |
+| `assistant_conversations`   | user\_id, title, pinned\_at                                                           | AI chats                                                                                |
+| `assistant_messages`        | assistant\_conversation\_id, role, body, status, model, input\_tokens, output\_tokens | AI questions and answers                                                                |
+| `assistant_message_sources` | assistant\_message\_id, position, type, title, reference                              | The records an answer came from                                                         |
 
 ### Kept from Regray
 
@@ -792,15 +793,15 @@ These small reference tables carry over as they are:
 
 ### Calculated, not stored
 
-| Value | Worked out from |
-| --- | --- |
-| Lead status | Whether the lead has an owner, and the latest decision on its inquiry |
-| Payment status, amount paid and balance | The approved quotation, confirmed payments, refunds and points used |
-| Stock available, reserved, released or damaged | Stock movements |
-| Whether an item is a preorder | Whether it has a row in `preorders` |
-| Whether a quotation is waiting, approved, replaced or expired | Its approvals, responses, later revisions and valid\_until |
-| Duration of a project or visit | Its start and end, without Sundays and holidays unless added |
-| Points available and loyalty tier | Loyalty entries, opening points and completed inquiries |
+| Value                                                         | Worked out from                                                       |
+| ------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Lead status                                                   | Whether the lead has an owner, and the latest decision on its inquiry |
+| Payment status, amount paid and balance                       | The approved quotation, confirmed payments, refunds and points used   |
+| Stock available, reserved, released or damaged                | Stock movements                                                       |
+| Whether an item is a preorder                                 | Whether it has a row in `preorders`                                   |
+| Whether a quotation is waiting, approved, replaced or expired | Its approvals, responses, later revisions and valid\_until            |
+| Duration of a project or visit                                | Its start and end, without Sundays and holidays unless added          |
+| Points available and loyalty tier                             | Loyalty entries, opening points and completed inquiries               |
 
 ### Copies kept on purpose
 
@@ -823,56 +824,56 @@ All of these appear in the app. Some also go by email, as listed under Email not
 
 When a step waits for 24 hours, the system reminds the person or role it is waiting for.
 
-| Event | Who is notified |
-| --- | --- |
-| New chat or inquiry with no owner | All Marketing |
-| Lead qualified and staff assigned | Sales, Draftsman, Client |
-| Quotation or revision submitted | Owner, or their named backup |
-| Quotation returned by the owner | Sales |
-| Quotation approved by the owner | Client, Sales, Draftsman |
-| Quotation approved by the client | Accounting, Sales |
-| Client asks for changes to the quotation, or declines it | Sales, Draftsman |
-| Inquiry cancelled | Client, Marketing, Sales, Draftsman |
-| Payment requested | Client |
-| Payment confirmed | Client, Sales, and the Records Coordinator for an initial payment |
-| Order verified | Operations Coordinator |
-| Job order uploaded | Supply Operations |
-| Preorder arrival date changed | Client, Sales |
-| A saved product is back in stock | Every client who saved it |
-| Preorder stone arrived | Operations Coordinator, Sales |
-| Materials released | Installation Coordinator, or the Project Coordinator if there is no installation |
-| Installers assigned | Project Coordinator |
-| Schedule set or changed | Client, Installation Coordinator, Sales |
-| Schedule approved, or another date requested | Project Coordinator, Installation Coordinator, Sales |
-| Inquiry delayed | Client, Owner, Sales |
-| Inquiry completed | Client, Owner, Sales, Accounting |
-| Showroom visit booked by a client, or declined by Sales | Lead owner, or all Marketing if the lead is unclaimed |
-| Showroom visit assigned | Sales |
-| Showroom visit approved, changed or cancelled | Client, Marketing, Sales |
-| Holiday added on a date with a showroom visit | Lead owner, or all Marketing if the lead is unclaimed |
-| Site visit booked or changed | Client, Draftsman |
-| Site visit confirmed, or another date requested | Sales, Draftsman |
-| Installer change requested | Installation Coordinator |
-| Refund requested | Owner, or their named backup |
-| Refund approved or declined | Client, Sales, Accounting, Supply Operations |
-| Refund paid | Client, Sales |
-| A client already on file registers an account | Administrator |
+| Event                                                    | Who is notified                                                                  |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| New chat or inquiry with no owner                        | All Marketing                                                                    |
+| Lead qualified and staff assigned                        | Sales, Draftsman, Client                                                         |
+| Quotation or revision submitted                          | Owner, or their named backup                                                     |
+| Quotation returned by the owner                          | Sales                                                                            |
+| Quotation approved by the owner                          | Client, Sales, Draftsman                                                         |
+| Quotation approved by the client                         | Accounting, Sales                                                                |
+| Client asks for changes to the quotation, or declines it | Sales, Draftsman                                                                 |
+| Inquiry cancelled                                        | Client, Marketing, Sales, Draftsman                                              |
+| Payment requested                                        | Client                                                                           |
+| Payment confirmed                                        | Client, Sales, and the Records Coordinator for an initial payment                |
+| Order verified                                           | Operations Coordinator                                                           |
+| Job order uploaded                                       | Supply Operations                                                                |
+| Preorder arrival date changed                            | Client, Sales                                                                    |
+| A saved product is back in stock                         | Every client who saved it                                                        |
+| Preorder stone arrived                                   | Operations Coordinator, Sales                                                    |
+| Materials released                                       | Installation Coordinator, or the Project Coordinator if there is no installation |
+| Installers assigned                                      | Project Coordinator                                                              |
+| Schedule set or changed                                  | Client, Installation Coordinator, Sales                                          |
+| Schedule approved, or another date requested             | Project Coordinator, Installation Coordinator, Sales                             |
+| Inquiry delayed                                          | Client, Owner, Sales                                                             |
+| Inquiry completed                                        | Client, Owner, Sales, Accounting                                                 |
+| Showroom visit booked by a client, or declined by Sales  | Lead owner, or all Marketing if the lead is unclaimed                            |
+| Showroom visit assigned                                  | Sales                                                                            |
+| Showroom visit approved, changed or cancelled            | Client, Marketing, Sales                                                         |
+| Holiday added on a date with a showroom visit            | Lead owner, or all Marketing if the lead is unclaimed                            |
+| Site visit booked or changed                             | Client, Draftsman                                                                |
+| Site visit confirmed, or another date requested          | Sales, Draftsman                                                                 |
+| Installer change requested                               | Installation Coordinator                                                         |
+| Refund requested                                         | Owner, or their named backup                                                     |
+| Refund approved or declined                              | Client, Sales, Accounting, Supply Operations                                     |
+| Refund paid                                              | Client, Sales                                                                    |
+| A client already on file registers an account            | Administrator                                                                    |
 
 ### Email notifications
 
 Every user has a switch in Account & Security: **Email me about new messages and updates**. When it is on, those notifications also go to their email. When it is off, they still appear in the app.
 
-| Email | Who gets it | When it is sent |
-| --- | --- | --- |
-| New chat messages | Clients and staff | Only if the switch is on |
-| A saved product is back in stock | Clients | Only if the switch is on |
-| Work handed to them, and 24-hour reminders | Staff | Only if the switch is on |
-| Verify email, reset password | Everyone | Always |
-| Inquiry received, every status change the client can see, and a new arrival date for a preorder | Client | Always |
-| Quotation or schedule waiting for approval | Client | Always |
-| Payment requests, payments received, balance reminders and refunds | Client | Always |
-| Showroom and site visit updates and reminders | Client | Always |
-| Quotation or refund waiting for a decision | Owner, or their backup | Always |
+| Email                                                                                           | Who gets it            | When it is sent          |
+| ----------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
+| New chat messages                                                                               | Clients and staff      | Only if the switch is on |
+| A saved product is back in stock                                                                | Clients                | Only if the switch is on |
+| Work handed to them, and 24-hour reminders                                                      | Staff                  | Only if the switch is on |
+| Verify email, reset password                                                                    | Everyone               | Always                   |
+| Inquiry received, every status change the client can see, and a new arrival date for a preorder | Client                 | Always                   |
+| Quotation or schedule waiting for approval                                                      | Client                 | Always                   |
+| Payment requests, payments received, balance reminders and refunds                              | Client                 | Always                   |
+| Showroom and site visit updates and reminders                                                   | Client                 | Always                   |
+| Quotation or refund waiting for a decision                                                      | Owner, or their backup | Always                   |
 
 - The switch is off for clients until they turn it on, either when they register or later. It is on for staff until they turn it off.
 - Emails go only to a verified address. A client without an account gets none, so Sales updates them directly.
@@ -887,19 +888,19 @@ Each entry records who did it, their role, what changed, the old and new values,
 
 Each kind of change has its own history:
 
-| History | What it records |
-| --- | --- |
-| Status | Every change of lead, inquiry and payment status, with the status before and after |
-| Payment | Payment requests, online and in-person payments, receipts, corrections, refunds and the balance after each one |
-| Approval | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was |
-| Quotation | Every revision with its items and total, who submitted it, and AI drafts |
-| Schedule | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason |
-| Inventory | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals |
-| Inquiry and lead | Claims, staff assignments, edits to details, and notes |
-| File | Every upload, replacement and removal, including job orders |
-| Chat | Edited and deleted messages, and members added or removed |
-| Loyalty | Points earned, used, returned and removed, and the inquiry they were used on |
-| Account | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. A change to a saved address is logged without showing the address |
+| History          | What it records                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                         |
+| Payment          | Payment requests, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                             |
+| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was       |
+| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                   |
+| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                     |
+| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                            |
+| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                     |
+| File             | Every upload, replacement and removal, including job orders                                                                                                                                |
+| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                  |
+| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on                                                                                                               |
+| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. A change to a saved address is logged without showing the address |
 
 - The inquiry page shows every history as one timeline, or one history at a time, such as payments only.
 - The Owner and Administrator also have a log page for the whole system, with filters by history, person, inquiry and date, and an export to Excel.
@@ -924,39 +925,39 @@ These apply to the whole system. The limits are Regray’s current settings and 
 
 The new project uses the same stack as Regray, including PostgreSQL. Regray's searches, indexes and triggers can be reused where a table stays the same. The tables in the data model need new migrations.
 
-| Layer | Technology |
-| --- | --- |
-| Backend | Laravel 13 on PHP 8.3 or later |
-| Frontend | React 19, TypeScript, Inertia.js 3, Tailwind CSS 4, Vite |
-| Database | PostgreSQL 17 |
-| Local development | Laravel Sail, which runs the app, PostgreSQL and Redis in Docker |
-| Roles and permissions | Spatie Laravel Permission 8 |
-| Sign-in | Laravel Fortify with two-factor, Socialite for Google |
-| Real-time chat | Laravel Reverb and Laravel Echo |
-| Background jobs | Laravel queues, with Redis and Horizon in production |
-| Email | Laravel notifications sent in the background through an SMTP service, such as Brevo |
-| Online payments | PayMongo hosted checkout and signed webhooks |
-| Maps and addresses | Mapbox, with the official Philippine list of regions, cities and barangays (PSGC) |
-| AI | Claude, through the Anthropic PHP SDK |
-| Files | Private S3-compatible storage with expiring links |
+| Layer                 | Technology                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| Backend               | Laravel 13 on PHP 8.3 or later                                                      |
+| Frontend              | React 19, TypeScript, Inertia.js 3, Tailwind CSS 4, Vite                            |
+| Database              | PostgreSQL 17                                                                       |
+| Local development     | Laravel Sail, which runs the app, PostgreSQL and Redis in Docker                    |
+| Roles and permissions | Spatie Laravel Permission 8                                                         |
+| Sign-in               | Laravel Fortify with two-factor, Socialite for Google                               |
+| Real-time chat        | Laravel Reverb and Laravel Echo                                                     |
+| Background jobs       | Laravel queues, with Redis and Horizon in production                                |
+| Email                 | Laravel notifications sent in the background through an SMTP service, such as Brevo |
+| Online payments       | PayMongo hosted checkout and signed webhooks                                        |
+| Maps and addresses    | Mapbox, with the official Philippine list of regions, cities and barangays (PSGC)   |
+| AI                    | Claude, through the Anthropic PHP SDK                                               |
+| Files                 | Private S3-compatible storage with expiring links                                   |
 
 ### AI skills for development
 
 These help the developer build the system with Claude Code. They are not part of the system that clients and staff use. Commands that start with `/` are typed inside Claude Code, and the others in the terminal. The commands were checked on December 17, 2026.
 
-| Skill | What it helps with | Install |
-| --- | --- | --- |
-| Wayfinder, through Laravel Boost | Typed links between Laravel routes and React. Boost also adds the Inertia and Tailwind skills | `composer require laravel/boost --dev` then `php artisan boost:install` |
-| Superpowers | Planning, test-first coding and debugging | `/plugin install superpowers@claude-plugins-official` |
-| GSD Core (Get Shit Done) | Splitting big work into planned phases | `npx @opengsd/gsd-core@latest` |
-| Ponytail | Simpler code, by reusing what already exists | `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail` |
-| UI UX Pro Max | Styles, colors, fonts and layout rules | `/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill` then `/plugin install ui-ux-pro-max@ui-ux-pro-max-skill` |
-| Impeccable | Reviewing and polishing screens | `npx impeccable install` |
-| Taste | Less generic landing pages | `npx skills add https://github.com/Leonxlnx/taste-skill --skill design-taste-frontend` |
-| Playwright | Testing the system in a browser | `npm install -g @playwright/cli@latest` then `playwright-cli install --skills` |
-| Browser Use | Letting the AI click through pages and fill in forms | `npx skills add https://github.com/browser-use/browser-use --skill browser-use` |
-| Graphify | A map of the code that the AI can search | `uv tool install graphifyy` then `graphify install --project` |
-| Claude-Mem | Remembering earlier work sessions | `npx claude-mem install` |
+| Skill                            | What it helps with                                                                            | Install                                                                                                                 |
+| -------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Wayfinder, through Laravel Boost | Typed links between Laravel routes and React. Boost also adds the Inertia and Tailwind skills | `composer require laravel/boost --dev` then `php artisan boost:install`                                                 |
+| Superpowers                      | Planning, test-first coding and debugging                                                     | `/plugin install superpowers@claude-plugins-official`                                                                   |
+| GSD Core (Get Shit Done)         | Splitting big work into planned phases                                                        | `npx @opengsd/gsd-core@latest`                                                                                          |
+| Ponytail                         | Simpler code, by reusing what already exists                                                  | `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail`                              |
+| UI UX Pro Max                    | Styles, colors, fonts and layout rules                                                        | `/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill` then `/plugin install ui-ux-pro-max@ui-ux-pro-max-skill` |
+| Impeccable                       | Reviewing and polishing screens                                                               | `npx impeccable install`                                                                                                |
+| Taste                            | Less generic landing pages                                                                    | `npx skills add https://github.com/Leonxlnx/taste-skill --skill design-taste-frontend`                                  |
+| Playwright                       | Testing the system in a browser                                                               | `npm install -g @playwright/cli@latest` then `playwright-cli install --skills`                                          |
+| Browser Use                      | Letting the AI click through pages and fill in forms                                          | `npx skills add https://github.com/browser-use/browser-use --skill browser-use`                                         |
+| Graphify                         | A map of the code that the AI can search                                                      | `uv tool install graphifyy` then `graphify install --project`                                                           |
+| Claude-Mem                       | Remembering earlier work sessions                                                             | `npx claude-mem install`                                                                                                |
 
 - Do not install `get-shit-done-cc`. It is the old Get Shit Done package, whose owner abandoned it. GSD Core is the community’s replacement.
 - Superpowers and GSD Core both control how work is planned. Use one of them for each task.
@@ -967,47 +968,47 @@ These help the developer build the system with Claude Code. They are not part of
 
 ### What carries over
 
-| Area | Regray today | New project |
-| --- | --- | --- |
-| Team chat and claiming | One client thread, claimed for good by one Marketing user | Reuse, and let the Administrator move a lead |
-| Lead decision | Won or lost | Qualified or lost |
-| Outside inquiries | Sales or Marketing records a walk-in, with no lead | Marketing records it, and it gets a lead |
-| Several projects in one inquiry | One to five projects at one site, with one quotation and one status | Reuse, and add a schedule and installers for each project |
-| Saved items and folders | Saved products, up to 50 folders and a quote from a folder | Reuse |
-| Saved addresses | Up to five addresses with a Mapbox pin and a default | Reuse, and add the house number, street, landmark and contact person |
-| Terms and policies | Three pages, with a record of who agreed to which version | Reuse, update the wording, and ask clients to agree again when the Terms change |
-| Email notifications | A switch for chat messages and updates. Inquiry, payment and visit emails are always sent | Reuse, and add emails for schedules, refunds, staff handoffs and restocked products |
-| Group chat | One sales and one technical staff per inquiry | Reuse, with a draftsman |
-| Owner approval | Approve, reject with a reason, withdraw | Reuse |
-| Client approval | Sales records it by marking the inquiry won | The client approves the quotation and the schedule in the app |
-| Payments | PayMongo, cash, bank transfer and check | Reuse |
-| Payment terms | Full payment, or 70% before installation is scheduled and 30% after | Decided in each quotation: an initial payment, then the balance after completion. The quotation letter and the Terms page in the new system show no fixed percentages |
-| Refunds | Sales requests, Accounting pays | Reuse, and add the owner’s approval and the stock check |
-| Order verification | None | New |
-| Job order | Uploaded by Sales when the inquiry is won | Uploaded by the Operations Coordinator after verification |
-| Operations | One Logistics role | Split into Operations, Supply, Installation and Project roles |
-| Inventory and preorder | None | New |
-| Installers | None | New |
-| Scheduling | Showroom visits, deliveries and installations | Reuse showroom booking. Add site visits, and durations, target dates and installer conflicts for projects |
-| AI quotation | Drafts the letter but leaves prices blank, because Regray stores no prices | Reuse, and add a price list |
-| AI analytics | Assistant for Administrator, Owner and Sales | Reuse, and add stock and project data |
-| Loyalty points | Tiers and points. Clients ask to use at least 1,000 points, and staff approve each request | Reuse the tiers, rates and 1,000-point minimum, and apply the points automatically to the next order |
-| Audit log | Covers inquiry edits and schedules. Statuses and payments have separate histories | A history for every kind of change, shown together as one timeline |
+| Area                            | Regray today                                                                               | New project                                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team chat and claiming          | One client thread, claimed for good by one Marketing user                                  | Reuse, and let the Administrator move a lead                                                                                                                          |
+| Lead decision                   | Won or lost                                                                                | Qualified or lost                                                                                                                                                     |
+| Outside inquiries               | Sales or Marketing records a walk-in, with no lead                                         | Marketing records it, and it gets a lead                                                                                                                              |
+| Several projects in one inquiry | One to five projects at one site, with one quotation and one status                        | Reuse, and add a schedule and installers for each project                                                                                                             |
+| Saved items and folders         | Saved products, up to 50 folders and a quote from a folder                                 | Reuse                                                                                                                                                                 |
+| Saved addresses                 | Up to five addresses with a Mapbox pin and a default                                       | Reuse, and add the house number, street, landmark and contact person                                                                                                  |
+| Terms and policies              | Three pages, with a record of who agreed to which version                                  | Reuse, update the wording, and ask clients to agree again when the Terms change                                                                                       |
+| Email notifications             | A switch for chat messages and updates. Inquiry, payment and visit emails are always sent  | Reuse, and add emails for schedules, refunds, staff handoffs and restocked products                                                                                   |
+| Group chat                      | One sales and one technical staff per inquiry                                              | Reuse, with a draftsman                                                                                                                                               |
+| Owner approval                  | Approve, reject with a reason, withdraw                                                    | Reuse                                                                                                                                                                 |
+| Client approval                 | Sales records it by marking the inquiry won                                                | The client approves the quotation and the schedule in the app                                                                                                         |
+| Payments                        | PayMongo, cash, bank transfer and check                                                    | Reuse                                                                                                                                                                 |
+| Payment terms                   | Full payment, or 70% before installation is scheduled and 30% after                        | Decided in each quotation: an initial payment, then the balance after completion. The quotation letter and the Terms page in the new system show no fixed percentages |
+| Refunds                         | Sales requests, Accounting pays                                                            | Reuse, and add the owner’s approval and the stock check                                                                                                               |
+| Order verification              | None                                                                                       | New                                                                                                                                                                   |
+| Job order                       | Uploaded by Sales when the inquiry is won                                                  | Uploaded by the Operations Coordinator after verification                                                                                                             |
+| Operations                      | One Logistics role                                                                         | Split into Operations, Supply, Installation and Project roles                                                                                                         |
+| Inventory and preorder          | None                                                                                       | New                                                                                                                                                                   |
+| Installers                      | None                                                                                       | New                                                                                                                                                                   |
+| Scheduling                      | Showroom visits, deliveries and installations                                              | Reuse showroom booking. Add site visits, and durations, target dates and installer conflicts for projects                                                             |
+| AI quotation                    | Drafts the letter but leaves prices blank, because Regray stores no prices                 | Reuse, and add a price list                                                                                                                                           |
+| AI analytics                    | Assistant for Administrator, Owner and Sales                                               | Reuse, and add stock and project data                                                                                                                                 |
+| Loyalty points                  | Tiers and points. Clients ask to use at least 1,000 points, and staff approve each request | Reuse the tiers, rates and 1,000-point minimum, and apply the points automatically to the next order                                                                  |
+| Audit log                       | Covers inquiry edits and schedules. Statuses and payments have separate histories          | A history for every kind of change, shown together as one timeline                                                                                                    |
 
 ## Build order
 
 Each step can be tested on its own before the next one starts. After step 6, the whole process works from the first inquiry to the final payment.
 
-| Step | What to build | Ready when |
-| --- | --- | --- |
-| 1. Foundation | Project setup with Laravel Sail and the AI skills, accounts, sign-in, Terms, roles and permissions, files, notifications, email and the audit log | Each role signs in and opens only what it is allowed to |
-| 2. Products and stock | Brands, products, services, price list, inventory and the public website | A product shows as in stock or available as a preorder |
-| 3. Leads and inquiries | Saved items and addresses, chat, claiming, inquiries, showroom bookings and site visits | An inquiry is claimed and qualified, and has its group chat |
-| 4. Quotations | AI draft, upload, quotation letter, owner approval, client approval and revisions | The client sees only what the owner approved, and can approve it |
-| 5. Payments | Payment requests, PayMongo, in-person payments, refunds and order verification | A paid order reaches For job order |
-| 6. Operations | Job orders, material release, installers, schedules, completion and the balance | An order reaches Completed and Fully paid |
-| 7. Points, AI analytics and reports | Loyalty points, analytics and reports | Points are used automatically, and the figures match the records |
-| 8. Move from Regray | Copying the data, testing the copy and switching over | Totals match in both systems |
+| Step                                | What to build                                                                                                                                     | Ready when                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 1. Foundation                       | Project setup with Laravel Sail and the AI skills, accounts, sign-in, Terms, roles and permissions, files, notifications, email and the audit log | Each role signs in and opens only what it is allowed to          |
+| 2. Products and stock               | Brands, products, services, price list, inventory and the public website                                                                          | A product shows as in stock or available as a preorder           |
+| 3. Leads and inquiries              | Saved items and addresses, chat, claiming, inquiries, showroom bookings and site visits                                                           | An inquiry is claimed and qualified, and has its group chat      |
+| 4. Quotations                       | AI draft, upload, quotation letter, owner approval, client approval and revisions                                                                 | The client sees only what the owner approved, and can approve it |
+| 5. Payments                         | Payment requests, PayMongo, in-person payments, refunds and order verification                                                                    | A paid order reaches For job order                               |
+| 6. Operations                       | Job orders, material release, installers, schedules, completion and the balance                                                                   | An order reaches Completed and Fully paid                        |
+| 7. Points, AI analytics and reports | Loyalty points, analytics and reports                                                                                                             | Points are used automatically, and the figures match the records |
+| 8. Move from Regray                 | Copying the data, testing the copy and switching over                                                                                             | Totals match in both systems                                     |
 
 The notifications, permissions, audit log entries and tests for a feature are built together with that feature.
 
@@ -1017,26 +1018,26 @@ Clients, catalog, points and open inquiries move to the new system before Regray
 
 ### Inquiry statuses
 
-| Status in Regray | Status in the new system |
-| --- | --- |
-| Pending, Negotiation, Site visited, On hold, Quoted, Delayed, For refund, Cancelled | The same status |
-| Revision | Quoted, because the revised quotation is already with the client |
-| Won, not yet paid | Awaiting payment |
-| Order received, Measure | Preparing materials |
-| Sourcing | Sourcing |
-| Production, Quality check | Production |
-| Ready, Dispatched | For delivery |
-| Installation | Ongoing |
-| Closed | Completed |
+| Status in Regray                                                                    | Status in the new system                                         |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Pending, Negotiation, Site visited, On hold, Quoted, Delayed, For refund, Cancelled | The same status                                                  |
+| Revision                                                                            | Quoted, because the revised quotation is already with the client |
+| Won, not yet paid                                                                   | Awaiting payment                                                 |
+| Order received, Measure                                                             | Preparing materials                                              |
+| Sourcing                                                                            | Sourcing                                                         |
+| Production, Quality check                                                           | Production                                                       |
+| Ready, Dispatched                                                                   | For delivery                                                     |
+| Installation                                                                        | Ongoing                                                          |
+| Closed                                                                              | Completed                                                        |
 
 ### Staff roles
 
-| Role in Regray | Role in the new system |
-| --- | --- |
-| Marketing, Sales, Owner, Accounting, Administrator | The same role |
-| Technical | Draftsman |
-| Logistics | Operations Coordinator, Supply Operations, Installation Coordinator or Project Coordinator, chosen for each person |
-| Inspector, Service Coordinator | Not carried over. Each person gets another role or their account is deactivated |
+| Role in Regray                                     | Role in the new system                                                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Marketing, Sales, Owner, Accounting, Administrator | The same role                                                                                                      |
+| Technical                                          | Draftsman                                                                                                          |
+| Logistics                                          | Operations Coordinator, Supply Operations, Installation Coordinator or Project Coordinator, chosen for each person |
+| Inspector, Service Coordinator                     | Not carried over. Each person gets another role or their account is deactivated                                    |
 
 The Records Coordinator is new, so someone has to be given that role.
 
