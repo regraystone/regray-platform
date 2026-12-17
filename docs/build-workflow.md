@@ -191,7 +191,7 @@ Design every screen in Claude Design, using the design system. Follow the order 
 | 3. Leads and inquiries    | Saved items and folders, addresses, inquiry form, inbox and group chat, lead list, inquiry page, showroom booking, site visit |
 | 4. Quotations             | Quotation editor, AI draft, quotation letter, owner’s approval list, client’s quotation page, revision                        |
 | 5. Payments               | Payment request, pay online, record a payment, refund, order check                                                            |
-| 6. Operations             | Job order, material release, installers, schedule calendar, project progress, balance                                         |
+| 6. Operations             | Job order, installers and their materials list, material release, schedule calendar, project progress, balance                |
 | 7. Points, AI and reports | Points page, AI assistant, reports                                                                                            |
 
 For each screen:
@@ -275,7 +275,7 @@ gate as every role. List what does not match, with the file and line.
 | 3. Leads and inquiries    | Clients and addresses · inquiry with one to five projects · leads and claiming · team chat with Reverb · qualify, assign and group chat · showroom booking · site visit · saved items and folders |
 | 4. Quotations             | Quotation with items and payment terms · quotation letter · owner approval and backup · client approval · revisions · AI draft                                                                    |
 | 5. Payments               | Payment requests · in-person payments · PayMongo · stock reservation · order check · refunds · payment changes after a revision                                                                   |
-| 6. Operations             | Job order · material release and preorders · installers · schedule and client approval · progress and completion · balance                                                                        |
+| 6. Operations             | Job order · installers and their materials list · material release and preorders · schedule and client approval · progress and completion · balance                                               |
 | 7. Points, AI and reports | Loyalty points · reports · AI analytics                                                                                                                                                           |
 
 Before the first feature, turn the design system into code: the colors, fonts, spacing and shared parts. Every screen then uses the same parts as the design.
@@ -298,6 +298,7 @@ Run these full orders on a test system with made-up clients. Automate them with 
 - [ ] A normal order: inquiry, quotation, initial payment, installation, Completed, balance
 - [ ] Full payment at the start, with loyalty points used
 - [ ] A preorder stone that arrives late
+- [ ] Finished furniture bought from a brand, which never enters the inventory
 - [ ] Three projects in one inquiry, finished on different days
 - [ ] A quotation returned by the owner, then a change asked by the client
 - [ ] A correction after payment, once with a higher total and once with a lower total
