@@ -493,6 +493,7 @@ Clients keep an address book, the way TikTok Shop does, so they do not type the 
 
 - Every user signs in, clients and staff alike. The chat opens only after sign-in.
 - Clients register with email and password or Google, and verify their email. They must agree to the Terms & Conditions first.
+- Google sign-in uses Google OAuth through Laravel Socialite.
 - Staff accounts are created by the Administrator with a temporary password that must be changed.
 - Password reset and two-factor authentication are available to all. Two-factor is required for the Owner, Accounting and Administrator.
 - A deactivated account loses access immediately and its history stays.
@@ -517,7 +518,7 @@ Three legal pages are open to everyone on the website. Regray already has all th
 ### Messaging
 
 - Three conversation types: the Regray team chat (one per client), the inquiry group chat and direct staff chat.
-- Messages arrive in real time, with unread counts, read receipts, typing status, replies and search.
+- Messages arrive in real time over WebSockets, through Laravel Reverb, with unread counts, read receipts, typing status, replies and search.
 - Images, PDFs and drawings can be sent and previewed.
 - An away message replies outside business hours.
 - Deleted messages are hidden, and the audit log keeps the record.
@@ -925,21 +926,21 @@ These apply to the whole system. The limits are Regray’s current settings and 
 
 The new project uses the same stack as Regray, including PostgreSQL. Regray's searches, indexes and triggers can be reused where a table stays the same. The tables in the data model need new migrations.
 
-| Layer                 | Technology                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| Backend               | Laravel 13 on PHP 8.3 or later                                                      |
-| Frontend              | React 19, TypeScript, Inertia.js 3, Tailwind CSS 4, Vite                            |
-| Database              | PostgreSQL 17                                                                       |
-| Local development     | Laravel Sail, which runs the app, PostgreSQL and Redis in Docker                    |
-| Roles and permissions | Spatie Laravel Permission 8                                                         |
-| Sign-in               | Laravel Fortify with two-factor, Socialite for Google                               |
-| Real-time chat        | Laravel Reverb and Laravel Echo                                                     |
-| Background jobs       | Laravel queues, with Redis and Horizon in production                                |
-| Email                 | Laravel notifications sent in the background through an SMTP service, such as Brevo |
-| Online payments       | PayMongo hosted checkout and signed webhooks                                        |
-| Maps and addresses    | Mapbox, with the official Philippine list of regions, cities and barangays (PSGC)   |
-| AI                    | Claude, through the Anthropic PHP SDK                                               |
-| Files                 | Private S3-compatible storage with expiring links                                   |
+| Layer                  | Technology                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| Backend                | Laravel 13 on PHP 8.3 or later                                                      |
+| Frontend               | React 19, TypeScript, Inertia.js 3, Tailwind CSS 4, Vite                            |
+| Database               | PostgreSQL 17                                                                       |
+| Local development      | Laravel Sail, which runs the app, PostgreSQL and Redis in Docker                    |
+| Roles and permissions  | Spatie Laravel Permission 8                                                         |
+| Sign-in                | Laravel Fortify with two-factor, and Laravel Socialite for Google OAuth             |
+| Real-time (WebSockets) | Laravel Reverb as the WebSocket server, with Laravel Echo in the browser            |
+| Background jobs        | Laravel queues, with Redis and Horizon in production                                |
+| Email                  | Laravel notifications sent in the background through an SMTP service, such as Brevo |
+| Online payments        | PayMongo hosted checkout and signed webhooks                                        |
+| Maps and addresses     | Mapbox, with the official Philippine list of regions, cities and barangays (PSGC)   |
+| AI                     | Claude, through the Anthropic PHP SDK                                               |
+| Files                  | Private S3-compatible storage with expiring links                                   |
 
 ### AI skills for development
 
