@@ -96,7 +96,7 @@ export function PasswordField({
 /** The password rule, which turns dark once the password meets it. */
 export function PasswordHint({ password }: { password: string }) {
     const met =
-        password.length >= 12 &&
+        password.length >= 8 &&
         /[a-z]/.test(password) &&
         /[A-Z]/.test(password) &&
         /\d/.test(password) &&
@@ -112,7 +112,7 @@ export function PasswordHint({ password }: { password: string }) {
         >
             {met
                 ? 'This password meets the rule.'
-                : 'Use 12+ characters, mixed case, a number and a symbol.'}
+                : 'Use 8+ characters, mixed case, a number and a symbol.'}
         </p>
     );
 }
