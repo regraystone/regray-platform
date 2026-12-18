@@ -2,9 +2,12 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\Auth\RegisterClient;
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Models\TermsAcceptance;
 use App\Models\User;
+use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
@@ -12,22 +15,32 @@ class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
 
+    public function __construct(private readonly RegisterClient $registerClient) {}
+
     /**
-     * Validate and create a newly registered user.
+     * Validate and create a newly registered user, with a record of the Terms
+     * version they agreed to and of their choice of update emails.
      *
-     * @param  array<string, string>  $input
+     * @param  array<string, mixed>  $input
      */
     public function create(array $input): User
     {
         Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
+            'terms' => ['accepted'],
+            'marketing_emails' => ['nullable', 'boolean'],
+        ], [
+            'terms.accepted' => 'Please agree to the Terms & Conditions to sign up.',
         ])->validate();
 
-        return User::create([
-            'name' => $input['name'],
-            'email' => $input['email'],
-            'password' => $input['password'],
-        ]);
+        return $this->registerClient->handle(
+            name: (string) $input['name'],
+            email: (string) $input['email'],
+            password: (string) $input['password'],
+            marketingEmails: filter_var($input['marketing_emails'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ipAddress: Request::ip(),
+            source: TermsAcceptance::SOURCE_REGISTRATION,
+        );
     }
 }

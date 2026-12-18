@@ -12,8 +12,11 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
             refresh: true,
             fonts: [
-                bunny('Instrument Sans', {
-                    weights: [400, 500, 600],
+                bunny('Hanken Grotesk', {
+                    weights: [300, 400, 500, 600, 700],
+                }),
+                bunny('Lexend', {
+                    weights: [300, 400, 500, 600, 700],
                 }),
             ],
         }),
@@ -64,6 +67,8 @@ export default defineConfig({
             'composer.json',
             'resources/js/components/ui/*',
             'resources/views/mail/*',
+            // The 281 MB design file: too large to format, and not code.
+            'DONTT REMOVE THIS.html',
         ],
         sortTailwindcss: {
             functions: ['clsx', 'cn', 'cva'],

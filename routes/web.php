@@ -1,10 +1,75 @@
 <?php
 
+use App\Enums\LegalDocumentType;
+use App\Http\Controllers\Auth\GoogleController;
+use App\Http\Controllers\Auth\SetPasswordController;
+use App\Http\Controllers\Auth\TermsUpdateController;
+use App\Http\Controllers\Public\AboutController;
+use App\Http\Controllers\Public\BlogController;
+use App\Http\Controllers\Public\BrandController;
+use App\Http\Controllers\Public\FinishedProjectController;
+use App\Http\Controllers\Public\FurnitureController;
+use App\Http\Controllers\Public\HomeController;
+use App\Http\Controllers\Public\LegalPageController;
+use App\Http\Controllers\Public\ShowroomController;
+use App\Http\Controllers\Public\StoneController;
+use App\Http\Middleware\EnsureCurrentTermsAccepted;
+use App\Http\Middleware\EnsurePasswordIsSet;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
+/*
+ * The public website. Anyone can browse it without signing in.
+ */
+Route::get('/', HomeController::class)->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::get('brands', [BrandController::class, 'index'])->name('brands.index');
+Route::get('brands/regray-stone/company-profile', [BrandController::class, 'companyProfile'])->name('brands.company-profile');
+Route::get('brands/{brand:slug}', [BrandController::class, 'show'])->name('brands.show');
+
+Route::get('stones/{product:slug}', StoneController::class)->name('stones.show');
+Route::get('furniture/{product:slug}', FurnitureController::class)->name('furniture.show');
+
+Route::get('blogs', [BlogController::class, 'index'])->name('blogs.index');
+Route::get('blogs/{finishedProject:slug}', [BlogController::class, 'show'])->name('blogs.show');
+Route::get('projects/{finishedProject:slug}', FinishedProjectController::class)->name('projects.show');
+
+Route::get('showroom', ShowroomController::class)->name('showroom');
+Route::get('about', AboutController::class)->name('about');
+Route::inertia('rewards', 'public/rewards')->name('rewards');
+Route::inertia('contact', 'public/contact')->name('contact');
+
+Route::get('terms', LegalPageController::class)->defaults('type', LegalDocumentType::Terms->value)->name('legal.terms');
+Route::get('privacy', LegalPageController::class)->defaults('type', LegalDocumentType::Privacy->value)->name('legal.privacy');
+Route::get('refund-policy', LegalPageController::class)->defaults('type', LegalDocumentType::Refund->value)->name('legal.refund');
+
+/*
+ * Sign in and sign up with Google. The callback is the authorised redirect URI
+ * of the Google OAuth client (config/services.php), so its path must not change.
+ */
+Route::middleware('throttle:social-login')->prefix('auth/google')->name('auth.google.')->group(function () {
+    Route::get('redirect', [GoogleController::class, 'redirect'])->middleware('guest')->name('redirect');
+    Route::get('callback', [GoogleController::class, 'callback'])->name('callback');
+    Route::get('finish', [GoogleController::class, 'showFinish'])->middleware('guest')->name('finish');
+    Route::post('finish', [GoogleController::class, 'finish'])->middleware('guest')->name('finish.store');
+    // A Google email that is already an account's: its password, before connecting.
+    Route::get('confirm', [GoogleController::class, 'showConfirm'])->middleware('guest')->name('confirm');
+    Route::post('confirm', [GoogleController::class, 'confirm'])->middleware(['guest', 'throttle:6,1'])->name('confirm.store');
+    Route::delete('confirm', [GoogleController::class, 'cancelConfirm'])->middleware('guest')->name('confirm.cancel');
+});
+
+/*
+ * Steps a signed-in user takes before using their account: choosing their own
+ * password for one made with a temporary password, and agreeing to new Terms.
+ */
+Route::middleware('auth')->group(function () {
+    Route::get('set-password', [SetPasswordController::class, 'show'])->name('password.set');
+    Route::put('set-password', [SetPasswordController::class, 'store'])->middleware('throttle:6,1')->name('password.set.store');
+
+    Route::get('terms/agree', [TermsUpdateController::class, 'show'])->middleware(EnsurePasswordIsSet::class)->name('terms.update');
+    Route::post('terms/agree', [TermsUpdateController::class, 'store'])->middleware(EnsurePasswordIsSet::class)->name('terms.update.store');
+});
+
+Route::middleware(['auth', 'verified', EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
 });
 

@@ -2,6 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Enums\LegalDocumentType;
+use App\Models\LegalDocument;
+use App\Models\TermsAcceptance;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -15,11 +18,30 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $this->call([
+            CatalogSeeder::class,
+            LegalDocumentSeeder::class,
+        ]);
 
-        User::factory()->create([
+        if (app()->isProduction()) {
+            return;
+        }
+
+        $user = User::query()->firstWhere('email', 'test@example.com') ?? User::factory()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
         ]);
+
+        // Agreed to the Terms in force, so signing in goes straight to the account.
+        $terms = LegalDocument::current(LegalDocumentType::Terms);
+
+        if ($terms !== null && ! $user->hasAcceptedTerms($terms)) {
+            TermsAcceptance::create([
+                'user_id' => $user->id,
+                'legal_document_id' => $terms->id,
+                'source' => TermsAcceptance::SOURCE_REGISTRATION,
+                'accepted_at' => now(),
+            ]);
+        }
     }
 }
