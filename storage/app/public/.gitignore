@@ -1,2 +1,19 @@
 *
 !.gitignore
+
+# The catalog photographs (brand logos and covers, stones, furniture, finished
+# projects, finishes and edge profiles) are content, not uploads, so they are
+# committed and served straight from storage/app/public/. The catalog seeders
+# point to them.
+!brands/
+!brands/**
+!stones/
+!stones/**
+!furniture/
+!furniture/**
+!projects/
+!projects/**
+!finishes/
+!finishes/**
+!edge-profiles/
+!edge-profiles/**

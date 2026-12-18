@@ -9,9 +9,45 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --font-display: 'Lexend', 'Hanken Grotesk', ui-sans-serif, sans-serif;
+
+    /* Regray's design palette: warm paper and ink, with night and navy panels. */
+    --color-paper: var(--paper);
+    --color-paper-deep: var(--paper-deep);
+    --color-ink: var(--ink);
+    --color-ink-soft: var(--ink-soft);
+    --color-ink-muted: var(--ink-muted);
+    --color-ink-faint: var(--ink-faint);
+    --color-line: var(--line);
+    --color-field-line: var(--field-line);
+    --color-night: var(--night);
+    --color-navy: var(--navy);
+    --color-on-image: var(--on-image);
+    --color-success: var(--success);
+    --color-success-line: var(--success-line);
+    --color-success-text: var(--success-text);
+
+    --animate-marquee: marquee var(--marquee-duration, 45s) linear infinite;
+    --animate-rg-in: rg-in 0.5s ease-out both;
+
+    @keyframes marquee {
+        to {
+            transform: translate(-50%);
+        }
+    }
+
+    @keyframes rg-in {
+        from {
+            opacity: 0;
+        }
+
+        to {
+            opacity: 1;
+        }
+    }
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -95,6 +131,20 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.87 0 0);
+    --on-image: oklch(0.985 0 0);
+    --paper: #f6f4f0;
+    --paper-deep: #ece8e1;
+    --ink: #1c1a17;
+    --ink-soft: #5a554d;
+    --ink-muted: #6b655c;
+    --ink-faint: #a39d93;
+    --line: #dcd7cf;
+    --field-line: #b9b2a7;
+    --night: #1c1a17;
+    --navy: #0f1d2b;
+    --success: #e6efe4;
+    --success-line: #c3d6bf;
+    --success-text: #2f4a2c;
 }
 
 .dark {
@@ -139,5 +189,53 @@
 
     body {
         @apply bg-background text-foreground;
+    }
+
+    /* The design sets its headings in Lexend. */
+    h1,
+    h2 {
+        font-family: var(--font-display);
+    }
+}
+
+/*
+ * A row that scrolls sideways forever. It holds its items twice, so moving
+ * it by half its width loops it. People who ask for less motion get a
+ * still row they can scroll instead.
+ */
+@utility marquee {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: var(--animate-marquee);
+    }
+}
+
+/* The square tick box of the sign-in screens. */
+@utility tick-box {
+    appearance: none;
+    margin: 0;
+    cursor: pointer;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 1px solid var(--ink-muted);
+
+    &:checked {
+        background: var(--ink);
+        border-color: var(--ink);
+    }
+
+    &:checked::before {
+        content: '';
+        width: 10px;
+        height: 10px;
+        background: var(--paper);
+        clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
     }
 }

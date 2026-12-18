@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Enums\LegalDocumentType;
+use App\Models\LegalDocument;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -67,9 +69,20 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
 
-        Fortify::registerView(fn () => Inertia::render('auth/register', [
-            'passwordRules' => Password::defaults()->toPasswordRulesString(),
-        ]));
+        Fortify::registerView(function () {
+            $terms = LegalDocument::current(LegalDocumentType::Terms);
+
+            return Inertia::render('auth/register', [
+                'passwordRules' => Password::defaults()->toPasswordRulesString(),
+                // Shown in a dialog, so reading them keeps what was typed.
+                'terms' => $terms === null ? null : [
+                    'title' => LegalDocumentType::Terms->title(),
+                    'version' => $terms->version,
+                    'updated_at' => $terms->published_at?->timezone('Asia/Manila')->format('j F Y'),
+                    'body' => $terms->body,
+                ],
+            ]);
+        });
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
 

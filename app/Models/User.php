@@ -7,6 +7,8 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -44,5 +46,35 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Every version of the Terms this user agreed to.
+     *
+     * @return HasMany<TermsAcceptance, $this>
+     */
+    public function termsAcceptances(): HasMany
+    {
+        return $this->hasMany(TermsAcceptance::class);
+    }
+
+    /**
+     * Every change of the email switch.
+     *
+     * @return HasMany<EmailPreference, $this>
+     */
+    public function emailPreferences(): HasMany
+    {
+        return $this->hasMany(EmailPreference::class);
+    }
+
+    /**
+     * The current setting of the email switch: its latest change.
+     *
+     * @return HasOne<EmailPreference, $this>
+     */
+    public function emailPreference(): HasOne
+    {
+        return $this->hasOne(EmailPreference::class)->latestOfMany('changed_at');
     }
 }

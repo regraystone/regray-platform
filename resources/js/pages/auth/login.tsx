@@ -1,11 +1,14 @@
-import { Form, Head } from '@inertiajs/react';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
-import TextLink from '@/components/text-link';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Form, Head, Link } from '@inertiajs/react';
+import {
+    Field,
+    PasswordField,
+    StatusMessage,
+    errorProps,
+    inputClass,
+    primaryButtonClass,
+    quietLinkClass,
+    textLinkClass,
+} from '@/components/auth/fields';
 import { Spinner } from '@/components/ui/spinner';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
@@ -19,96 +22,97 @@ type Props = {
 export default function Login({ status, canResetPassword }: Props) {
     return (
         <>
-            <Head title="Log in" />
-
-            <Form
-                {...store.form()}
-                resetOnSuccess={['password']}
-                className="flex flex-col gap-6"
-            >
-                {({ processing, errors }) => (
-                    <>
-                        <div className="grid gap-6">
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
-                                <Input
+            <Head title="Sign in" />
+            <div className="flex flex-col gap-7">
+                <StatusMessage>{status}</StatusMessage>
+                <Form
+                    {...store.form()}
+                    resetOnSuccess={['password']}
+                    noValidate
+                    className="flex flex-col gap-7"
+                >
+                    {({ processing, errors }) => (
+                        <>
+                            <Field
+                                id="email"
+                                label="Email"
+                                error={errors.email}
+                            >
+                                <input
                                     id="email"
                                     type="email"
                                     name="email"
                                     required
                                     autoFocus
-                                    tabIndex={1}
                                     autoComplete="email"
-                                    placeholder="email@example.com"
+                                    placeholder="you@example.com"
+                                    className={inputClass}
+                                    {...errorProps('email', errors.email)}
                                 />
-                                <InputError message={errors.email} />
-                            </div>
-
-                            <div className="grid gap-2">
-                                <div className="flex items-center">
-                                    <Label htmlFor="password">Password</Label>
-                                    {canResetPassword && (
-                                        <TextLink
+                            </Field>
+                            <Field
+                                id="password"
+                                label="Password"
+                                error={errors.password}
+                                aside={
+                                    canResetPassword && (
+                                        <Link
                                             href={request()}
-                                            className="ml-auto text-sm"
-                                            tabIndex={5}
+                                            className={quietLinkClass}
                                         >
-                                            Forgot your password?
-                                        </TextLink>
-                                    )}
-                                </div>
-                                <PasswordInput
+                                            Forgot password?
+                                        </Link>
+                                    )
+                                }
+                            >
+                                <PasswordField
                                     id="password"
                                     name="password"
                                     required
-                                    tabIndex={2}
                                     autoComplete="current-password"
-                                    placeholder="Password"
+                                    {...errorProps('password', errors.password)}
                                 />
-                                <InputError message={errors.password} />
-                            </div>
-
-                            <div className="flex items-center space-x-3">
-                                <Checkbox
+                            </Field>
+                            <div className="flex items-center gap-3">
+                                <input
+                                    type="checkbox"
                                     id="remember"
                                     name="remember"
-                                    tabIndex={3}
+                                    className="tick-box"
                                 />
-                                <Label htmlFor="remember">Remember me</Label>
+                                <label
+                                    htmlFor="remember"
+                                    className="cursor-pointer text-[0.9375rem] text-ink-soft"
+                                >
+                                    Remember me
+                                </label>
                             </div>
-
-                            <Button
+                            <button
                                 type="submit"
-                                className="mt-4 w-full"
-                                tabIndex={4}
+                                className={primaryButtonClass}
                                 disabled={processing}
                                 data-test="login-button"
                             >
                                 {processing && <Spinner />}
-                                Log in
-                            </Button>
-                        </div>
-
-                        <div className="text-center text-sm text-muted-foreground">
-                            Don't have an account?{' '}
-                            <TextLink href={register()} tabIndex={5}>
-                                Sign up
-                            </TextLink>
-                        </div>
-                    </>
-                )}
-            </Form>
-
-            {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
-                    {status}
-                </div>
-            )}
+                                Sign in
+                            </button>
+                        </>
+                    )}
+                </Form>
+                <p className="text-[1.0625rem] text-ink-soft">
+                    Don’t have an account?{' '}
+                    <Link href={register()} className={textLinkClass}>
+                        Sign up
+                    </Link>
+                </p>
+            </div>
         </>
     );
 }
 
 Login.layout = {
-    title: 'Log in to your account',
-    description: 'Enter your email and password below to log in',
+    eyebrow: 'Welcome back',
+    title: 'Sign in',
+    description:
+        'Pick up your saved stones, inquiries and messages where you left them.',
 };
