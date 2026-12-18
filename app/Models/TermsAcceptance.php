@@ -25,6 +25,12 @@ class TermsAcceptance extends Model
     /** Agreed while creating an account. */
     public const string SOURCE_REGISTRATION = 'registration';
 
+    /** Agreed while creating an account with Google. */
+    public const string SOURCE_GOOGLE_SIGN_UP = 'google_sign_up';
+
+    /** Agreed to a new version, at the "We updated our Terms" step. */
+    public const string SOURCE_TERMS_UPDATE = 'terms_update';
+
     public $timestamps = false;
 
     protected static function booted(): void

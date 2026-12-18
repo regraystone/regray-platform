@@ -1,11 +1,12 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowUpRight, Mail, Phone } from 'lucide-react';
 import { company } from '@/components/public/contact-details';
+import {
+    ShowroomMap,
+    showroomDirections,
+} from '@/components/public/showroom-map';
 import { socials } from '@/components/public/social-links';
 import { dashboard, login } from '@/routes';
-
-const mapUrl =
-    'https://maps.google.com/?q=Calcan+Building+1195+Chino+Roces+Avenue+Makati';
 
 const solid =
     'inline-flex min-h-13 items-center justify-center rounded-md bg-foreground px-7 py-3.5 text-center text-base font-semibold text-background transition-colors hover:bg-foreground/80';
@@ -201,24 +202,7 @@ export default function Contact() {
                 aria-labelledby="contact-showroom"
                 className="scroll-mt-24 px-4 pt-[clamp(3rem,6vw,5rem)] sm:px-8"
             >
-                <a
-                    href={mapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Map of the Regray showroom in Makati (opens in a new tab)"
-                    className="relative block aspect-16/9 overflow-hidden rounded-md bg-muted sm:aspect-21/9"
-                >
-                    <img
-                        src="/images/site/home-showroom.jpg"
-                        alt=""
-                        loading="lazy"
-                        className="size-full object-cover"
-                    />
-                    <span className="absolute bottom-4 left-4 inline-flex items-center rounded-md bg-background px-4 py-2.5 text-[0.9375rem] font-semibold text-foreground">
-                        Open the map
-                        <ArrowUpRight className="ml-1.5 size-4" aria-hidden />
-                    </span>
-                </a>
+                <ShowroomMap className="aspect-4/3 sm:aspect-21/9" />
                 <div className="mx-auto flex max-w-190 flex-col items-center gap-4 pt-[clamp(2rem,4vw,3rem)] text-center">
                     <h2 id="contact-showroom" className={heading}>
                         Visit our showroom
@@ -233,7 +217,7 @@ export default function Contact() {
                     <p className={muted}>{company.address}</p>
                     <div className="mt-2 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
                         <a
-                            href={mapUrl}
+                            href={showroomDirections}
                             target="_blank"
                             rel="noopener noreferrer"
                             className={solid}

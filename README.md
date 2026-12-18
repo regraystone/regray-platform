@@ -49,7 +49,14 @@ When you change the pages in `resources/js`, also run `npm run dev` in a second 
 
 ## Signing in
 
-The seeders add a test account: `test@example.com`, password `password`. Emails are not sent yet: they are written to `storage/logs/laravel.log`, where you can copy the email verification link.
+The seeders add a test account: `test@example.com`, password `password`. Emails go out through the mail settings in `.env`; with `MAIL_MAILER=log` they are written to `storage/logs/laravel.log` instead, where you can copy the email verification link.
+
+Open the site at `http://localhost:8000`, the address in `APP_URL`.
+
+### Google sign-in and maps
+
+- **Continue with Google** needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`. The Google Cloud OAuth client must list `APP_URL` followed by `/auth/google/callback` (for example `http://localhost:8000/auth/google/callback`) as an authorised redirect URI. Without the two keys the Google button is hidden.
+- **The Showroom and Contact maps** need `MAPBOX_PUBLIC_TOKEN` (a public `pk.` token). It is built into the page, so run `npm run build` after changing it. Without it the maps show a link to directions.
 
 ## Checks
 

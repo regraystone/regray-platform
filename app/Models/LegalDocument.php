@@ -15,9 +15,10 @@ use Illuminate\Support\Carbon;
  * @property LegalDocumentType $type
  * @property int $version
  * @property string $body
+ * @property string|null $changes
  * @property Carbon|null $published_at
  */
-#[Fillable(['type', 'version', 'body', 'published_at'])]
+#[Fillable(['type', 'version', 'body', 'changes', 'published_at'])]
 class LegalDocument extends Model
 {
     protected function casts(): array

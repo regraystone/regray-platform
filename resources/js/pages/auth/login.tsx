@@ -8,8 +8,12 @@ import {
     primaryButtonClass,
     quietLinkClass,
     textLinkClass,
+    ErrorMessage,
+    GoogleButton,
+    OrSeparator,
 } from '@/components/auth/fields';
 import { Spinner } from '@/components/ui/spinner';
+import google from '@/routes/auth/google';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
@@ -17,14 +21,22 @@ import { request } from '@/routes/password';
 type Props = {
     status?: string;
     canResetPassword: boolean;
+    googleEnabled: boolean;
+    authError?: string;
 };
 
-export default function Login({ status, canResetPassword }: Props) {
+export default function Login({
+    status,
+    canResetPassword,
+    googleEnabled,
+    authError,
+}: Props) {
     return (
         <>
             <Head title="Sign in" />
             <div className="flex flex-col gap-7">
                 <StatusMessage>{status}</StatusMessage>
+                <ErrorMessage>{authError}</ErrorMessage>
                 <Form
                     {...store.form()}
                     resetOnSuccess={['password']}
@@ -87,15 +99,25 @@ export default function Login({ status, canResetPassword }: Props) {
                                     Remember me
                                 </label>
                             </div>
-                            <button
-                                type="submit"
-                                className={primaryButtonClass}
-                                disabled={processing}
-                                data-test="login-button"
-                            >
-                                {processing && <Spinner />}
-                                Sign in
-                            </button>
+                            <div className="flex flex-col gap-3.5">
+                                <button
+                                    type="submit"
+                                    className={primaryButtonClass}
+                                    disabled={processing}
+                                    data-test="login-button"
+                                >
+                                    {processing && <Spinner />}
+                                    Sign in
+                                </button>
+                                {googleEnabled && (
+                                    <>
+                                        <OrSeparator />
+                                        <GoogleButton
+                                            href={google.redirect().url}
+                                        />
+                                    </>
+                                )}
+                            </div>
                         </>
                     )}
                 </Form>

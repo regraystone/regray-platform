@@ -23,8 +23,20 @@ export function LegalBlockView({
     return <p className={className}>{linkify(block.text)}</p>;
 }
 
-/** Makes the email addresses in the text into links. */
+/** Makes **bold** text strong, and email addresses into links. */
 function linkify(text: string): ReactNode {
+    return text.split(/(\*\*[^*]+\*\*)/).map((chunk, chunkIndex) =>
+        chunk.startsWith('**') && chunk.endsWith('**') ? (
+            <strong key={chunkIndex} className="font-semibold text-ink">
+                {chunk.slice(2, -2)}
+            </strong>
+        ) : (
+            <Fragment key={chunkIndex}>{emailLinks(chunk)}</Fragment>
+        ),
+    );
+}
+
+function emailLinks(text: string): ReactNode {
     return text.split(/([\w.+-]+@[\w-]+\.[\w.]+\w)/).map((part, index) =>
         index % 2 === 1 ? (
             <a

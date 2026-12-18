@@ -2,11 +2,12 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { company } from '@/components/public/contact-details';
 import { dashboard, login } from '@/routes';
 import type { ProjectCard } from '@/types/public';
+import {
+    ShowroomMap,
+    showroomDirections,
+} from '@/components/public/showroom-map';
 
-const directions =
-    'https://www.google.com/maps/dir/?api=1&destination=Regray%20Stone%20%26%20Furniture%2C%20Yakal%2C%20Corner%20Yakal%2C%20Makati%20City%2C%20Metro%20Manila%2C%20Philippines';
-const mapEmbed =
-    'https://www.google.com/maps?q=Calcan+Building+1195+Chino+Roces+Avenue+Makati&output=embed';
+const directions = showroomDirections;
 
 const visit = [
     [
@@ -168,15 +169,7 @@ export default function Showroom({ projects }: { projects: ProjectCard[] }) {
                         <span className="sr-only"> (opens in a new tab)</span>
                     </a>
                 </div>
-                <div className="aspect-4/3 overflow-hidden rounded-md bg-muted lg:aspect-auto lg:min-h-105">
-                    <iframe
-                        title="Map: Calcan Building, 1195 Chino Roces Avenue, Makati City"
-                        src={mapEmbed}
-                        loading="lazy"
-                        referrerPolicy="no-referrer-when-downgrade"
-                        className="size-full border-0"
-                    />
-                </div>
+                <ShowroomMap className="aspect-4/3 lg:aspect-auto lg:min-h-105" />
             </section>
             <section
                 id="book"
