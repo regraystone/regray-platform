@@ -19,7 +19,11 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call([
+            RolePermissionSeeder::class,
+            PhAddressSeeder::class,
             CatalogSeeder::class,
+            ServiceSeeder::class,
+            HolidaySeeder::class,
             LegalDocumentSeeder::class,
         ]);
 
@@ -43,5 +47,7 @@ class DatabaseSeeder extends Seeder
                 'accepted_at' => now(),
             ]);
         }
+
+        $this->call(StaffSeeder::class);
     }
 }

@@ -6,6 +6,7 @@ import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import PublicLayout from '@/layouts/public-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import StaffLayout from '@/layouts/staff-layout';
 import { configureEcho } from '@laravel/echo-react';
 
 configureEcho({
@@ -24,6 +25,8 @@ void createInertiaApp({
                 return PublicLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;
+            case name.startsWith('marketing/'):
+                return StaffLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
             default:

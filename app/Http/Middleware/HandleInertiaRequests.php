@@ -2,7 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\Permission;
+use App\Enums\Role;
+use App\Models\User;
+use App\Queries\MarketingWork;
+use App\Support\LocalTime;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -41,7 +47,33 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'staff' => fn (): ?array => $this->staff($request->user()),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /**
+     * What the staff pages' menu and bell need. Null for clients and guests.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function staff(?User $user): ?array
+    {
+        if ($user === null || ! $user->isStaff()) {
+            return null;
+        }
+
+        return [
+            'role' => Role::tryFrom((string) $user->getRoleNames()->first())?->label(),
+            'counts' => $user->can(Permission::LeadsClaim->value) ? app(MarketingWork::class)->counts($user) : null,
+            'unread_notices' => $user->unreadNotifications()->count(),
+            'notices' => $user->notifications()->limit(15)->get()->map(fn (DatabaseNotification $notice): array => [
+                'id' => $notice->id,
+                'title' => $notice->data['title'] ?? '',
+                'body' => $notice->data['body'] ?? '',
+                'when' => $notice->created_at === null ? '' : LocalTime::ago($notice->created_at),
+                'unread' => $notice->read_at === null,
+            ]),
         ];
     }
 }

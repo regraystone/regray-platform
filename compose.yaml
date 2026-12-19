@@ -12,7 +12,6 @@ services:
         ports:
             - '${APP_PORT:-80}:80'
             - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'
-            - '${FORWARD_REVERB_PORT:-8080}:8080'
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
@@ -24,6 +23,11 @@ services:
             DB_HOST: pgsql
             DB_PORT: 5432
             REDIS_HOST: redis
+            # PHP sends live updates to the service below. The browser is
+            # outside Docker and reaches the same one through localhost.
+            REVERB_HOST: reverb
+            REVERB_PORT: 8080
+            VITE_REVERB_HOST: '${REVERB_HOST:-localhost}'
             # PHP's own web server, run from public/ as "artisan serve" does.
             # "artisan serve" itself would drop the three settings above.
             # OPcache keeps the code in memory between requests.
@@ -37,6 +41,47 @@ services:
             # The container keeps its own vendor folder on a Docker volume:
             # reading thousands of PHP files from the Windows drive is slow.
             # Fill it with: docker compose exec laravel.test composer install
+            - 'sail-vendor:/var/www/html/vendor'
+        networks:
+            - sail
+        depends_on:
+            - pgsql
+            - redis
+    # Live updates: new leads, chat messages and notifications.
+    reverb:
+        image: sail-8.6/app
+        command: php artisan reverb:start --host=0.0.0.0 --port=8080
+        restart: unless-stopped
+        ports:
+            - '${FORWARD_REVERB_PORT:-8080}:8080'
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+            DB_HOST: pgsql
+            DB_PORT: 5432
+            REDIS_HOST: redis
+        volumes:
+            - '.:/var/www/html'
+            - 'sail-vendor:/var/www/html/vendor'
+        networks:
+            - sail
+        depends_on:
+            - laravel.test
+    # Timed work: the 24-hour reminders, and visits whose time has passed.
+    scheduler:
+        image: sail-8.6/app
+        command: php artisan schedule:work
+        restart: unless-stopped
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+            DB_HOST: pgsql
+            DB_PORT: 5432
+            REDIS_HOST: redis
+            REVERB_HOST: reverb
+            REVERB_PORT: 8080
+        volumes:
+            - '.:/var/www/html'
             - 'sail-vendor:/var/www/html/vendor'
         networks:
             - sail

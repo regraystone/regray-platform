@@ -4,6 +4,7 @@ use App\Enums\LegalDocumentType;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\SetPasswordController;
 use App\Http\Controllers\Auth\TermsUpdateController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Public\AboutController;
 use App\Http\Controllers\Public\BlogController;
 use App\Http\Controllers\Public\BrandController;
@@ -70,7 +71,8 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'verified', EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
 });
 
 require __DIR__.'/settings.php';
+require __DIR__.'/marketing.php';

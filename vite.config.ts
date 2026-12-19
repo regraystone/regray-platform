@@ -67,8 +67,8 @@ export default defineConfig({
             'composer.json',
             'resources/js/components/ui/*',
             'resources/views/mail/*',
-            // The 281 MB design file: too large to format, and not code.
-            'DONTT REMOVE THIS.html',
+            // The design files: large, and not code.
+            'DONTT REMOVE THIS*.html',
         ],
         sortTailwindcss: {
             functions: ['clsx', 'cn', 'cva'],
