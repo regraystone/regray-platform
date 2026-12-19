@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Marketing;
+namespace App\Http\Controllers\Staff;
 
 use App\Enums\BookingStatus;
 use App\Enums\ContactType;
@@ -8,14 +8,17 @@ use App\Enums\ConversationType;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\ChatPresenter;
+use App\Http\Requests\Staff\MessageRequest;
 use App\Models\Conversation;
 use App\Models\ConversationMember;
+use App\Models\Inquiry;
 use App\Models\Message;
 use App\Models\ShowroomBooking;
 use App\Models\User;
-use App\Queries\MarketingWork;
+use App\Queries\SalesWork;
+use App\Queries\UnreadChats;
 use App\Services\ConversationService;
-use App\Services\PrivateFiles;
+use App\Services\WorkNotifier;
 use App\Support\LocalTime;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,14 +35,14 @@ class InboxController extends Controller
     /** How many messages a chat opens with, and how many more each "Show earlier" adds. */
     private const int MESSAGES = 50;
 
-    public function index(Request $request, MarketingWork $work, ConversationService $conversations): Response
+    public function index(Request $request, UnreadChats $work, ConversationService $conversations): Response
     {
         $user = $request->user();
         $search = trim($request->string('q')->toString());
         $chats = $this->chats($user, $search);
 
         $selected = $request->integer('chat') > 0
-            ? Conversation::query()->with(['members.user', 'client.lead.owner', 'client.user', 'client.contacts', 'inquiry.client', 'inquiry.projects'])->find($request->integer('chat'))
+            ? Conversation::query()->with(['members.user.roles', 'client.lead.owner', 'client.user', 'client.contacts', 'inquiry.client', 'inquiry.projects'])->find($request->integer('chat'))
             : null;
 
         if ($selected !== null) {
@@ -51,10 +54,10 @@ class InboxController extends Controller
             }
         }
 
-        $unread = $work->unread($user);
+        $unread = $work->byChat($user);
         $isUnclaimed = fn (Conversation $chat): bool => $chat->type === ConversationType::Team && $chat->client?->lead?->owner_id === null;
 
-        return Inertia::render('marketing/inbox', [
+        return Inertia::render('staff/inbox', [
             'search' => $search,
             'groups' => [
                 'unclaimed' => $this->rows($user, $unread, $chats->filter($isUnclaimed)),
@@ -73,17 +76,10 @@ class InboxController extends Controller
         ]);
     }
 
-    public function send(Request $request, Conversation $conversation, ConversationService $conversations): RedirectResponse
+    public function send(MessageRequest $request, Conversation $conversation, ConversationService $conversations): RedirectResponse
     {
-        Gate::authorize('send', $conversation);
-
-        $data = $request->validate([
-            'body' => ['nullable', 'required_without:files', 'string', 'max:5000'],
-            'files' => ['array', 'max:'.PrivateFiles::MAX_FILES],
-            'files.*' => PrivateFiles::RULES,
-        ], ['body.required_without' => 'Write a message first.'], ['files.*' => 'file']);
-
-        $conversations->send($conversation, $request->user(), $data['body'] ?? null, array_values($data['files'] ?? []));
+        $data = $request->validated();
+        $conversations->send($conversation, $request->user(), $data['body'] ?? null, array_values($data['files'] ?? []), isset($data['reply_to_id']) ? (int) $data['reply_to_id'] : null);
 
         return back();
     }
@@ -109,7 +105,7 @@ class InboxController extends Controller
         $person = User::query()->active()->findOrFail($request->integer('user_id'));
         abort_unless($person->isStaff(), 404);
 
-        return to_route('marketing.inbox', ['chat' => $conversations->staffChat($request->user(), $person)->id]);
+        return to_route('staff.inbox', ['chat' => $conversations->staffChat($request->user(), $person)->id]);
     }
 
     /**
@@ -125,14 +121,15 @@ class InboxController extends Controller
         return Conversation::query()
             ->where(fn (Builder $mine) => $mine
                 ->whereHas('members', fn (Builder $member) => $member->where('user_id', $user->id))
-                ->orWhereHas('client.lead', fn (Builder $lead) => $lead->whereNull('owner_id')))
+                ->when($user->can(Permission::LeadsClaim->value), fn (Builder $query) => $query
+                    ->orWhereHas('client.lead', fn (Builder $lead) => $lead->whereNull('owner_id'))))
             ->whereHas('messages')
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any
                 ->whereHas('messages', fn (Builder $message) => $message->where('body', 'ilike', $like))
                 ->orWhereHas('client', fn (Builder $client) => $client->where('full_name', 'ilike', $like))
-                ->orWhereHas('inquiry', fn (Builder $inquiry) => $inquiry->where('reference', 'ilike', $like))
+                ->orWhereHas('inquiry', fn (Builder $inquiry) => $inquiry->search($search))
                 ->orWhereHas('members.user', fn (Builder $person) => $person->whereKeyNot($user->id)->where('name', 'ilike', $like))))
-            ->with(['client.lead', 'inquiry.client', 'inquiry.projects', 'members.user', 'latestMessage.files'])
+            ->with(['client.lead', 'inquiry.client', 'inquiry.projects', 'members.user', 'latestMessage.files', 'latestMessage.sender'])
             ->withMax('messages', 'created_at')
             ->orderByDesc('messages_max_created_at')
             ->limit(200)
@@ -153,11 +150,9 @@ class InboxController extends Controller
     private function present(Conversation $chat, User $user, int $show): array
     {
         $show = max(self::MESSAGES, min(1000, $show));
-        $messages = $chat->messages()->with(['sender', 'files'])->latest('id')->limit($show + 1)->get();
-
-        $readUpTo = (int) $chat->members
-            ->filter(fn (ConversationMember $member): bool => $member->user_id !== $user->id)
-            ->max('last_read_message_id');
+        $messages = $chat->messages()->with(ChatPresenter::MESSAGE)->latest('id')->limit($show + 1)->get();
+        $canSend = $user->can('send', $chat);
+        $mine = $chat->members->firstWhere('user_id', $user->id);
 
         $lead = $chat->client?->lead;
         $unclaimed = $chat->type === ConversationType::Team && $lead !== null && $lead->owner_id === null;
@@ -169,17 +164,31 @@ class InboxController extends Controller
             'about' => match (true) {
                 $unclaimed => 'Not claimed yet. Every Marketing person can read this chat.',
                 $chat->type === ConversationType::Team => 'Your lead. Only you reply here.',
-                $chat->type === ConversationType::Inquiry => ($chat->inquiry?->title() ?? '').'. You can read this chat, and Sales replies.',
+                $chat->type === ConversationType::Inquiry => $canSend ? ChatPresenter::members($chat) : ($chat->inquiry?->title() ?? '').'. You can read this chat, and Sales replies.',
                 default => ucfirst((string) $chat->members->first(fn (ConversationMember $member): bool => $member->user_id !== $user->id)?->user->getRoleNames()->first()),
             },
             'unclaimed' => $unclaimed,
             'lead_id' => $lead?->id,
-            'can_send' => $user->can('send', $chat),
+            'can_send' => $canSend,
+            'muted' => $mine === null ? null : $mine->muted_at !== null,
             'more' => $messages->count() > $show,
-            'messages' => $messages->take($show)->reverse()->values()->map(fn (Message $message): array => ChatPresenter::message($message, $user, $readUpTo)),
+            'messages' => $messages->take($show)->reverse()->values()->map(fn (Message $message): array => ChatPresenter::message($message, $user, $chat, $canSend)),
             'client' => $chat->type === ConversationType::Team ? $this->client($chat) : null,
-            'inquiry' => $chat->inquiry?->reference,
+            'group' => $chat->inquiry === null ? null : $this->group($chat, $chat->inquiry, $user),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function group(Conversation $chat, Inquiry $inquiry, User $user): array
+    {
+        $inquiry->loadMissing([...SalesWork::STEP, 'projects.service', 'projects.application', 'projects.items.product.images.file']);
+
+        return ChatPresenter::group(
+            $chat,
+            $inquiry,
+            $user->can('view', $inquiry) ? app(WorkNotifier::class)->inquiryUrl($user, $inquiry) : null,
+            $user->can('quote', $inquiry),
+        );
     }
 
     /** @return array<string, mixed>|null */

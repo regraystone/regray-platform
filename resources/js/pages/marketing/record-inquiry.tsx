@@ -1,21 +1,22 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ChevronLeft, Plus } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { ClientChoice } from '@/components/staff/client-choice';
-import { emptyProject, ProjectFields } from '@/components/staff/project-fields';
+import { Details } from '@/components/staff/details';
+import {
+    emptyAddress,
+    InquiryFields,
+    projectsToSend,
+} from '@/components/staff/inquiry-fields';
 import type {
-    Project,
-    ProjectOptions,
-} from '@/components/staff/project-fields';
+    InquiryOptions,
+    InquiryValues,
+} from '@/components/staff/inquiry-fields';
+import { emptyProject } from '@/components/staff/project-fields';
 import { Select } from '@/components/staff/select';
-import { SiteAddressFields } from '@/components/staff/site-address-fields';
-import type { SiteAddress } from '@/components/staff/site-address-fields';
 import {
     ActionBar,
     Field,
-    FieldError,
-    inputClass,
     PageHead,
-    Panel,
     StaffButton,
     staffButton,
 } from '@/components/staff/ui';
@@ -23,9 +24,7 @@ import { inquiries } from '@/routes/marketing';
 import { create, store } from '@/routes/marketing/inquiries';
 import type { Option } from '@/types/marketing';
 
-const MAX_PROJECTS = 5;
-
-type Props = ProjectOptions & {
+type Props = InquiryOptions & {
     client: {
         id: number;
         name: string;
@@ -37,21 +36,6 @@ type Props = ProjectOptions & {
     } | null;
     clients: { id: number; name: string }[];
     sources: Option[];
-    propertyTypes: Option[];
-    deliveryMethods: Option[];
-    today: string;
-};
-
-const emptyAddress: SiteAddress = {
-    barangay_code: '',
-    postal_code: '',
-    house_number: '',
-    street: '',
-    landmark: '',
-    latitude: '',
-    longitude: '',
-    contact_name: '',
-    contact_phone: '',
 };
 
 export default function RecordInquiry(props: Props) {
@@ -102,74 +86,26 @@ export default function RecordInquiry(props: Props) {
 function InquiryForm({
     client,
     sources,
-    propertyTypes,
-    deliveryMethods,
-    today,
     ...options
 }: Props & { client: NonNullable<Props['client']> }) {
-    const form = useForm({
-        client_id: client.id,
-        source: client.source ?? '',
-        property_type: '',
-        delivery_method: 'delivery',
-        target_date: '',
-        address: emptyAddress,
-        projects: [emptyProject()] as Project[],
-    });
+    const form = useForm<InquiryValues & { client_id: number; source: string }>(
+        {
+            client_id: client.id,
+            source: client.source ?? '',
+            property_type: '',
+            delivery_method: 'delivery',
+            target_date: '',
+            address: emptyAddress,
+            projects: [emptyProject()],
+        },
+    );
     const { data, setData } = form;
     const errors = form.errors as Record<string, string | undefined>;
-    const projects = data.projects;
 
-    /** Takes away the errors of fields that were just changed. */
-    const clear = (prefix: string, changes: object) => {
-        const starts = Object.keys(changes).map((name) => `${prefix}.${name}`);
-        const fixed = Object.keys(errors).filter((key) =>
-            starts.some(
-                (start) => key === start || key.startsWith(`${start}.`),
-            ),
-        );
-
-        if (fixed.length > 0) {
-            form.clearErrors(...(fixed as (keyof typeof form.errors)[]));
-        }
-    };
-
-    const changeProject = (index: number, changes: Partial<Project>) => {
-        clear(`projects.${index}`, changes);
-        setData((current) => ({
-            ...current,
-            projects: current.projects.map((project, at) =>
-                at === index ? { ...project, ...changes } : project,
-            ),
-        }));
-    };
-
-    const choice = (
-        name: 'source' | 'property_type' | 'delivery_method',
-        label: string,
-        choices: Option[],
-    ) => (
-        <Field id={name} label={label} error={errors[name]}>
-            <Select
-                id={name}
-                required
-                value={data[name]}
-                onChange={(event) => setData(name, event.target.value)}
-                aria-invalid={!!errors[name]}
-            >
-                <option value="" disabled>
-                    Pick one
-                </option>
-                {choices.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </Select>
-        </Field>
-    );
-
-    const hasErrors = Object.keys(errors).length > 0;
+    form.transform((values) => ({
+        ...values,
+        projects: projectsToSend(values.projects),
+    }));
 
     return (
         <form
@@ -181,112 +117,47 @@ function InquiryForm({
             className="flex flex-col gap-6 lg:flex-row lg:items-start"
         >
             <div className="flex min-w-0 flex-col gap-6 lg:flex-1">
-                {hasErrors && (
-                    <p
-                        role="alert"
-                        className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 font-medium text-rose-700"
-                    >
-                        Some details are missing or not right. They are marked
-                        below.
-                    </p>
-                )}
-                <Panel
-                    title="The inquiry"
-                    bodyClassName="grid gap-4 p-4 lg:grid-cols-2 lg:p-5"
+                <InquiryFields
+                    values={data}
+                    onChange={(update) =>
+                        setData((current) => ({
+                            ...current,
+                            ...update(current),
+                        }))
+                    }
+                    errors={errors}
+                    onClearErrors={(names) =>
+                        form.clearErrors(
+                            ...((names ?? []) as (keyof typeof form.errors)[]),
+                        )
+                    }
+                    options={options}
                 >
-                    {choice('source', 'How it came in', sources)}
-                    {choice('property_type', 'Property type', propertyTypes)}
-                    {choice(
-                        'delivery_method',
-                        'How they get it',
-                        deliveryMethods,
-                    )}
                     <Field
-                        id="target_date"
-                        label="Target date"
-                        optional
-                        error={errors.target_date}
+                        id="source"
+                        label="How it came in"
+                        error={errors.source}
                     >
-                        <input
-                            id="target_date"
-                            type="date"
-                            min={today}
-                            value={data.target_date}
+                        <Select
+                            id="source"
+                            required
+                            value={data.source}
                             onChange={(event) =>
-                                setData('target_date', event.target.value)
+                                setData('source', event.target.value)
                             }
-                            className={inputClass}
-                        />
-                    </Field>
-                </Panel>
-
-                {data.delivery_method === 'delivery' && (
-                    <Panel title="Site address" bodyClassName="p-4 lg:p-5">
-                        <SiteAddressFields
-                            value={data.address}
-                            onChange={(changes) => {
-                                clear('address', changes);
-                                setData((current) => ({
-                                    ...current,
-                                    address: { ...current.address, ...changes },
-                                }));
-                            }}
-                            errors={errors}
-                        />
-                    </Panel>
-                )}
-
-                <div className="flex flex-col gap-4">
-                    <div className="flex items-center justify-between gap-3">
-                        <h2 className="text-lg font-semibold lg:text-xl">
-                            Projects
-                        </h2>
-                        <p className="text-[13px] text-quiet">
-                            {projects.length} of {MAX_PROJECTS}
-                        </p>
-                    </div>
-                    {projects.map((project, index) => (
-                        <ProjectFields
-                            key={project.key}
-                            index={index}
-                            project={project}
-                            options={options}
-                            errors={errors}
-                            onChange={(changes) =>
-                                changeProject(index, changes)
-                            }
-                            onRemove={
-                                projects.length > 1
-                                    ? () => {
-                                          form.clearErrors();
-                                          setData(
-                                              'projects',
-                                              projects.filter(
-                                                  (_, at) => at !== index,
-                                              ),
-                                          );
-                                      }
-                                    : null
-                            }
-                        />
-                    ))}
-                    <FieldError message={errors.projects} />
-                    {projects.length < MAX_PROJECTS && (
-                        <StaffButton
-                            variant="outline"
-                            className="self-start"
-                            onClick={() =>
-                                setData('projects', [
-                                    ...projects,
-                                    emptyProject(),
-                                ])
-                            }
+                            aria-invalid={!!errors.source}
                         >
-                            <Plus aria-hidden={true} className="size-4" />
-                            Add another project
-                        </StaffButton>
-                    )}
-                </div>
+                            <option value="" disabled>
+                                Pick one
+                            </option>
+                            {sources.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                </InquiryFields>
             </div>
 
             <div className="flex flex-col gap-6 max-lg:order-first lg:sticky lg:top-24 lg:w-[360px] lg:shrink-0">
@@ -296,31 +167,19 @@ function InquiryForm({
                 >
                     <h2
                         id="for-client"
-                        className="text-lg font-semibold lg:text-xl"
+                        className="mb-4 text-lg font-semibold lg:text-xl"
                     >
                         {client.name}
                     </h2>
-                    <dl className="mt-3 flex flex-col divide-y divide-dashed divide-neutral-300 text-[13px]">
-                        {[
+                    <Details
+                        rows={[
                             ['Cell phone', client.phone ?? 'None'],
                             ['Email', client.email ?? 'None'],
-                            ...(client.company
-                                ? [['Company', client.company]]
-                                : []),
+                            ['Company', client.company],
                             ['Account', client.has_account ? 'Yes' : 'None'],
-                        ].map(([label, value]) => (
-                            <div
-                                key={label}
-                                className="flex justify-between gap-4 py-2.5"
-                            >
-                                <dt className="text-quiet">{label}</dt>
-                                <dd className="min-w-0 text-right font-semibold break-words">
-                                    {value}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                    <p className="mt-3 hidden text-[13px] text-quiet lg:block">
+                        ]}
+                    />
+                    <p className="mt-4 hidden text-[13px] text-quiet lg:block">
                         The inquiry takes the name of its first project. You can
                         qualify it once it is saved.
                     </p>

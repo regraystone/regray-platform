@@ -16,7 +16,8 @@ export type Option = { value: string; label: string };
 /** What the staff menu and bell need, shared with every staff page. */
 export type StaffShared = {
     role: string | null;
-    counts: { leads: number; visits: number; inbox: number } | null;
+    /** What waits for the user, by the name of its menu item. */
+    counts: Record<string, number>;
     unread_notices: number;
     notices: {
         id: string;

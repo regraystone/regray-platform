@@ -1,7 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { FieldError, inputClass, StaffButton } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { store } from '@/routes/marketing/leads/notes';
 
 export type LeadNote = {
     key: string;
@@ -14,11 +13,12 @@ export type LeadNote = {
 
 /** Follow-up notes. Only staff see them. */
 export function LeadNotes({
-    leadId,
+    action,
     notes,
     canAdd,
 }: {
-    leadId: number;
+    /** Where a new note goes. */
+    action: { url: string; method: 'post' };
     notes: LeadNote[];
     canAdd: boolean;
 }) {
@@ -30,7 +30,7 @@ export function LeadNotes({
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        form.submit(store(leadId), {
+                        form.submit(action, {
                             preserveScroll: true,
                             onSuccess: () => form.reset(),
                         });

@@ -4,7 +4,8 @@ namespace App\Enums;
 
 /**
  * Every status of an inquiry, as docs/system-documentation.md lists them.
- * Marketing sets only Negotiation and Cancelled; later features set the rest.
+ * Marketing and Sales set those up to the client's approval; later features
+ * set the rest.
  */
 enum InquiryStatus: string
 {
@@ -37,6 +38,17 @@ enum InquiryStatus: string
         return ucfirst(str_replace('_', ' ', $this->value));
     }
 
+    /** What the client sees. They never hear that a quotation waits for the owner. */
+    public function clientLabel(): string
+    {
+        return match ($this) {
+            self::ForApproval => self::Negotiation->label(),
+            self::AwaitingPayment => 'Awaiting initial payment',
+            self::ForJobOrder, self::AssigningInstallers => 'Order confirmed',
+            default => $this->label(),
+        };
+    }
+
     /** The colour of its badge. */
     public function tone(): string
     {
@@ -50,6 +62,37 @@ enum InquiryStatus: string
             self::FullyPaid, self::Completed => 'green',
             self::Delayed, self::ForRefund, self::Cancelled => 'rose',
         };
+    }
+
+    /**
+     * The statuses before the client approves a quotation, while the details
+     * can still change.
+     *
+     * @return list<self>
+     */
+    public static function beforeApproval(): array
+    {
+        return [self::Pending, self::Negotiation, self::SiteVisited, self::ForApproval, self::Quoted, self::ForRevision, self::OnHold];
+    }
+
+    /**
+     * While Sales works towards a quotation, so a site visit can still be booked.
+     *
+     * @return list<self>
+     */
+    public static function inNegotiation(): array
+    {
+        return [self::Negotiation, self::SiteVisited, self::Quoted, self::ForRevision];
+    }
+
+    /**
+     * Where Sales can pause the work. A quotation with the owner is withdrawn first.
+     *
+     * @return list<self>
+     */
+    public static function canBeHeld(): array
+    {
+        return self::inNegotiation();
     }
 
     /** @return list<self> */

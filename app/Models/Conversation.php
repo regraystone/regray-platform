@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ConversationType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read Client|null $client
  * @property-read Inquiry|null $inquiry
  * @property-read Message|null $latestMessage
+ * @property-read Message|null $latestWritten
  * @property-read Collection<int, ConversationMember> $members
  * @property-read Collection<int, Message> $messages
  */
@@ -60,5 +62,15 @@ class Conversation extends Model
     public function latestMessage(): HasOne
     {
         return $this->hasOne(Message::class)->latestOfMany();
+    }
+
+    /**
+     * The latest one a person wrote, past what the system posted.
+     *
+     * @return HasOne<Message, $this>
+     */
+    public function latestWritten(): HasOne
+    {
+        return $this->hasOne(Message::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->whereNotNull('sender_id'));
     }
 }

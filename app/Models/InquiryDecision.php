@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $decided_by
  * @property Carbon $decided_at
  * @property-read Inquiry $inquiry
+ * @property-read User|null $decidedBy
  */
 #[Fillable(['inquiry_id', 'decision', 'reason', 'decided_by', 'decided_at'])]
 class InquiryDecision extends Model
@@ -31,5 +32,11 @@ class InquiryDecision extends Model
     public function inquiry(): BelongsTo
     {
         return $this->belongsTo(Inquiry::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function decidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
     }
 }

@@ -60,6 +60,18 @@ final class LocalTime
         };
     }
 
+    /** "Good morning", for the top of a Home page. */
+    public static function greeting(): string
+    {
+        $hour = self::now()->hour;
+
+        return match (true) {
+            $hour < 12 => 'Good morning',
+            $hour < 18 => 'Good afternoon',
+            default => 'Good evening',
+        };
+    }
+
     public static function ago(CarbonInterface $time): string
     {
         return abs($time->diffInSeconds(Date::now())) < 60 ? 'just now' : $time->diffForHumans();

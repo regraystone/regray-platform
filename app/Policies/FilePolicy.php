@@ -5,26 +5,33 @@ namespace App\Policies;
 use App\Models\File;
 use App\Models\InquiryProject;
 use App\Models\Message;
+use App\Models\Quotation;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
-/** A private file opens for whoever may see the inquiry or the chat it is in. */
+/** A private file opens for whoever can open what it belongs to. */
 class FilePolicy
 {
     public function view(User $user, File $file): bool
     {
-        $project = InquiryProject::query()
-            ->whereHas('files', fn ($query) => $query->whereKey($file->id))
-            ->with('inquiry.lead')
-            ->first();
+        $has = fn (Builder $query) => $query->whereKey($file->id);
+
+        $project = InquiryProject::query()->whereHas('files', $has)->with('inquiry.lead')->first();
 
         if ($project !== null) {
             return $user->can('view', $project->inquiry);
         }
 
-        $message = Message::query()
-            ->whereHas('files', fn ($query) => $query->whereKey($file->id))
-            ->with('conversation')
+        $quotation = Quotation::query()
+            ->where(fn (Builder $query) => $query->whereHas('drawings', $has)->orWhereHas('letters', $has))
+            ->with('inquiry.lead')
             ->first();
+
+        if ($quotation !== null) {
+            return $user->can('view', $quotation->inquiry);
+        }
+
+        $message = Message::query()->whereHas('files', $has)->with('conversation')->first();
 
         return $message !== null && $user->can('view', $message->conversation);
     }

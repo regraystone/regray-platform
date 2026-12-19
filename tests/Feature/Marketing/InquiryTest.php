@@ -147,7 +147,7 @@ test('an inquiry of another owner does not open', function () {
 });
 
 test('the map’s place names fill in the city and barangay', function () {
-    $match = fn (array $names) => $this->actingAs($this->bea)->getJson(route('marketing.places.match', ['names' => $names]))->assertOk();
+    $match = fn (array $names) => $this->actingAs($this->bea)->getJson(route('staff.places.match', ['names' => $names]))->assertOk();
 
     $match(['Bel-Air', 'Makati', 'Metro Manila'])
         ->assertJsonPath('city.code', '137602000')
@@ -157,5 +157,5 @@ test('the map’s place names fill in the city and barangay', function () {
     $match(['Somewhere', 'Makati'])->assertJsonPath('barangay_code', null);
     expect($match(['Tokyo'])->json())->toBeEmpty();
 
-    $this->getJson(route('marketing.places.cities', ['q' => 'city of mak']))->assertJsonCount(1)->assertJsonPath('0.name', 'City of Makati');
+    $this->getJson(route('staff.places.cities', ['q' => 'city of mak']))->assertJsonCount(1)->assertJsonPath('0.name', 'City of Makati');
 });

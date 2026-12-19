@@ -6,6 +6,7 @@ use App\Enums\DeliveryMethod;
 use App\Enums\InquiryStatus;
 use App\Enums\LeadSource;
 use App\Enums\PropertyType;
+use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,6 +41,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, InquiryStaff> $staff
  * @property-read Collection<int, InquiryNote> $notes
  * @property-read Collection<int, InquiryStatusHistory> $statusHistory
+ * @property-read Collection<int, SiteVisit> $siteVisits
+ * @property-read Collection<int, Quotation> $quotations
  */
 #[Fillable(['reference', 'client_id', 'source', 'property_type', 'delivery_method', 'target_date', 'status', 'created_by'])]
 class Inquiry extends Model
@@ -116,6 +119,22 @@ class Inquiry extends Model
         return $this->hasOne(Conversation::class);
     }
 
+    /** @return HasMany<SiteVisit, $this> */
+    public function siteVisits(): HasMany
+    {
+        return $this->hasMany(SiteVisit::class)->orderByDesc('starts_at')->orderByDesc('id');
+    }
+
+    /**
+     * Every revision, the latest first.
+     *
+     * @return HasMany<Quotation, $this>
+     */
+    public function quotations(): HasMany
+    {
+        return $this->hasMany(Quotation::class)->orderByDesc('revision')->chaperone();
+    }
+
     /** The name of the first project, and how many more there are: "Staircase and 1 more". */
     public function title(): string
     {
@@ -129,10 +148,55 @@ class Inquiry extends Model
         return $this->staff->firstWhere('role', $role)?->user;
     }
 
+    /** The status it had before this one, such as before it went on hold. */
+    public function statusBefore(InquiryStatus $status): InquiryStatus
+    {
+        return $this->statusHistory->sortByDesc('id')->first(fn (InquiryStatusHistory $row): bool => $row->status !== $status && $row->status !== InquiryStatus::OnHold)->status
+            ?? InquiryStatus::Negotiation;
+    }
+
+    public function latestQuotation(): ?Quotation
+    {
+        return $this->quotations->first();
+    }
+
+    /** Once the client approves a quotation, its details are locked. Reads quotations.response. */
+    public function isLocked(): bool
+    {
+        return in_array($this->status, [InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund], true)
+            || $this->quotations->contains(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved)
+            || ! in_array($this->status, InquiryStatus::beforeApproval(), true);
+    }
+
     /** Waiting for Marketing to mark it qualified or lost. */
     public function awaitsDecision(): bool
     {
         return $this->status === InquiryStatus::Pending && $this->decision === null;
+    }
+
+    /**
+     * The inquiries a sales person or draftsman is assigned to now.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAssignedTo(Builder $query, User $user): void
+    {
+        $query->whereHas('staff', fn (Builder $row) => $row->where('user_id', $user->id));
+    }
+
+    /**
+     * By reference, client or project.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSearch(Builder $query, string $text): void
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+
+        $query->where(fn (Builder $any) => $any
+            ->where('reference', 'ilike', $like)
+            ->orWhereHas('client', fn (Builder $client) => $client->where('full_name', 'ilike', $like))
+            ->orWhereHas('projects', fn (Builder $project) => $project->where('name', 'ilike', $like)));
     }
 
     /**

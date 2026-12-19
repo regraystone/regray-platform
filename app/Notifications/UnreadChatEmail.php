@@ -26,6 +26,6 @@ class UnreadChatEmail extends Notification
             ->subject("New message from {$sender}")
             ->greeting("New message from {$sender}")
             ->line('You have a message you have not read yet.')
-            ->action('Open the chat', route('marketing.inbox', ['chat' => $this->message->conversation_id]));
+            ->action('Open the chat', route('staff.inbox', ['chat' => $this->message->conversation_id]));
     }
 }

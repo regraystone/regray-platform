@@ -4,7 +4,7 @@ use App\Enums\Role;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-$pages = ['marketing.home', 'marketing.leads', 'marketing.clients.create', 'marketing.inquiries', 'marketing.inquiries.create', 'marketing.visits', 'marketing.visits.create', 'marketing.inbox'];
+$pages = ['marketing.home', 'marketing.leads', 'marketing.clients.create', 'marketing.inquiries', 'marketing.inquiries.create', 'marketing.visits', 'marketing.visits.create'];
 
 test('Marketing opens every Marketing page', function (string $page) {
     $this->actingAs(staff(Role::Marketing))->get(route($page))->assertOk();
@@ -19,7 +19,8 @@ test('only Marketing opens the Marketing pages', function (string $page) {
 
 test('signing in takes Marketing to their Home', function () {
     $this->actingAs(staff(Role::Marketing))->get(route('dashboard'))->assertRedirect(route('marketing.home'));
-    $this->actingAs(staff(Role::Sales))->get(route('dashboard'))->assertOk();
+    $this->actingAs(staff(Role::Sales))->get(route('dashboard'))->assertRedirect(route('sales.home'));
+    $this->actingAs(staff(Role::Draftsman))->get(route('dashboard'))->assertOk();
 });
 
 test('the menu counts what is waiting, and clients get no staff details', function () {

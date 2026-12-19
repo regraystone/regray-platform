@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Http\Presenters;
+
+use App\Enums\InitialPaymentType;
+use App\Enums\QuotationFeeType;
+use App\Enums\QuotationSource;
+use App\Enums\QuotationState;
+use App\Enums\QuotationUnit;
+use App\Models\File;
+use App\Models\Inquiry;
+use App\Models\InquiryItem;
+use App\Models\InquiryProject;
+use App\Models\Quotation;
+use App\Models\QuotationFee;
+use App\Models\QuotationItem;
+use App\Services\PrivateFiles;
+use App\Support\LocalTime;
+use App\Support\Money;
+
+/** Quotations as the staff pages show them. */
+class QuotationPresenter
+{
+    /** @return array{label: string, tone: string} */
+    public static function status(Quotation $quotation): array
+    {
+        return ['label' => $quotation->state()->label(), 'tone' => $quotation->state()->tone()];
+    }
+
+    /**
+     * One revision in a list. Needs inquiry.client, inquiry.projects, letters,
+     * drawings and approval.decidedBy.
+     *
+     * @return array<string, mixed>
+     */
+    public static function summary(Quotation $quotation): array
+    {
+        $letter = $quotation->submitted_at === null && $quotation->source !== QuotationSource::Upload ? null : $quotation->letters->first();
+
+        return [
+            'id' => $quotation->id,
+            'reference' => $quotation->inquiry->reference,
+            'title' => $quotation->inquiry->title(),
+            'client' => $quotation->inquiry->client->full_name,
+            'revision' => $quotation->revision,
+            'name' => $quotation->name(),
+            'status' => self::status($quotation),
+            'total' => Money::pesos($quotation->total),
+            'initial' => self::initial($quotation),
+            'valid_until' => $quotation->submitted_at === null ? null : $quotation->valid_until?->format('M j, Y'),
+            'when' => $quotation->submitted_at === null ? 'Saved '.LocalTime::since($quotation->updated_at) : 'Sent '.LocalTime::since($quotation->submitted_at),
+            'by' => $quotation->createdBy?->name,
+            'reason' => $quotation->response->reason ?? ($quotation->state() === QuotationState::Returned ? $quotation->approval?->reason : null),
+            'letter' => $letter === null ? null : PrivateFiles::present($letter),
+            'drawings' => self::files($quotation->drawings->all()),
+            'can_withdraw' => $quotation->state() === QuotationState::Waiting,
+        ];
+    }
+
+    /**
+     * One revision on the page where it is priced.
+     *
+     * @return array<string, mixed>
+     */
+    public static function detail(Quotation $quotation): array
+    {
+        $inquiry = $quotation->inquiry;
+        $before = $inquiry->quotations->first(fn (Quotation $other): bool => $other->revision < $quotation->revision);
+        $fee = fn (QuotationFeeType $type): string => self::input($quotation->fees->firstWhere('type', $type)?->amount);
+
+        return [
+            ...self::summary($quotation),
+            'editable' => $quotation->state()->isEditable(),
+            'replaces' => $before?->name(),
+            'revision_reason' => $quotation->revision_reason,
+            'returned' => $quotation->state() === QuotationState::Returned ? ['by' => $quotation->approval?->decidedBy?->name, 'reason' => $quotation->approval?->reason] : null,
+            'source' => $quotation->source->value,
+            'projects' => array_values($inquiry->projects->map(fn (InquiryProject $project): array => [
+                'id' => $project->id,
+                'name' => $project->name,
+                'service' => $project->application->name ?? $project->service->name,
+                'photo' => self::photo($project),
+                // What can be added back after its line was removed.
+                'items' => array_values($project->items->map(fn (InquiryItem $item): array => ['id' => $item->id, 'name' => $item->product->name, 'details' => $item->details()])->all()),
+            ])->all()),
+            'items' => array_values($quotation->items->map(fn (QuotationItem $item): array => [
+                'inquiry_project_id' => $item->inquiry_project_id,
+                'inquiry_item_id' => $item->inquiry_item_id,
+                'project_name' => $item->project_name,
+                'name' => $item->name,
+                'details' => (string) $item->details,
+                'unit' => $item->unit->value,
+                'quantity' => self::input($item->quantity),
+                'unit_price' => self::input($item->unit_price),
+                'is_preorder' => $item->is_preorder,
+                'expected_on' => $item->expected_on?->format('Y-m-d') ?? '',
+                'expected' => $item->expected_on?->format('M j, Y'),
+                'was' => self::was($item, $before),
+            ])->all()),
+            'discount' => self::input($quotation->discount),
+            'vat_rate' => (float) $quotation->vat_rate,
+            'delivery' => $fee(QuotationFeeType::Delivery),
+            'installation' => $fee(QuotationFeeType::Installation),
+            'other_fees' => array_values($quotation->fees->where('type', QuotationFeeType::Other)->map(fn (QuotationFee $row): array => ['description' => (string) $row->description, 'amount' => self::input($row->amount)])->all()),
+            'total_value' => self::input($quotation->total),
+            'initial_payment_type' => $quotation->initial_payment_type->value,
+            'initial_payment_value' => self::input($quotation->initial_payment_value),
+            'valid_days' => (string) $quotation->valid_days,
+            'letter_subject' => (string) $quotation->letter_subject,
+            'opening_message' => (string) $quotation->opening_message,
+            'terms' => $quotation->terms->pluck('body')->all(),
+            'owner_note' => (string) $quotation->owner_note,
+            'units' => array_map(fn (QuotationUnit $unit): array => ['value' => $unit->value, 'label' => $unit->label()], QuotationUnit::cases()),
+        ];
+    }
+
+    /** The first photo of the project's stones or furniture. */
+    public static function photo(InquiryProject $project): ?string
+    {
+        return $project->items->map(fn (InquiryItem $item): ?string => $item->product->images->first()?->file->url())->filter()->first();
+    }
+
+    /** "50%" or "₱100,000.00" */
+    private static function initial(Quotation $quotation): ?string
+    {
+        return match (true) {
+            $quotation->initial_payment_value === null => null,
+            $quotation->initial_payment_type === InitialPaymentType::Amount => Money::pesos($quotation->initial_payment_value),
+            default => self::input($quotation->initial_payment_value).'%',
+        };
+    }
+
+    /** "Was 7 sqm in R1", when a line changed since the revision before. */
+    private static function was(QuotationItem $item, ?Quotation $before): ?string
+    {
+        $old = $before?->items->first(fn (QuotationItem $row): bool => $item->inquiry_item_id !== null
+            ? $row->inquiry_item_id === $item->inquiry_item_id
+            : $row->inquiry_project_id === $item->inquiry_project_id && $row->name === $item->name);
+
+        if ($before === null || $old === null) {
+            return null;
+        }
+
+        return match (true) {
+            $old->quantity !== $item->quantity || $old->unit !== $item->unit => 'Was '.self::input($old->quantity)." {$old->unit->value} in {$before->name()}",
+            $old->unit_price !== $item->unit_price && $old->unit_price !== null => 'Was '.Money::pesos($old->unit_price)." in {$before->name()}",
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<int, File>  $files
+     * @return list<array<string, mixed>>
+     */
+    private static function files(array $files): array
+    {
+        return array_values(array_map(fn (File $file): array => PrivateFiles::present($file), $files));
+    }
+
+    /** "28500.00" as a field shows it: "28500". */
+    private static function input(?string $value): string
+    {
+        return $value === null ? '' : rtrim(rtrim($value, '0'), '.');
+    }
+
+    /** What the page of one quotation reads. */
+    public static function load(Inquiry $inquiry): Inquiry
+    {
+        return $inquiry->loadMissing([
+            'client', 'projects.service', 'projects.application', 'projects.items.product.images.file', 'projects.items.finish', 'projects.items.edgeProfile',
+            'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
+        ]);
+    }
+}

@@ -1,0 +1,52 @@
+<?php
+
+use App\Enums\Role;
+use App\Models\User;
+use Database\Seeders\SalesDemoSeeder;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+
+$pages = ['sales.home', 'sales.inquiries', 'sales.quotations', 'sales.quotations.create', 'sales.visits', 'sales.site-visits.create'];
+
+test('only Sales opens the Sales pages', function (string $page) {
+    $this->get(route($page))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create())->get(route($page))->assertForbidden();
+    $this->actingAs(staff(Role::Marketing))->get(route($page))->assertForbidden();
+    $this->actingAs(staff(Role::Draftsman))->get(route($page))->assertForbidden();
+    $this->actingAs(staff(Role::Sales))->get(route($page))->assertOk();
+})->with($pages);
+
+test('Marketing, Sales and the draftsman share the inbox, the calendar and the notifications', function (string $page) {
+    $this->get(route($page))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create())->get(route($page))->assertForbidden();
+
+    foreach ([Role::Marketing, Role::Sales, Role::Draftsman] as $role) {
+        $this->actingAs(staff($role))->get(route($page))->assertOk();
+    }
+})->with(['staff.inbox', 'staff.calendar', 'staff.notifications']);
+
+test('a sales person sees only the inquiries assigned to them', function () {
+    $paolo = staff(Role::Sales, 'Paolo Santiago');
+    $mine = qualifiedFor($paolo);
+    $other = qualifiedFor(staff(Role::Sales), 'Marco Reyes');
+
+    $this->actingAs($paolo)->get(route('sales.inquiries'))->assertInertia(fn (Assert $page) => $page
+        ->where('counts', ['open' => 1, 'completed' => 0, 'cancelled' => 0])
+        ->has('inquiries', 1)->where('inquiries.0.reference', $mine->reference));
+    $this->get(route('sales.inquiries.show', $mine))->assertOk();
+    $this->get(route('sales.inquiries.show', $other))->assertForbidden();
+    $this->get(route('staff.inquiries.edit', $other))->assertForbidden();
+    $this->post(route('sales.quotations.store', $other))->assertForbidden();
+});
+
+test('the demo data fills every Sales page', function () {
+    Storage::fake('local');
+    $this->seed();
+    $this->seed(SalesDemoSeeder::class);
+    $paolo = User::query()->where('email', 'sales@example.com')->sole();
+
+    $this->actingAs($paolo)->get(route('sales.home'))->assertInertia(fn (Assert $page) => $page->where('staff.counts.visits', 4));
+    $this->get(route('sales.quotations'))->assertInertia(fn (Assert $page) => $page
+        ->where('counts', ['all' => 12, 'drafts' => 2, 'owner' => 1, 'client' => 2, 'closed' => 7]));
+    $this->get(route('sales.visits'))->assertOk();
+});

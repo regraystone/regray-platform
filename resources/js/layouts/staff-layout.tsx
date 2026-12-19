@@ -2,7 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { LogOut, Menu, Settings, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { marketingMenu } from '@/components/staff/menu';
+import { menuFor } from '@/components/staff/menu';
 import { NotificationBell } from '@/components/staff/notification-bell';
 import { Avatar } from '@/components/staff/ui';
 import {
@@ -13,8 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useLiveWork } from '@/hooks/use-live-work';
 import { cn } from '@/lib/utils';
-import { logout } from '@/routes';
-import { home } from '@/routes/marketing';
+import { dashboard, logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
 import type { StaffShared } from '@/types/marketing';
@@ -37,13 +36,13 @@ function StaffWordmark({ className }: { className?: string }) {
 
 function MenuLinks({ phone = false }: { phone?: boolean }) {
     const { component, props } = usePage();
-    const counts = (props.staff as StaffShared | null)?.counts;
+    const staff = props.staff as StaffShared | null;
 
     return (
         <ul className={cn('flex flex-col', phone ? 'py-2' : 'gap-1 py-5')}>
-            {marketingMenu.map((item) => {
+            {menuFor(staff?.role).map((item) => {
                 const active = item.pages.includes(component);
-                const count = item.count && counts ? counts[item.count] : 0;
+                const count = item.count ? (staff?.counts[item.count] ?? 0) : 0;
 
                 return (
                     <li key={item.title}>
@@ -109,7 +108,10 @@ export default function StaffLayout({
         <div className="min-h-screen bg-white text-[15px] leading-normal text-neutral-950 scheme-light lg:grid lg:grid-cols-[256px_minmax(0,1fr)] lg:text-sm/normal">
             <aside className="sticky top-0 hidden h-screen flex-col overflow-y-auto border-r border-neutral-200 lg:flex">
                 <div className="flex min-h-16 shrink-0 items-center border-b border-neutral-200 px-6">
-                    <Link href={home()} aria-label="Regray Design Group, Home">
+                    <Link
+                        href={dashboard()}
+                        aria-label="Regray Design Group, Home"
+                    >
                         <StaffWordmark className="text-base" />
                     </Link>
                 </div>
@@ -121,7 +123,7 @@ export default function StaffLayout({
             <div className="flex min-w-0 flex-col">
                 <header className="sticky top-0 z-10 flex min-h-[60px] items-center justify-between gap-4 border-b border-neutral-200 bg-white py-2 pr-2 pl-4 lg:min-h-16 lg:px-8">
                     <Link
-                        href={home()}
+                        href={dashboard()}
                         aria-label="Regray Design Group, Home"
                         className="lg:hidden"
                     >

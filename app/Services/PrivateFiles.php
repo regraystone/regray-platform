@@ -20,6 +20,9 @@ class PrivateFiles
 
     public const int MAX_FILES = 10;
 
+    /** For one chat message: 50 MB. */
+    public const int MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+
     public function store(UploadedFile $upload, string $folder, ?User $by): File
     {
         $path = $upload->store($folder, self::DISK);

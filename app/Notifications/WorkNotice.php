@@ -22,6 +22,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
      * @param  string  $kind  What happened, such as "lead.unclaimed".
      * @param  string|null  $url  The page to open, from the site's root. None when the person has no page for it yet.
      * @param  string|null  $subject  What it is about, such as "lead:5", so a reminder is sent only once.
+     * @param  bool  $alwaysMail  Emailed even when the email switch is off.
      */
     public function __construct(
         public readonly string $kind,
@@ -29,6 +30,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
         public readonly string $body,
         public readonly ?string $url = null,
         public readonly ?string $subject = null,
+        public readonly bool $alwaysMail = false,
     ) {
         $this->afterCommit();
     }
@@ -38,7 +40,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
     {
         $channels = ['database', 'broadcast'];
 
-        if ($user->isStaff() && $user->hasVerifiedEmail() && $user->wantsEmail()) {
+        if ($user->isStaff() && $user->hasVerifiedEmail() && ($this->alwaysMail || $user->wantsEmail())) {
             $channels[] = 'mail';
         }
 

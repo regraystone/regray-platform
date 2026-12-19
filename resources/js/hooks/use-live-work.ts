@@ -1,12 +1,16 @@
 import { router, usePage, usePoll } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
 import { useEffect, useRef } from 'react';
+import type { StaffShared } from '@/types/marketing';
 
 /** Forms only need the menu's counts, so their own lists are not loaded again. */
 const forms = [
     'marketing/record-client',
     'marketing/record-inquiry',
     'marketing/book-visit',
+    'staff/edit-inquiry',
+    'sales/quotation',
+    'sales/book-site-visit',
 ];
 
 /** Tells the server nobody is looking, so an open chat is not marked as read. */
@@ -21,6 +25,7 @@ function headers(): Record<string, string> {
 export function useLiveWork(): void {
     const { props, component } = usePage();
     const userId = props.auth.user.id;
+    const role = (props.staff as StaffShared | null)?.role;
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const only = forms.includes(component) ? ['staff'] : undefined;
 
@@ -35,8 +40,9 @@ export function useLiveWork(): void {
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
+    // Only Marketing hears of unclaimed leads. The others listen to their own channel here too.
     useEcho(
-        'marketing',
+        role === 'Marketing' ? 'marketing' : `App.Models.User.${userId}`,
         ['.work.changed', '.conversation.updated'],
         refresh,
         [component],

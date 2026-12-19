@@ -3,17 +3,22 @@
 namespace App\Policies;
 
 use App\Enums\Permission;
+use App\Enums\Role;
 use App\Models\Inquiry;
 use App\Models\User;
 
-/** An inquiry follows its client's lead. */
+/**
+ * Marketing opens the inquiries of unclaimed leads and of their own. Sales and
+ * the draftsman open only those they are assigned to.
+ */
 class InquiryPolicy
 {
     public function view(User $user, Inquiry $inquiry): bool
     {
-        return $inquiry->lead !== null && $user->can('view', $inquiry->lead);
+        return $this->isAssigned($user, $inquiry) || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 
+    /** What the lead owner does: follow up, qualify it or mark it as lost. */
     public function update(User $user, Inquiry $inquiry): bool
     {
         return $inquiry->lead !== null && $user->can('update', $inquiry->lead);
@@ -22,5 +27,49 @@ class InquiryPolicy
     public function qualify(User $user, Inquiry $inquiry): bool
     {
         return $this->update($user, $inquiry) && $user->can(Permission::InquiriesAssignStaff->value);
+    }
+
+    /** Changing its details, which only lasts until the client approves the quotation. */
+    public function edit(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::InquiriesEdit->value)
+            && ($this->update($user, $inquiry) || $this->isSales($user, $inquiry))
+            && ! $inquiry->isLocked();
+    }
+
+    public function setStatus(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::InquiriesStatusSales->value) && $this->isSales($user, $inquiry);
+    }
+
+    public function cancel(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::InquiriesCancel->value) && $this->isSales($user, $inquiry);
+    }
+
+    /** Sales writes down the negotiation only where there is no group chat to keep it. */
+    public function addNote(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::InquiriesAddNotes->value) && $this->isSales($user, $inquiry) && $inquiry->conversation === null;
+    }
+
+    public function quote(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::QuotationsSubmit->value) && $this->isSales($user, $inquiry);
+    }
+
+    public function visitSite(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::SiteVisitsManage->value) && $this->isSales($user, $inquiry);
+    }
+
+    private function isAssigned(User $user, Inquiry $inquiry): bool
+    {
+        return $inquiry->staff->contains('user_id', $user->id);
+    }
+
+    private function isSales(User $user, Inquiry $inquiry): bool
+    {
+        return $inquiry->assigned(Role::Sales)?->is($user) ?? false;
     }
 }

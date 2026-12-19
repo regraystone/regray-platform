@@ -47,4 +47,10 @@ class PhCity extends Model
     {
         return $this->belongsTo(PhProvince::class, 'province_code', 'code');
     }
+
+    /** Metro Manila has no provinces, so it is named itself. */
+    public function provinceName(): string
+    {
+        return $this->province->name ?? ($this->region->name === 'National Capital Region' ? 'Metro Manila' : $this->region->designation);
+    }
 }

@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\ShowroomBooking;
 use App\Models\User;
 use App\Queries\MarketingWork;
+use App\Queries\UnreadChats;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ use Inertia\Response;
 /** The first page of the day: what waits for the user, and what nobody has claimed. */
 class HomeController extends Controller
 {
-    public function __invoke(Request $request, MarketingWork $work): Response
+    public function __invoke(Request $request, MarketingWork $work, UnreadChats $chats): Response
     {
         $user = $request->user();
         $now = LocalTime::now();
@@ -49,14 +50,10 @@ class HomeController extends Controller
             ->limit(4)
             ->get();
 
-        $unread = $work->unread($user);
+        $unread = $chats->byChat($user);
 
         return Inertia::render('marketing/home', [
-            'greeting' => match (true) {
-                $now->hour < 12 => 'Good morning',
-                $now->hour < 18 => 'Good afternoon',
-                default => 'Good evening',
-            },
+            'greeting' => LocalTime::greeting(),
             'today' => $now->format('l, F j, Y'),
             'waiting' => $this->waiting($user, $leads),
             'unclaimed' => $work->unclaimedLeads()->map(fn (Lead $lead): array => LeadPresenter::unclaimed($lead)),
@@ -72,7 +69,7 @@ class HomeController extends Controller
                 'qualified' => $this->decidedThisMonth($user, InquiryDecisionType::Qualified),
                 'lost' => $this->decidedThisMonth($user, InquiryDecisionType::Lost),
             ],
-            'unread' => ['count' => array_sum($unread), 'from' => $work->unreadFrom($user)],
+            'unread' => ['count' => array_sum($unread), 'from' => $chats->from($user)],
         ]);
     }
 

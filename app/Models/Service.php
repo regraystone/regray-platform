@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * What a client can ask for. An application (`is_application`), such as
@@ -21,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $has_applications
  * @property bool $is_active
  * @property-read ServiceType $serviceType
+ * @property-read Collection<int, DetailField> $questions
  */
 #[Fillable(['service_type_id', 'slug', 'name', 'description', 'requires_stones', 'is_application', 'has_applications', 'sort_order', 'is_active'])]
 class Service extends Model
@@ -34,5 +37,15 @@ class Service extends Model
     public function serviceType(): BelongsTo
     {
         return $this->belongsTo(ServiceType::class);
+    }
+
+    /**
+     * What it asks about a project. An application asks its own.
+     *
+     * @return BelongsToMany<DetailField, $this>
+     */
+    public function questions(): BelongsToMany
+    {
+        return $this->belongsToMany(DetailField::class, 'service_detail_fields')->withPivot('is_required', 'sort_order')->orderByPivot('sort_order');
     }
 }

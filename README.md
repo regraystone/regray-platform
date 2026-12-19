@@ -54,15 +54,17 @@ When you change the pages in `resources/js`, also run `npm run dev` in a second 
 
 The seeders add a test account: `test@example.com`, password `password`. Emails go out through the mail settings in `.env`; with `MAIL_MAILER=log` they are written to `storage/logs/laravel.log` instead, where you can copy the email verification link.
 
-### Marketing
+### Marketing and Sales
 
-Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, and sales and draftsman accounts to assign work to. Signing in as Marketing opens `/marketing`.
+Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, `sales@example.com`, `draftsman@example.com`, `owner@example.com` and a few more. Signing in as Marketing opens `/marketing`, and as Sales `/sales`. The draftsman has the inbox and the calendar. The owner has no pages yet, so a submitted quotation waits there.
 
-To fill the Marketing pages with sample leads, inquiries, visits and chats, on your own computer only:
+To fill the pages with sample leads, inquiries, quotations, visits and chats, on your own computer only:
 
 ```
-docker compose exec laravel.test php artisan db:seed --class=MarketingDemoSeeder
+docker compose exec laravel.test php artisan db:seed --class=SalesDemoSeeder
 ```
+
+`MarketingDemoSeeder` adds only the Marketing part. The Sales part sends no email.
 
 Open the site at `http://localhost:8000`, the address in `APP_URL`.
 
