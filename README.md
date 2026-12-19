@@ -6,7 +6,7 @@ There are two ways to run it on your computer. Both use the same `.env` and open
 
 ## With Docker (Laravel Sail)
 
-Docker runs the app, PostgreSQL and Redis for you. You need Docker Desktop running.
+Docker runs the app, PostgreSQL, Redis, live updates and timed work for you. You need Docker Desktop running.
 
 ### The first time
 
@@ -36,6 +36,7 @@ To remove everything Docker made, including its database: `docker compose down -
 
 - **Database and Redis:** inside the containers, `compose.yaml` points the app at the `pgsql` and `redis` services, so `.env` can keep `127.0.0.1` for Laragon. The Docker database is also on port **5433** of your computer, for a database tool (user `postgres`, password `password`).
 - **Faster pages on Windows:** the app container keeps `vendor` on a Docker volume, and runs PHP's web server with OPcache. Reading the code from the Windows drive on every request made each page take 5 to 10 seconds; it now takes under a second.
+- **Live updates and timed work:** the `reverb` service sends new leads and chat messages to open pages at once, and `scheduler` runs the 24-hour reminders. Both use the app's image.
 - **Catalog photos:** `public/storage` is a Windows link that Linux cannot follow, so the photos folder is mounted there directly.
 - **Website files:** the app uses the built files in `public/build`. Run `npm run dev` or `npm run build` on Windows, not in the container, because `node_modules` was installed for Windows.
 
@@ -45,11 +46,23 @@ To remove everything Docker made, including its database: `docker compose down -
 2. In a terminal: `php artisan serve`
 3. The first time only: `php artisan migrate --seed`
 
+For live updates, also run `php artisan reverb:start --port=8081` with `REVERB_PORT=8081` in `.env`. Without it the staff pages still refresh once a minute. `php artisan schedule:work` runs the reminders.
+
 When you change the pages in `resources/js`, also run `npm run dev` in a second terminal, then `npm run build` when you are done.
 
 ## Signing in
 
 The seeders add a test account: `test@example.com`, password `password`. Emails go out through the mail settings in `.env`; with `MAIL_MAILER=log` they are written to `storage/logs/laravel.log` instead, where you can copy the email verification link.
+
+### Marketing
+
+Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, and sales and draftsman accounts to assign work to. Signing in as Marketing opens `/marketing`.
+
+To fill the Marketing pages with sample leads, inquiries, visits and chats, on your own computer only:
+
+```
+docker compose exec laravel.test php artisan db:seed --class=MarketingDemoSeeder
+```
 
 Open the site at `http://localhost:8000`, the address in `APP_URL`.
 

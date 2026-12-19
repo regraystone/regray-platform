@@ -26,6 +26,8 @@
     --color-night: var(--night);
     --color-navy: var(--navy);
     --color-on-image: var(--on-image);
+    /* Secondary text on the staff pages. */
+    --color-quiet: #6b6b6b;
     --color-success: var(--success);
     --color-success-line: var(--success-line);
     --color-success-text: var(--success-text);

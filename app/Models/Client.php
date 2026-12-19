@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ContactType;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
+
+/**
+ * Every client, with or without an account (`user_id`).
+ *
+ * @property int $id
+ * @property int|null $user_id
+ * @property string $full_name
+ * @property string|null $company
+ * @property int|null $created_by
+ * @property Carbon $created_at
+ * @property-read User|null $user
+ * @property-read Lead|null $lead
+ * @property-read Conversation|null $teamChat
+ * @property-read Collection<int, ClientContact> $contacts
+ * @property-read Collection<int, Inquiry> $inquiries
+ */
+#[Fillable(['user_id', 'full_name', 'company', 'created_by'])]
+class Client extends Model
+{
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return HasMany<ClientContact, $this> */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(ClientContact::class)->orderBy('id');
+    }
+
+    /** @return HasOne<Lead, $this> */
+    public function lead(): HasOne
+    {
+        return $this->hasOne(Lead::class);
+    }
+
+    /** @return HasMany<Inquiry, $this> */
+    public function inquiries(): HasMany
+    {
+        return $this->hasMany(Inquiry::class);
+    }
+
+    /** @return HasOne<Conversation, $this> */
+    public function teamChat(): HasOne
+    {
+        return $this->hasOne(Conversation::class);
+    }
+
+    public function contact(ContactType $type): ?string
+    {
+        return $this->contacts->firstWhere('type', $type)?->value;
+    }
+}
