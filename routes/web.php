@@ -75,4 +75,6 @@ Route::middleware(['auth', 'verified', EnsurePasswordIsSet::class, EnsureCurrent
 });
 
 require __DIR__.'/settings.php';
+require __DIR__.'/staff.php';
 require __DIR__.'/marketing.php';
+require __DIR__.'/sales.php';

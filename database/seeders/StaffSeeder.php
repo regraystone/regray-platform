@@ -24,6 +24,7 @@ class StaffSeeder extends Seeder
         ['Dino Reyes', 'sales3@example.com', Role::Sales],
         ['Lea Gomez', 'draftsman@example.com', Role::Draftsman],
         ['Marlon Cruz', 'draftsman2@example.com', Role::Draftsman],
+        ['Rafael Lim', 'owner@example.com', Role::Owner],
     ];
 
     public function run(): void

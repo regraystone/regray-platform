@@ -14,7 +14,8 @@ export function VisitTimeFields({
     date: string;
     time: string;
     times: Option[];
-    today: string;
+    /** The first day that can be picked. */
+    today?: string;
     errors: { date?: string; time?: string };
     onChange: (changes: { date?: string; time?: string }) => void;
 }) {

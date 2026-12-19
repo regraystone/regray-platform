@@ -3,31 +3,25 @@
 namespace App\Http\Controllers\Marketing;
 
 use App\Enums\ContactType;
-use App\Enums\DeliveryMethod;
 use App\Enums\InquiryStatus;
 use App\Enums\LeadSource;
 use App\Enums\Permission;
-use App\Enums\PropertyType;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Presenters\InquiryForm;
 use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\LeadPresenter;
 use App\Http\Requests\Marketing\QualifyInquiryRequest;
 use App\Http\Requests\Marketing\StoreInquiryRequest;
-use App\Models\Brand;
 use App\Models\Client;
-use App\Models\EdgeProfile;
-use App\Models\Finish;
 use App\Models\Inquiry;
 use App\Models\Lead;
-use App\Models\Product;
-use App\Models\Service;
 use App\Models\User;
+use App\Queries\InquiryHistory;
 use App\Queries\MarketingWork;
 use App\Queries\StaffPicker;
 use App\Services\InquiryService;
 use App\Services\LeadService;
-use App\Support\LocalTime;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -50,14 +44,7 @@ class InquiryController extends Controller
         $sales = $request->integer('sales') ?: null;
 
         $inquiries = $this->tab($user, $tab)
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $like = '%'.addcslashes($search, '%_\\').'%';
-
-                $query->where(fn (Builder $any) => $any
-                    ->where('reference', 'ilike', $like)
-                    ->orWhereHas('client', fn (Builder $client) => $client->where('full_name', 'ilike', $like))
-                    ->orWhereHas('projects', fn (Builder $project) => $project->where('name', 'ilike', $like)));
-            })
+            ->when($search !== '', fn (Builder $query) => $query->search($search))
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
             ->when($sales !== null, fn (Builder $query) => $query->whereHas('staff', fn (Builder $row) => $row->where('role', Role::Sales)->where('user_id', $sales)));
 
@@ -86,20 +73,18 @@ class InquiryController extends Controller
         ]);
     }
 
-    public function show(Request $request, Inquiry $inquiry, StaffPicker $staff): Response
+    public function show(Request $request, Inquiry $inquiry, StaffPicker $staff, InquiryHistory $history): Response
     {
         Gate::authorize('view', $inquiry);
 
-        $inquiry->load([
-            'client.contacts', 'client.user', 'client.teamChat', 'lead.owner', 'lead.notes.user', 'address.barangay.city.province', 'decision', 'conversation',
-            'projects.service', 'projects.application', 'projects.brands', 'projects.files',
-            'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile',
-            'staff.user', 'notes.user', 'statusHistory.changedBy',
-        ]);
+        $inquiry->load([...InquiryPresenter::DETAIL, 'quotations.response', 'siteVisits']);
 
         return Inertia::render('marketing/inquiry', [
             'inquiry' => InquiryPresenter::detail($inquiry),
             'mine' => $request->user()->can('update', $inquiry),
+            'canEdit' => $request->user()->can('edit', $inquiry),
+            'history' => $history->of($inquiry),
+            'histories' => InquiryHistory::KINDS,
             'salesPeople' => $staff->withOpenInquiries(Role::Sales),
             'draftsmen' => $staff->withOpenInquiries(Role::Draftsman),
         ]);
@@ -131,33 +116,13 @@ class InquiryController extends Controller
             ],
             'clients' => $client !== null ? [] : self::clientsOf($user),
             'sources' => LeadSource::options(LeadSource::cases()),
-            'propertyTypes' => array_map(fn (PropertyType $case): array => ['value' => $case->value, 'label' => $case->label()], PropertyType::cases()),
-            'deliveryMethods' => array_map(fn (DeliveryMethod $case): array => ['value' => $case->value, 'label' => $case->label()], DeliveryMethod::cases()),
-            'services' => Service::query()->where('is_active', true)->with('serviceType')->orderBy('service_type_id')->orderBy('sort_order')->get()
-                ->map(fn (Service $service): array => [
-                    'id' => $service->id,
-                    'name' => $service->name,
-                    'type' => $service->serviceType->name,
-                    'requires_stones' => $service->requires_stones,
-                    'is_application' => $service->is_application,
-                    'has_applications' => $service->has_applications,
-                ]),
-            'products' => Product::query()->shown()->with('brand')->get()->map(fn (Product $product): array => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'type' => $product->type->value,
-                'brand' => $product->brand?->name,
-            ]),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name']),
-            'finishes' => Finish::query()->orderBy('id')->get(['id', 'name']),
-            'edges' => EdgeProfile::query()->orderBy('id')->get(['id', 'name']),
-            'today' => LocalTime::now()->format('Y-m-d'),
+            ...InquiryForm::options(),
         ]);
     }
 
     public function store(StoreInquiryRequest $request, InquiryService $inquiries): RedirectResponse
     {
-        $inquiry = $inquiries->create($request->client(), $request->user(), $request->validated());
+        $inquiry = $inquiries->create($request->client(), $request->user(), $request->details());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} is saved. Qualify it when you are ready."]);
 

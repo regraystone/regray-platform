@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BookingDecision;
 use App\Enums\BookingStatus;
 use App\Exceptions\ActionBlocked;
 use App\Models\Holiday;
@@ -105,6 +106,61 @@ class ShowroomBookingService
         });
     }
 
+    /** The assigned sales person takes the visit. */
+    public function approve(ShowroomBooking $booking, User $by): void
+    {
+        DB::transaction(function () use ($booking, $by): void {
+            $booking = $this->awaiting($booking, $by);
+            $this->answer($booking, $by, BookingDecision::Approved);
+            $booking->update(['status' => BookingStatus::Confirmed]);
+
+            $this->audit->record($by, 'booking.approved', $booking, [
+                'status' => [BookingStatus::AwaitingSales, BookingStatus::Confirmed],
+                'starts_at' => [null, $booking->starts_at->toIso8601String()],
+            ]);
+            $this->notifier->visitApproved($booking, $by);
+        });
+    }
+
+    /** Sends the visit back to the lead owner, to pick someone else. */
+    public function decline(ShowroomBooking $booking, User $by, string $reason): void
+    {
+        DB::transaction(function () use ($booking, $by, $reason): void {
+            $booking = $this->awaiting($booking, $by);
+            $this->answer($booking, $by, BookingDecision::Declined, $reason);
+            $booking->update(['status' => BookingStatus::Pending, 'sales_id' => null, 'assigned_at' => null]);
+
+            $this->audit->record($by, 'booking.declined', $booking, [
+                'status' => [BookingStatus::AwaitingSales, BookingStatus::Pending],
+                'sales' => [$by->name, null],
+                'starts_at' => [null, $booking->starts_at->toIso8601String()],
+            ], $reason);
+            $this->notifier->visitDeclined($booking, $by, $reason);
+        });
+    }
+
+    /** Whether the client came. A visit they missed is cancelled. */
+    public function markAttended(ShowroomBooking $booking, User $by, bool $came): void
+    {
+        DB::transaction(function () use ($booking, $by, $came): void {
+            $booking = $this->locked($booking);
+
+            if ($booking->status !== BookingStatus::Confirmed || $booking->starts_at->isFuture()) {
+                throw new ActionBlocked('Mark the visit once it has started.');
+            }
+
+            $status = $came ? BookingStatus::Attended : BookingStatus::Cancelled;
+            $booking->update(['status' => $status]);
+            $reason = $came ? null : 'The client did not come.';
+
+            $this->audit->record($by, $came ? 'booking.attended' : 'booking.missed', $booking, ['status' => [BookingStatus::Confirmed, $status]], $reason);
+
+            if ($reason !== null) {
+                $this->notifier->visitCancelled($booking, $by, $reason);
+            }
+        });
+    }
+
     /** Visits whose time passed before Sales approved them. Run by the scheduler. */
     public function expirePassed(): int
     {
@@ -158,6 +214,32 @@ class ShowroomBookingService
     private function times(CarbonImmutable $startsAt): array
     {
         return ['starts_at' => $startsAt->utc(), 'ends_at' => $startsAt->utc()->addMinutes(self::VISIT_MINUTES)];
+    }
+
+    private function awaiting(ShowroomBooking $booking, User $by): ShowroomBooking
+    {
+        $booking = $this->locked($booking);
+
+        if ($booking->status !== BookingStatus::AwaitingSales || $booking->sales_id !== $by->id) {
+            throw new ActionBlocked('This visit is no longer waiting for your answer.');
+        }
+
+        if ($booking->starts_at->isPast()) {
+            throw new ActionBlocked('The time of this visit has already passed.');
+        }
+
+        return $booking;
+    }
+
+    private function answer(ShowroomBooking $booking, User $by, BookingDecision $decision, ?string $reason = null): void
+    {
+        $booking->responses()->create([
+            'sales_id' => $by->id,
+            'decision' => $decision,
+            'reason' => $reason,
+            'starts_at' => $booking->starts_at,
+            'responded_at' => now(),
+        ]);
     }
 
     /** The visit, locked, if it can still be changed. */

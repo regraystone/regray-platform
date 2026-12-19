@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
 import {
     DropdownMenu,
@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { open, read } from '@/routes/notifications';
+import { notifications } from '@/routes/staff';
 import type { StaffShared } from '@/types/marketing';
 
 export function NotificationBell() {
@@ -64,7 +65,7 @@ export function NotificationBell() {
                 <div className="max-h-[min(420px,60vh)] overflow-y-auto">
                     {staff.notices.length === 0 && (
                         <p className="px-4 py-6 text-sm text-quiet">
-                            Nothing yet. New leads and visits will show here.
+                            Nothing yet. Work handed to you will show here.
                         </p>
                     )}
                     {staff.notices.map((notice) => (
@@ -100,6 +101,16 @@ export function NotificationBell() {
                         </DropdownMenuItem>
                     ))}
                 </div>
+                {staff.notices.length > 0 && (
+                    <DropdownMenuItem asChild>
+                        <Link
+                            href={notifications()}
+                            className="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-none border-t border-neutral-200 text-[13px] font-semibold underline underline-offset-4"
+                        >
+                            See all notifications
+                        </Link>
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );

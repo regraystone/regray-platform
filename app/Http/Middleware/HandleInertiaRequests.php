@@ -4,9 +4,11 @@ namespace App\Http\Middleware;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Http\Presenters\NotificationPresenter;
 use App\Models\User;
 use App\Queries\MarketingWork;
-use App\Support\LocalTime;
+use App\Queries\SalesWork;
+use App\Queries\UnreadChats;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Inertia\Middleware;
@@ -65,15 +67,13 @@ class HandleInertiaRequests extends Middleware
 
         return [
             'role' => Role::tryFrom((string) $user->getRoleNames()->first())?->label(),
-            'counts' => $user->can(Permission::LeadsClaim->value) ? app(MarketingWork::class)->counts($user) : null,
+            'counts' => match (true) {
+                $user->can(Permission::LeadsClaim->value) => app(MarketingWork::class)->counts($user),
+                $user->can(Permission::QuotationsSubmit->value) => app(SalesWork::class)->counts($user),
+                default => ['inbox' => app(UnreadChats::class)->total($user)],
+            },
             'unread_notices' => $user->unreadNotifications()->count(),
-            'notices' => $user->notifications()->limit(15)->get()->map(fn (DatabaseNotification $notice): array => [
-                'id' => $notice->id,
-                'title' => $notice->data['title'] ?? '',
-                'body' => $notice->data['body'] ?? '',
-                'when' => $notice->created_at === null ? '' : LocalTime::ago($notice->created_at),
-                'unread' => $notice->read_at === null,
-            ]),
+            'notices' => $user->notifications()->limit(15)->get()->map(fn (DatabaseNotification $notice): array => NotificationPresenter::bell($notice)),
         ];
     }
 }

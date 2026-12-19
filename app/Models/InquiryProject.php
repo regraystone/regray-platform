@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, Brand> $brands
  * @property-read Collection<int, InquiryItem> $items
  * @property-read Collection<int, File> $files
+ * @property-read Collection<int, InquiryAnswer> $answers
  */
 #[Fillable(['inquiry_id', 'position', 'name', 'service_id', 'application_id', 'wants_stone_advice', 'notes', 'started_at', 'finished_at'])]
 class InquiryProject extends Model
@@ -66,6 +67,12 @@ class InquiryProject extends Model
     public function items(): HasMany
     {
         return $this->hasMany(InquiryItem::class);
+    }
+
+    /** @return HasMany<InquiryAnswer, $this> */
+    public function answers(): HasMany
+    {
+        return $this->hasMany(InquiryAnswer::class)->orderBy('id');
     }
 
     /** @return BelongsToMany<File, $this> */

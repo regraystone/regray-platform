@@ -9,9 +9,12 @@ use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Inquiry;
 use App\Models\Lead;
+use App\Models\Quotation;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\InquiryService;
+use App\Services\LeadService;
+use App\Services\QuotationService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\ServiceSeeder;
 use Spatie\Permission\Models\Role as RoleModel;
@@ -62,4 +65,52 @@ function inquiryOf(Lead $lead, ?User $by = null): Inquiry
             'wants_stone_advice' => true,
         ]],
     ]);
+}
+
+/** An inquiry that Marketing has given to a sales person and a draftsman. */
+function qualifiedFor(User $sales, string $name = 'Andrea Villanueva', bool $account = true, ?User $draftsman = null, ?User $marketing = null): Inquiry
+{
+    $marketing ??= staff(Role::Marketing, 'Bea Navarro');
+    $phone = '0917'.fake()->unique()->numerify('#######');
+    $inquiry = inquiryOf(leadOf($marketing, $name, $account, $phone));
+    app(LeadService::class)->qualify($inquiry, $marketing, $sales, $draftsman ?? staff(Role::Draftsman, 'Lea Gomez'));
+
+    return $inquiry->refresh();
+}
+
+/**
+ * What the quotation page sends, with one priced line for each project.
+ *
+ * @param  array<string, mixed>  $changes
+ * @return array<string, mixed>
+ */
+function pricingOf(Inquiry $inquiry, array $changes = []): array
+{
+    return [
+        'source' => 'form',
+        'items' => $inquiry->projects->map(fn ($project): array => [
+            'inquiry_project_id' => $project->id,
+            'name' => 'Imperial Gold',
+            'details' => '60 × 320 cm',
+            'unit' => 'sqm',
+            'quantity' => '1.92',
+            'unit_price' => '18500',
+        ])->all(),
+        'initial_payment_type' => 'percent',
+        'initial_payment_value' => '50',
+        'valid_days' => '30',
+        'terms' => ['Delivery time is 30 to 45 days.'],
+        ...$changes,
+    ];
+}
+
+/** A quotation that waits for the owner. */
+function submittedFor(Inquiry $inquiry, User $sales): Quotation
+{
+    $quotations = app(QuotationService::class);
+    $quotation = $quotations->open($inquiry, $sales);
+    $quotations->save($quotation, $sales, pricingOf($inquiry));
+    $quotations->submit($quotation, $sales);
+
+    return $quotation->refresh();
 }

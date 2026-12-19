@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PinMap } from '@/components/staff/pin-map';
 import { SearchBox } from '@/components/staff/search-box';
 import { Select } from '@/components/staff/select';
 import { Field, inputClass } from '@/components/staff/ui';
 import { placeAt } from '@/lib/mapbox-places';
 import type { MapPlace } from '@/lib/mapbox-places';
-import { barangays, cities, match } from '@/routes/marketing/places';
+import { barangays, cities, match } from '@/routes/staff/places';
 
 export type SiteAddress = {
     barangay_code: string;
@@ -19,7 +19,7 @@ export type SiteAddress = {
     contact_phone: string;
 };
 
-type City = { code: string; name: string; province: string };
+export type City = { code: string; name: string; province: string };
 
 type CityPlaces = {
     barangays: { code: string; name: string }[];
@@ -52,14 +52,38 @@ export function SiteAddressFields({
     value,
     onChange,
     errors,
+    initialCity = null,
 }: {
     value: SiteAddress;
+    /** The city of an address already saved. */
+    initialCity?: City | null;
     onChange: (changes: Partial<SiteAddress>) => void;
     errors: Record<string, string | undefined>;
 }) {
-    const [city, setCity] = useState<City | null>(null);
+    const [city, setCity] = useState<City | null>(initialCity);
     const [places, setPlaces] = useState<CityPlaces | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+
+    const initialCode = initialCity?.code;
+
+    useEffect(() => {
+        if (!initialCode) {
+            return;
+        }
+
+        const request = new AbortController();
+
+        getJson<CityPlaces>(
+            barangays({ query: { city: initialCode } }).url,
+            request.signal,
+        ).then(
+            // A city picked meanwhile has its own places.
+            (found) => setPlaces((current) => current ?? found),
+            () => undefined,
+        );
+
+        return () => request.abort();
+    }, [initialCode]);
 
     const pickCity = async (picked: City) => {
         setCity(picked);

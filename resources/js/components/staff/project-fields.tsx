@@ -1,6 +1,9 @@
 import { Trash2, X } from 'lucide-react';
 import { useCallback } from 'react';
+import { FileLinks } from '@/components/staff/file-links';
 import { FilePicker } from '@/components/staff/file-picker';
+import { QuestionFields } from '@/components/staff/question-fields';
+import type { Answer, Question } from '@/components/staff/question-fields';
 import { SearchBox } from '@/components/staff/search-box';
 import { Select } from '@/components/staff/select';
 import {
@@ -10,8 +13,11 @@ import {
     labelClass,
     StaffButton,
 } from '@/components/staff/ui';
+import type { PrivateFile } from '@/types/marketing';
 
 export type ProjectItem = {
+    /** Set once it is saved. */
+    id?: number;
     product_id: number;
     /** Shown on the page only. */
     name: string;
@@ -26,6 +32,8 @@ export type ProjectItem = {
 export type Project = {
     /** Tells the projects on the page apart. */
     key: string;
+    /** Set once it is saved. */
+    id?: number;
     name: string;
     service_id: string;
     application_id: string;
@@ -33,6 +41,9 @@ export type Project = {
     notes: string;
     brand_ids: number[];
     items: ProjectItem[];
+    answers: Record<string, Answer>;
+    /** Files it already has. */
+    saved_files: PrivateFile[];
     files: File[];
 };
 
@@ -44,7 +55,9 @@ export type ProjectOptions = {
         requires_stones: boolean;
         is_application: boolean;
         has_applications: boolean;
+        questions: { id: number; required: boolean }[];
     }[];
+    questions: Question[];
     products: {
         id: number;
         name: string;
@@ -65,6 +78,8 @@ export const emptyProject = (): Project => ({
     notes: '',
     brand_ids: [],
     items: [],
+    answers: {},
+    saved_files: [],
     files: [],
 });
 
@@ -91,6 +106,16 @@ export function ProjectFields({
     const service = options.services.find(
         (option) => String(option.id) === project.service_id,
     );
+    const application = service?.has_applications
+        ? options.services.find(
+              (option) => String(option.id) === project.application_id,
+          )
+        : undefined;
+    const questions = (application ?? service)?.questions.flatMap((asked) => {
+        const question = options.questions.find(({ id }) => id === asked.id);
+
+        return question ? [{ ...question, required: asked.required }] : [];
+    });
     const services = options.services.filter(
         (option) => !option.is_application,
     );
@@ -239,6 +264,13 @@ export function ProjectFields({
                             </Select>
                         </Field>
                     )}
+                    <QuestionFields
+                        idPrefix={id('question')}
+                        questions={questions ?? []}
+                        answers={project.answers}
+                        errors={(question) => error(`answers.${question}`)}
+                        onChange={(answers) => onChange({ answers })}
+                    />
                 </div>
 
                 <div className="flex flex-col gap-3">
@@ -446,6 +478,27 @@ export function ProjectFields({
                     />
                 </Field>
 
+                {project.saved_files.length > 0 && (
+                    <FileLinks
+                        files={project.saved_files}
+                        action={(file) => (
+                            <button
+                                type="button"
+                                aria-label={`Remove ${file.name}`}
+                                onClick={() =>
+                                    onChange({
+                                        saved_files: project.saved_files.filter(
+                                            (saved) => saved.id !== file.id,
+                                        ),
+                                    })
+                                }
+                                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-neutral-200"
+                            >
+                                <X aria-hidden={true} className="size-4" />
+                            </button>
+                        )}
+                    />
+                )}
                 <FilePicker
                     files={project.files}
                     onChange={(files) => onChange({ files })}

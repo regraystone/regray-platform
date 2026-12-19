@@ -13,8 +13,12 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request): Response|RedirectResponse
     {
-        return $request->user()->can(Permission::LeadsClaim->value)
-            ? to_route('marketing.home')
-            : Inertia::render('dashboard');
+        $user = $request->user();
+
+        return match (true) {
+            $user->can(Permission::LeadsClaim->value) => to_route('marketing.home'),
+            $user->can(Permission::QuotationsSubmit->value) => to_route('sales.home'),
+            default => Inertia::render('dashboard'),
+        };
     }
 }
