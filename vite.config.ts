@@ -69,6 +69,7 @@ export default defineConfig({
             'resources/views/mail/*',
             // The design files: large, and not code.
             'DONTT REMOVE THIS*.html',
+            'docs/designs/**',
         ],
         sortTailwindcss: {
             functions: ['clsx', 'cn', 'cva'],
