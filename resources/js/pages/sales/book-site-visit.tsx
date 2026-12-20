@@ -58,7 +58,7 @@ export default function BookSiteVisit({
                 href={visits()}
                 className="-mb-2 flex min-h-9 items-center gap-1.5 text-xs font-bold tracking-[0.08em] uppercase lg:hidden"
             >
-                <ChevronLeft aria-hidden={true} className="size-4" /> Visits
+                <ChevronLeft aria-hidden={true} className="size-4" /> Calendar
             </Link>
             <PageHead
                 title="Book a site visit"
@@ -69,7 +69,7 @@ export default function BookSiteVisit({
                         className={staffButton({ variant: 'outline' })}
                     >
                         <ChevronLeft aria-hidden={true} className="size-4" />
-                        Back to visits
+                        Back to calendar
                     </Link>
                 }
             >
@@ -220,7 +220,7 @@ export default function BookSiteVisit({
 
 BookSiteVisit.layout = {
     breadcrumbs: [
-        { title: 'Visits', href: visits() },
+        { title: 'Calendar', href: visits() },
         { title: 'Book a site visit', href: create() },
     ],
 };

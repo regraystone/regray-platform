@@ -16,15 +16,17 @@ class CalendarPresenter
     /** @return array<string, mixed> */
     public function present(Request $request): array
     {
-        $view = in_array($request->query('view'), ['day', 'month'], true) ? (string) $request->query('view') : 'week';
+        $view = in_array($request->query('view'), ['day', 'weeks', 'month'], true) ? (string) $request->query('view') : 'week';
         $day = $this->day($request->query('day'));
 
         [$from, $to] = match ($view) {
             'day' => [$day->startOfDay(), $day->endOfDay()],
             'month' => [$day->startOfMonth()->startOfWeek(CarbonImmutable::MONDAY), $day->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY)],
+            'weeks' => [$day->startOfWeek(CarbonImmutable::MONDAY), $day->addWeek()->endOfWeek(CarbonImmutable::SUNDAY)],
             default => [$day->startOfWeek(CarbonImmutable::MONDAY), $day->endOfWeek(CarbonImmutable::SUNDAY)],
         };
 
+        $step = ['day' => '1 day', 'weeks' => '2 weeks'][$view] ?? '1 week';
         $holidays = Holiday::query()->whereBetween('holiday_date', [$from->format('Y-m-d'), $to->format('Y-m-d')])->pluck('name', 'holiday_date')
             ->mapWithKeys(fn (string $name, string $date): array => [substr($date, 0, 10) => $name]);
         $days = [];
@@ -37,6 +39,7 @@ class CalendarPresenter
                 'label' => $date->format('l, F j'),
                 'in_month' => $date->month === $day->month,
                 'is_today' => $date->isSameDay(LocalTime::now()),
+                'is_sunday' => $date->isSunday(),
                 'holiday' => $holidays[$date->format('Y-m-d')] ?? null,
             ];
         }
@@ -50,10 +53,10 @@ class CalendarPresenter
                 'month' => $day->format('F Y'),
                 default => $from->format('F j').' to '.$to->format($from->month === $to->month ? 'j' : 'F j'),
             },
-            'previous' => ($view === 'month' ? $day->startOfMonth()->subMonth() : $day->sub($view === 'day' ? '1 day' : '1 week'))->format('Y-m-d'),
-            'next' => ($view === 'month' ? $day->startOfMonth()->addMonth() : $day->add($view === 'day' ? '1 day' : '1 week'))->format('Y-m-d'),
+            'previous' => ($view === 'month' ? $day->startOfMonth()->subMonth() : $day->sub($step))->format('Y-m-d'),
+            'next' => ($view === 'month' ? $day->startOfMonth()->addMonth() : $day->add($step))->format('Y-m-d'),
             'days' => $days,
-            'visits' => $this->visits->between($request->user(), $from, $to),
+            'visits' => $this->visits->between($request->user(), $from, $to, ['view' => $view, 'day' => $day->format('Y-m-d')]),
         ];
     }
 

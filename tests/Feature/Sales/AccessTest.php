@@ -50,7 +50,7 @@ test('the demo data fills every Sales page', function () {
     $this->seed(SalesDemoSeeder::class);
     $paolo = User::query()->where('email', 'sales@example.com')->sole();
 
-    $this->actingAs($paolo)->get(route('sales.home'))->assertInertia(fn (Assert $page) => $page->where('staff.counts.visits', 4));
+    $this->actingAs($paolo)->get(route('sales.home'))->assertInertia(fn (Assert $page) => $page->where('staff.counts.visits', 5));
     $this->get(route('sales.quotations'))->assertInertia(fn (Assert $page) => $page
         ->where('counts', ['all' => 12, 'drafts' => 2, 'owner' => 1, 'client' => 2, 'closed' => 7]));
     $this->get(route('sales.visits'))->assertOk();

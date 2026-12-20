@@ -59,6 +59,11 @@ class SiteVisitService
         return DB::transaction(function () use ($visit, $by, $startsAt, $minutes, $reason): SiteVisit {
             $inquiry = $this->lockedInquiry($visit->inquiry);
             $old = $this->open($visit);
+
+            if ($inquiry->siteVisits->contains(fn (SiteVisit $other): bool => $other->isNot($old) && self::isOpen($other))) {
+                throw new ActionBlocked('This inquiry already has a newer site visit. Change its date instead.');
+            }
+
             $old->update(['cancelled_at' => now()]);
 
             $new = $this->create($inquiry, $by, $startsAt, $minutes);
@@ -133,6 +138,12 @@ class SiteVisitService
     public static function isOpen(SiteVisit $visit): bool
     {
         return in_array($visit->state(), [SiteVisitState::Waiting, SiteVisitState::Confirmed, SiteVisitState::AnotherDate], true);
+    }
+
+    /** Open, and not a confirmed one that has started, which is marked instead. */
+    public static function isComing(SiteVisit $visit): bool
+    {
+        return self::isOpen($visit) && ! $visit->canBeMarkedVisited();
     }
 
     private function create(Inquiry $inquiry, User $by, CarbonImmutable $startsAt, int $minutes): SiteVisit

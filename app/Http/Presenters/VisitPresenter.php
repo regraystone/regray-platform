@@ -8,7 +8,7 @@ use App\Models\ShowroomBooking;
 use App\Models\ShowroomBookingResponse;
 use App\Support\LocalTime;
 
-/** Showroom visits as the Marketing pages show them. Needs lead.client, lead.latestInquiry, sales and responses. */
+/** Showroom visits as the Marketing pages show them. Needs lead.client, lead.inquiries.staff.user, sales and responses. */
 class VisitPresenter
 {
     /** @return array<string, mixed> */
@@ -16,6 +16,7 @@ class VisitPresenter
     {
         $unclaimed = $visit->lead->owner_id === null;
         $declined = self::declined($visit);
+        $inquiry = $visit->inquiry();
 
         return [
             'id' => $visit->id,
@@ -23,7 +24,7 @@ class VisitPresenter
             'client' => $visit->lead->client->full_name,
             'about' => match (true) {
                 $unclaimed => 'New client, booked '.LocalTime::ago($visit->created_at),
-                $visit->lead->latestInquiry !== null => "Your lead, {$visit->lead->latestInquiry->reference}",
+                $inquiry !== null => "Your lead, {$inquiry->reference}",
                 $visit->lead->client->user_id === null => 'Your lead, no account',
                 default => 'Your lead',
             },

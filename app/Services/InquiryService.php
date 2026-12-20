@@ -13,6 +13,7 @@ use App\Models\InquiryAnswer;
 use App\Models\InquiryItem;
 use App\Models\InquiryNote;
 use App\Models\InquiryProject;
+use App\Models\SiteVisit;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -153,7 +154,24 @@ class InquiryService
             if ($old->clientLabel() !== $status->clientLabel() && $inquiry->conversation !== null) {
                 $this->chats->post($inquiry->conversation, "Inquiry moved to {$status->clientLabel()}");
             }
+
+            if ($status === InquiryStatus::Cancelled) {
+                $this->cancelSiteVisits($inquiry, $by, $reason);
+            }
         });
+    }
+
+    /** Nobody goes to the site of a cancelled inquiry. */
+    private function cancelSiteVisits(Inquiry $inquiry, ?User $by, ?string $reason): void
+    {
+        $visits = $inquiry->siteVisits()->open()->with(['response', 'inquiry.client.user', 'inquiry.staff.user'])->get();
+
+        foreach ($visits->filter(fn (SiteVisit $visit): bool => SiteVisitService::isComing($visit)) as $visit) {
+            $visit->update(['cancelled_at' => now()]);
+            $this->audit->record($by, 'site_visit.cancelled', $visit, ['starts_at' => [$visit->starts_at->toIso8601String(), null]], $reason);
+            // The client reads this, so it leaves out the staff's own reason.
+            $this->notifier->siteVisitCancelled($visit, $by, 'The inquiry was cancelled.');
+        }
     }
 
     /** Pauses the work, until it is resumed at the status it had. */

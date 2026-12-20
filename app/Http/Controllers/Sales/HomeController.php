@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Sales;
 
 use App\Enums\BookingStatus;
 use App\Enums\QuotationState;
+use App\Enums\SiteVisitState;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\ChatPresenter;
 use App\Http\Presenters\InquiryPresenter;
@@ -37,6 +38,7 @@ class HomeController extends Controller
             'waiting' => [
                 ...$this->visitsToAnswer($user, $work),
                 ...$this->visitsToMark($user, $work),
+                ...$this->visitsToMove($user, $work),
                 ...$this->unread($user, $unread->byChat($user)),
                 ...$this->quotationsToFix($inquiries),
             ],
@@ -63,11 +65,11 @@ class HomeController extends Controller
     /** @return list<array<string, string>> */
     private function visitsToMark(User $user, SalesWork $work): array
     {
-        $showroom = $work->visitsToMark($user)->with(['lead.client', 'lead.latestInquiry'])->get()->map(fn (ShowroomBooking $visit): array => [
+        $showroom = $work->visitsToMark($user)->with(['lead.client', 'lead.inquiries.staff.user'])->get()->map(fn (ShowroomBooking $visit): array => [
             'key' => "came-{$visit->id}",
             'kind' => 'mark',
             'title' => "Did {$visit->lead->client->full_name} come at ".LocalTime::clock($visit->starts_at).'?',
-            'body' => 'Showroom visit, '.($visit->lead->latestInquiry->reference ?? LocalTime::since($visit->starts_at)).'.',
+            'body' => 'Showroom visit, '.($visit->inquiry()->reference ?? LocalTime::since($visit->starts_at)).'.',
             'action' => 'Mark the visit',
             'url' => route('sales.visits', ['visit' => $visit->id], absolute: false),
         ]);
@@ -82,6 +84,21 @@ class HomeController extends Controller
         ]);
 
         return [...array_values($showroom->all()), ...array_values($sites->all())];
+    }
+
+    /** @return list<array<string, string>> */
+    private function visitsToMove(User $user, SalesWork $work): array
+    {
+        return array_values($work->siteVisitsToMove($user)->with(['inquiry.client', 'response'])->get()->map(fn (SiteVisit $visit): array => [
+            'key' => "move-{$visit->id}",
+            'kind' => 'visit',
+            'title' => $visit->state() === SiteVisitState::AnotherDate
+                ? "{$visit->inquiry->client->full_name} asked for another site visit date"
+                : "{$visit->inquiry->client->full_name} did not confirm the site visit",
+            'body' => "{$visit->inquiry->reference}, ".LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at).'.',
+            'action' => 'Change date',
+            'url' => route('sales.visits', ['site' => $visit->id], absolute: false),
+        ])->all());
     }
 
     /**

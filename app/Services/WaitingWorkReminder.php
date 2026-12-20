@@ -156,6 +156,7 @@ class WaitingWorkReminder
                 $quotation?->approval?->decided_at,
                 $quotation?->response?->responded_at,
                 $visit?->response?->responded_at,
+                $visit?->state() === SiteVisitState::Passed ? $visit->starts_at : null,
             ])->filter()->max();
 
             if ($since !== null && $since->lte($before)) {

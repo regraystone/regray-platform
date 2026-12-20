@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\BookingStatus;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -57,6 +58,19 @@ class ShowroomBooking extends Model
     public function responses(): HasMany
     {
         return $this->hasMany(ShowroomBookingResponse::class)->orderByDesc('id');
+    }
+
+    /**
+     * The client's newest inquiry, leaving out those of another sales person.
+     * Needs lead.inquiries.staff.user.
+     */
+    public function inquiry(): ?Inquiry
+    {
+        return $this->lead->inquiries->sortByDesc('id')->first(function (Inquiry $inquiry): bool {
+            $sales = $inquiry->assigned(Role::Sales);
+
+            return $this->sales_id === null || $sales === null || $sales->id === $this->sales_id;
+        });
     }
 
     /**
