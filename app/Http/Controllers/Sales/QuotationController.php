@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Sales;
 
-use App\Enums\QuotationState;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\QuotationPresenter;
@@ -15,7 +14,6 @@ use App\Queries\SalesWork;
 use App\Services\PrivateFiles;
 use App\Services\QuotationLetter;
 use App\Services\QuotationService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -26,41 +24,6 @@ use Inertia\Response;
 /** Quotations: priced by project, sent to the owner, and revised. */
 class QuotationController extends Controller
 {
-    /** The tabs of the list, and the states each one holds. */
-    private const array TABS = [
-        'drafts' => [QuotationState::Draft, QuotationState::Withdrawn, QuotationState::Returned],
-        'owner' => [QuotationState::Waiting],
-        'client' => [QuotationState::WithClient, QuotationState::ChangesAsked, QuotationState::Expired],
-        'closed' => [QuotationState::Accepted, QuotationState::Declined],
-    ];
-
-    /** The latest revision of every inquiry. Older ones are on the inquiry's own page. */
-    public function index(Request $request): Response
-    {
-        $search = trim($request->string('q')->toString());
-        $tab = $request->string('tab')->toString();
-        $tab = isset(self::TABS[$tab]) ? $tab : 'all';
-
-        $quotations = Inquiry::query()
-            ->assignedTo($request->user())
-            ->whereHas('quotations')
-            ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->with(['client', 'projects', 'quotations.approval.decidedBy', 'quotations.response', 'quotations.letters', 'quotations.drawings', 'quotations.createdBy'])
-            ->get()
-            ->map(fn (Inquiry $inquiry): Quotation => $inquiry->quotations->firstOrFail())
-            ->sortByDesc('updated_at');
-        $inTab = fn (string $key): callable => fn (Quotation $quotation): bool => in_array($quotation->state(), self::TABS[$key], true);
-
-        return Inertia::render('sales/quotations', [
-            'tab' => $tab,
-            'search' => $search,
-            'counts' => ['all' => $quotations->count(), ...collect(self::TABS)->map(fn (array $states, string $key): int => $quotations->filter($inTab($key))->count())->all()],
-            'quotations' => ($tab === 'all' ? $quotations : $quotations->filter($inTab($tab)))
-                ->map(fn (Quotation $quotation): array => QuotationPresenter::summary($quotation))
-                ->values(),
-        ]);
-    }
-
     /** Picking the inquiry to quote. */
     public function create(Request $request, SalesWork $work): Response
     {

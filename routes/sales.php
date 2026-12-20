@@ -20,7 +20,6 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::post('inquiries/{inquiry}/status', [InquiryController::class, 'status'])->name('inquiries.status');
         Route::post('inquiries/{inquiry}/notes', [InquiryController::class, 'storeNote'])->name('inquiries.notes');
 
-        Route::get('quotations', [QuotationController::class, 'index'])->name('quotations');
         Route::get('quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
 
         // A quotation is found by its revision number: inquiries/INQ-1162/quotations/2

@@ -2,7 +2,6 @@ import type { InertiaLinkProps } from '@inertiajs/react';
 import {
     Calendar,
     CalendarDays,
-    FilePenLine,
     FileText,
     House,
     MessageCircleMore,
@@ -97,14 +96,14 @@ const salesMenu: MenuItem[] = [
         title: 'Inquiries',
         href: sales.inquiries(),
         icon: FileText,
-        pages: ['sales/inquiries', 'sales/inquiry', 'staff/edit-inquiry'],
+        pages: [
+            'sales/inquiries',
+            'sales/inquiry',
+            'sales/quotation',
+            'sales/new-quotation',
+            'staff/edit-inquiry',
+        ],
         count: 'inquiries',
-    },
-    {
-        title: 'Quotations',
-        href: sales.quotations(),
-        icon: FilePenLine,
-        pages: ['sales/quotations', 'sales/quotation', 'sales/new-quotation'],
     },
     {
         title: 'Calendar',

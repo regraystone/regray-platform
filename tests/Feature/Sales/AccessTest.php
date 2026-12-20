@@ -7,7 +7,7 @@ use Database\Seeders\SalesDemoSeeder;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
-$pages = ['sales.home', 'sales.inquiries', 'sales.quotations', 'sales.quotations.create', 'sales.visits', 'sales.site-visits.create'];
+$pages = ['sales.home', 'sales.inquiries', 'sales.quotations.create', 'sales.visits', 'sales.site-visits.create'];
 
 test('only Sales opens the Sales pages', function (string $page) {
     $this->get(route($page))->assertRedirect(route('login'));
@@ -51,7 +51,5 @@ test('the demo data fills every Sales page', function () {
     $paolo = User::query()->where('email', 'sales@example.com')->sole();
 
     $this->actingAs($paolo)->get(route('sales.home'))->assertInertia(fn (Assert $page) => $page->where('staff.counts.visits', 5));
-    $this->get(route('sales.quotations'))->assertInertia(fn (Assert $page) => $page
-        ->where('counts', ['all' => 12, 'drafts' => 2, 'owner' => 1, 'client' => 2, 'closed' => 7]));
     $this->get(route('sales.visits'))->assertOk();
 });
