@@ -67,10 +67,11 @@ class HomeController extends Controller
                 'sales' => $visit->sales?->name,
                 'status' => $visit->status->value,
             ]),
-            'month' => [
+            'leadsToday' => [
+                'claimed' => Lead::query()->ownedBy($user)->where('claimed_at', '>=', $now->startOfDay()->utc())->count(),
+                'qualified' => $this->decidedToday($user, InquiryDecisionType::Qualified),
+                'lost' => $this->decidedToday($user, InquiryDecisionType::Lost),
                 'open' => $leads->count(),
-                'qualified' => $this->decidedThisMonth($user, InquiryDecisionType::Qualified),
-                'lost' => $this->decidedThisMonth($user, InquiryDecisionType::Lost),
             ],
             'unread' => ['count' => array_sum($unread), 'from' => $work->unreadFrom($user)],
         ]);
@@ -142,11 +143,12 @@ class HomeController extends Controller
         return [...$assign, ...$decide, ...$create];
     }
 
-    private function decidedThisMonth(User $user, InquiryDecisionType $decision): int
+    /** Counted from midnight in Manila, like the rest of the page. */
+    private function decidedToday(User $user, InquiryDecisionType $decision): int
     {
         return InquiryDecision::query()
             ->where('decision', $decision)
-            ->where('decided_at', '>=', LocalTime::now()->startOfMonth()->utc())
+            ->where('decided_at', '>=', LocalTime::now()->startOfDay()->utc())
             ->whereHas('inquiry.lead', fn ($lead) => $lead->where('owner_id', $user->id))
             ->count();
     }

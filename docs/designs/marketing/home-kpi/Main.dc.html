@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marketing Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@300;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 12px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;white-space:nowrap;min-height:44px;padding:8px 12px;box-sizing:border-box}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.nav{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 24px;font-size:14px;letter-spacing:.02em;text-transform:uppercase;text-decoration:none;color:#0a0a0a}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1060px; font-family: 'Hanken Grotesk', sans-serif; font-size: 15px; line-height: 1.45; color: #0a0a0a; background: #ffffff">
+  <nav aria-label="Main" style="flex: 1 1 256px; max-width: 256px; border-right: 1px solid #e5e5e5; box-sizing: border-box">
+    <div style="height: 64px; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #e5e5e5; font-family: Lexend, sans-serif; font-size: 17px"><span style="font-weight: 500; letter-spacing: .12em">REGRAY</span>&#160;<span style="font-weight: 300">Design Group</span></div>
+    <div style="padding: 24px 4px 0">
+      <a class="nav" href="#" aria-current="page" style="background: #171717; color: #fafafa">Home</a>
+      <a class="nav" href="#">Leads <span style="margin-left: auto; font-size: 12px; color: #6b6b6b">3</span></a>
+      <a class="nav" href="#">Inquiries</a>
+      <a class="nav" href="#">Showroom visits <span style="margin-left: auto; font-size: 12px; color: #6b6b6b">2</span></a>
+      <a class="nav" href="#">Inbox</a>
+    </div>
+  </nav>
+  <div style="flex: 999 1 560px; min-width: 0">
+    <header style="height: 64px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #e5e5e5">
+      <span style="font-size: 13px; letter-spacing: .05em; text-transform: uppercase; font-weight: 600">Home</span>
+      <span style="display: flex; align-items: center; gap: 12px"><span style="width: 36px; height: 36px; border-radius: 50%; background: #171717; color: #fafafa; display: grid; place-items: center; font-size: 12px; font-weight: 700">BN</span><span style="font-size: 13px; line-height: 1.3"><b style="display: block">Bea Navarro</b><span style="color: #6b6b6b">Marketing</span></span></span>
+    </header>
+    <main style="padding: 40px 32px 48px; max-width: 1184px; box-sizing: border-box">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid #e5e5e5; margin-bottom: 32px; flex-wrap: wrap">
+        <div>
+          <h1 style="margin: 0; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.04em">Good morning, Bea</h1>
+          <p style="margin: 4px 0 0; font-size: 14px">Sunday, December 20, 2026</p>
+        </div>
+        <a class="btn solid" href="#" style="font-size: 14px; padding: 8px 20px">Record an inquiry</a>
+      </div>
+
+      <section aria-labelledby="today-title" style="margin-bottom: 24px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px">
+          <h2 id="today-title" style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em">Your leads today</h2>
+          <a href="#" style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; padding: 10px 12px; border-radius: 6px">View leads</a>
+        </div>
+        <dl class="kpis" style="margin: 0">
+          <sc-for list="{{kpis}}" as="kpi" hint-placeholder-count="4">
+            <div style="border: 1px solid #e5e5e5; border-radius: 6px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px">
+              <dt style="font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase">{{kpi.label}}</dt>
+              <dd style="margin: 0; font-family: Lexend, sans-serif; font-size: 34px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em">{{kpi.value}}</dd>
+              <dd style="margin: 0; font-size: 13px; line-height: 18px; color: #6b6b6b">{{kpi.note}}</dd>
+            </div>
+          </sc-for>
+        </dl>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <div style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+          <section style="border: 1px solid #e5e5e5; border-radius: 6px">
+            <div style="min-height: 54px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid #e5e5e5"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Waiting for you</h2><span style="font-size: 13px; color: #6b6b6b">7 things to do</span></div>
+            <sc-for list="{{waiting}}" as="item" hint-placeholder-count="4">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-top: {{item.line}}">
+                <div style="min-width: 0"><p style="margin: 0; font-weight: 600">{{item.title}}</p><p style="margin: 0; font-size: 13px; color: #6b6b6b">{{item.body}}</p></div>
+                <sc-if value="{{item.solid}}" hint-placeholder-val="{{false}}"><a class="btn solid" href="#">{{item.action}}</a></sc-if>
+                <sc-if value="{{item.outline}}" hint-placeholder-val="{{true}}"><a class="btn" href="#">{{item.action}}</a></sc-if>
+              </div>
+            </sc-for>
+          </section>
+          <section style="border: 1px solid #e5e5e5; border-radius: 6px">
+            <div style="min-height: 54px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid #e5e5e5"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Unclaimed leads</h2><span style="font-size: 13px; color: #6b6b6b">The first to claim becomes the lead owner</span></div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px">
+              <div style="min-width: 0"><p style="margin: 0; font-weight: 600">Mira Castillo</p><p style="margin: 0; font-size: 13px; color: #6b6b6b">Inquiry. Lobby floor and 1 more in Pasig.</p></div>
+              <span style="display: flex; align-items: center; gap: 16px"><span style="font-size: 13px; color: #6b6b6b">1 hour ago</span><a class="btn" href="#">Claim lead</a></span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-top: 1px solid #e5e5e5">
+              <div style="min-width: 0"><p style="margin: 0; font-weight: 600">Sofia Tan</p><p style="margin: 0; font-size: 13px; color: #6b6b6b">Chat. Looking for a travertine dining table for six.</p></div>
+              <span style="display: flex; align-items: center; gap: 16px"><span style="font-size: 13px; color: #6b6b6b">6 hours ago</span><a class="btn" href="#">Claim lead</a></span>
+            </div>
+          </section>
+        </div>
+        <section style="flex: 1 1 320px; max-width: 360px; border: 1px solid #e5e5e5; border-radius: 6px">
+          <div style="min-height: 54px; box-sizing: border-box; display: flex; align-items: center; padding: 12px 20px; border-bottom: 1px solid #e5e5e5"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Next showroom visits</h2></div>
+          <div style="padding: 8px 20px">
+            <sc-for list="{{visits}}" as="visit" hint-placeholder-count="4">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: {{visit.line}}">
+                <div><p style="margin: 0; font-weight: 600">{{visit.client}}</p><p style="margin: 0; font-size: 13px; color: #6b6b6b">{{visit.when}}</p></div>
+                <sc-if value="{{visit.none}}" hint-placeholder-val="{{false}}"><span style="border: 1px solid #fde68a; background: #fffbeb; color: #92400e; border-radius: 6px; padding: 3px 8px; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap">No sales person</span></sc-if>
+                <sc-if value="{{visit.sales}}" hint-placeholder-val="{{true}}"><span style="font-size: 13px; color: #6b6b6b; text-align: right">{{visit.sales}}</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() {
+const line = (i) => (i === 0 ? '0' : '1px solid #e5e5e5');
+const waiting = [
+  { title: 'Nico Alvarez has no sales person for tomorrow', body: 'Showroom visit at 2:00 PM.', action: 'Assign Sales', solid: true },
+  { title: 'Decide on Elena Cruz', body: 'INQ-1002, Staircase and 1 more. Claimed today.', action: 'Qualify' },
+  { title: 'Decide on Ramil Ong', body: 'INQ-1003, Office pantry counter. Claimed yesterday.', action: 'Qualify' },
+  { title: 'Grace Uy has no inquiry yet', body: 'They visit the showroom on Wednesday, December 23.', action: 'Create inquiry' },
+];
+const visits = [
+  { client: 'Nico Alvarez', when: 'Mon, Dec 21, 2:00 PM', sales: '' },
+  { client: 'Karen Dizon', when: 'Tue, Dec 22, 10:30 AM', sales: 'Paolo Santiago' },
+  { client: 'Henry Sy', when: 'Tue, Dec 22, 11:00 AM', sales: '' },
+  { client: 'Andrea Villanueva', when: 'Wed, Dec 23, 11:00 AM', sales: 'Paolo Santiago' },
+];
+return {
+  kpis: [
+    { label: 'Claimed today', value: '2', note: 'New leads you claimed' },
+    { label: 'Qualified today', value: '1', note: 'Given a sales person and draftsman' },
+    { label: 'Lost today', value: '0', note: 'Marked as lost, with a reason' },
+    { label: 'Still open', value: '7', note: 'Your leads waiting for a decision' },
+  ],
+  waiting: waiting.map((w, i) => ({ ...w, line: line(i), solid: !!w.solid, outline: !w.solid })),
+  visits: visits.map((v, i) => ({ ...v, line: line(i), none: !v.sales })),
+};
+}
+}
+</script>
+</body>
+</html>

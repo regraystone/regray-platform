@@ -10,6 +10,7 @@ import {
     ActionBar,
     Badge,
     EmptyRow,
+    labelClass,
     PageHead,
     Panel,
     staffButton,
@@ -37,7 +38,12 @@ type Props = {
         sales: string | null;
         status: string;
     }[];
-    month: { open: number; qualified: number; lost: number };
+    leadsToday: {
+        claimed: number;
+        qualified: number;
+        lost: number;
+        open: number;
+    };
     unread: { count: number; from: string[] };
 };
 
@@ -54,7 +60,7 @@ export default function Home({
     waiting,
     unclaimed,
     visits,
-    month,
+    leadsToday,
     unread,
     auth,
 }: Props & { auth: { user: { name: string } } }) {
@@ -78,6 +84,65 @@ export default function Home({
             >
                 {today}
             </PageHead>
+
+            <section
+                aria-labelledby="leads-today"
+                className="mb-6 flex flex-col gap-3 lg:gap-3.5"
+            >
+                <div className="flex items-center justify-between gap-3">
+                    <h2
+                        id="leads-today"
+                        className="text-lg font-semibold tracking-[-0.02em]"
+                    >
+                        Your leads today
+                    </h2>
+                    <Link
+                        href={leads()}
+                        className="inline-flex min-h-11 items-center rounded-md px-1 text-xs font-bold tracking-[0.08em] uppercase hover:bg-neutral-100 lg:px-3"
+                    >
+                        View leads
+                    </Link>
+                </div>
+                <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+                    {(
+                        [
+                            [
+                                'Claimed today',
+                                leadsToday.claimed,
+                                'New leads you claimed',
+                            ],
+                            [
+                                'Qualified today',
+                                leadsToday.qualified,
+                                'Given a sales person and draftsman',
+                            ],
+                            [
+                                'Lost today',
+                                leadsToday.lost,
+                                'Marked as lost, with a reason',
+                            ],
+                            [
+                                'Still open',
+                                leadsToday.open,
+                                'Your leads waiting for a decision',
+                            ],
+                        ] as const
+                    ).map(([label, value, note]) => (
+                        <div
+                            key={label}
+                            className="flex flex-col gap-1 rounded-md border border-neutral-200 px-4 py-3.5 lg:gap-1.5 lg:px-5 lg:py-[18px]"
+                        >
+                            <dt className={labelClass}>{label}</dt>
+                            <dd className="font-display text-[30px] leading-[1.1] font-semibold tracking-[-0.04em] lg:text-[34px]">
+                                {value}
+                            </dd>
+                            <dd className="text-[13px]/[18px] text-quiet">
+                                {note}
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            </section>
 
             <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
                 <div className="flex min-w-0 flex-col gap-6 lg:flex-1">
@@ -227,41 +292,6 @@ export default function Home({
                                 </li>
                             ))}
                         </ul>
-                    </Panel>
-
-                    <Panel
-                        title="Your leads this month"
-                        bodyClassName="p-4 lg:p-5"
-                    >
-                        <dl className="grid grid-cols-3 gap-4">
-                            {[
-                                ['Still open', month.open],
-                                ['Qualified', month.qualified],
-                                ['Lost', month.lost],
-                            ].map(([label, value]) => (
-                                <div
-                                    key={label}
-                                    className="flex flex-col-reverse"
-                                >
-                                    <dt className="text-[13px] text-quiet">
-                                        {label}
-                                    </dt>
-                                    <dd className="font-display text-[28px] leading-tight font-semibold tracking-[-0.04em]">
-                                        {value}
-                                    </dd>
-                                </div>
-                            ))}
-                        </dl>
-                        <Link
-                            href={leads()}
-                            className={staffButton({
-                                variant: 'outline',
-                                size: 'tap',
-                                className: 'mt-4 lg:min-h-10',
-                            })}
-                        >
-                            View leads
-                        </Link>
                     </Panel>
 
                     {unread.count > 0 && (
