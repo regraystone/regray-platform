@@ -7,13 +7,18 @@ use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\TermsAcceptance;
 use App\Models\User;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
+
+    /** Accounts one address can make in an hour. */
+    private const int HOURLY_LIMIT = 10;
 
     public function __construct(private readonly RegisterClient $registerClient) {}
 
@@ -27,16 +32,26 @@ class CreateNewUser implements CreatesNewUsers
     {
         Validator::make($input, [
             ...$this->profileRules(),
+            'phone' => $this->phoneRules(),
             'password' => $this->passwordRules(),
             'terms' => ['accepted'],
             'marketing_emails' => ['nullable', 'boolean'],
         ], [
             'terms.accepted' => 'Please agree to the Terms & Conditions to sign up.',
-        ])->validate();
+        ], ['phone' => 'phone number'])->validate();
+
+        $limit = 'register:'.Request::ip();
+
+        if (RateLimiter::tooManyAttempts($limit, self::HOURLY_LIMIT)) {
+            throw ValidationException::withMessages(['email' => 'Too many accounts were made from your connection. Please try again in an hour.']);
+        }
+
+        RateLimiter::hit($limit, 3600);
 
         return $this->registerClient->handle(
             name: (string) $input['name'],
             email: (string) $input['email'],
+            phone: (string) $input['phone'],
             password: (string) $input['password'],
             marketingEmails: filter_var($input['marketing_emails'] ?? false, FILTER_VALIDATE_BOOLEAN),
             ipAddress: Request::ip(),

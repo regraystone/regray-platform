@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\LegalDocumentType;
+use App\Http\Controllers\Auth\DeactivatedAccountController;
 use App\Http\Controllers\Auth\GoogleController;
+use App\Http\Controllers\Auth\PasswordLinkController;
 use App\Http\Controllers\Auth\SetPasswordController;
 use App\Http\Controllers\Auth\TermsUpdateController;
 use App\Http\Controllers\DashboardController;
@@ -14,6 +16,7 @@ use App\Http\Controllers\Public\HomeController;
 use App\Http\Controllers\Public\LegalPageController;
 use App\Http\Controllers\Public\ShowroomController;
 use App\Http\Controllers\Public\StoneController;
+use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use Illuminate\Support\Facades\Route;
@@ -60,7 +63,8 @@ Route::middleware('throttle:social-login')->prefix('auth/google')->name('auth.go
 
 /*
  * Steps a signed-in user takes before using their account: choosing their own
- * password for one made with a temporary password, and agreeing to new Terms.
+ * password for one made with a temporary password, agreeing to new Terms, and
+ * taking back an account they deactivated.
  */
 Route::middleware('auth')->group(function () {
     Route::get('set-password', [SetPasswordController::class, 'show'])->name('password.set');
@@ -68,9 +72,14 @@ Route::middleware('auth')->group(function () {
 
     Route::get('terms/agree', [TermsUpdateController::class, 'show'])->middleware(EnsurePasswordIsSet::class)->name('terms.update');
     Route::post('terms/agree', [TermsUpdateController::class, 'store'])->middleware(EnsurePasswordIsSet::class)->name('terms.update.store');
+
+    Route::get('account-deactivated', [DeactivatedAccountController::class, 'show'])->name('account.deactivated');
+    Route::post('account-deactivated', [DeactivatedAccountController::class, 'store'])->name('account.reactivate');
+
+    Route::post('password-link', PasswordLinkController::class)->middleware('throttle:6,1,password-link')->name('password.link');
 });
 
-Route::middleware(['auth', 'verified', EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 });
 

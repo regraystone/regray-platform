@@ -143,6 +143,7 @@ class GoogleController extends Controller
             self::PROVIDER,
             $pending,
             $request->string('name')->trim()->toString(),
+            $request->string('phone')->toString(),
             $request->boolean('marketing_emails'),
             $request->ip(),
         );

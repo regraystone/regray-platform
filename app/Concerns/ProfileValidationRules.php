@@ -3,6 +3,8 @@
 namespace App\Concerns;
 
 use App\Models\User;
+use App\Support\PhoneNumber;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
@@ -30,6 +32,20 @@ trait ProfileValidationRules
     protected function nameRules(): array
     {
         return ['required', 'string', 'max:255'];
+    }
+
+    /**
+     * A client's phone number, at sign-up and when Marketing records them.
+     *
+     * @return array<int, Closure|string>
+     */
+    protected function phoneRules(): array
+    {
+        return ['bail', 'required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail): void {
+            if (preg_match('/^0\d{8,10}$/', PhoneNumber::normalize((string) $value)) !== 1) {
+                $fail('Enter a Philippine phone number, such as 0917 555 0142.');
+            }
+        }];
     }
 
     /**

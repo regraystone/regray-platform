@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ContactType;
 use App\Enums\LegalDocumentType;
 use App\Models\EmailPreference;
 use App\Models\LegalDocument;
@@ -32,6 +33,7 @@ test('new users can register', function () {
     $response = $this->post(route('register.store'), [
         'name' => 'Test User',
         'email' => 'test@example.com',
+        'phone' => '0917 555 0142',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -41,10 +43,44 @@ test('new users can register', function () {
     $response->assertRedirect(route('dashboard', absolute: false));
 });
 
+test('registering keeps the phone number on the client record, without taking over one on file', function () {
+    $onFile = leadOf(name: 'Test User', account: false, phone: '09175550142')->client;
+
+    $this->post(route('register.store'), [
+        'name' => 'Test User',
+        'email' => 'test@example.com',
+        'phone' => '+63 917 555 0142',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'terms' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $client = User::sole()->client;
+
+    expect($client->full_name)->toBe('Test User')
+        ->and($client->contact(ContactType::Phone))->toBe('09175550142')
+        ->and($client->lead)->toBeNull()
+        ->and($onFile->fresh()->user_id)->toBeNull();
+});
+
+test('registering needs a real phone number', function (mixed $phone) {
+    $this->post(route('register.store'), [
+        'name' => 'Test User',
+        'email' => 'test@example.com',
+        'phone' => $phone,
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'terms' => '1',
+    ])->assertSessionHasErrors('phone');
+
+    expect(User::count())->toBe(0);
+})->with(['missing' => [null], 'too short' => ['12345'], 'not text' => [['0917']]]);
+
 test('users must agree to the terms to register', function () {
     $this->post(route('register.store'), [
         'name' => 'Test User',
         'email' => 'test@example.com',
+        'phone' => '0917 555 0142',
         'password' => 'password',
         'password_confirmation' => 'password',
     ])->assertSessionHasErrors('terms');
@@ -57,6 +93,7 @@ test('registering records the terms version agreed to and the email choice', fun
     $this->post(route('register.store'), [
         'name' => 'Test User',
         'email' => 'test@example.com',
+        'phone' => '0917 555 0142',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -79,6 +116,7 @@ test('the email switch starts off when the box is left empty', function () {
     $this->post(route('register.store'), [
         'name' => 'Test User',
         'email' => 'test@example.com',
+        'phone' => '0917 555 0142',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { LogOut, Menu, Settings, X } from 'lucide-react';
+import { LogOut, Menu, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { menuFor } from '@/components/staff/menu';
 import { NotificationBell } from '@/components/staff/notification-bell';
@@ -14,7 +14,7 @@ import {
 import { useLiveWork } from '@/hooks/use-live-work';
 import { cn } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
-import { edit } from '@/routes/profile';
+import { show as profile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
 import type { StaffShared } from '@/types/marketing';
 
@@ -175,10 +175,10 @@ export default function StaffLayout({
                             <DropdownMenuContent align="end" className="w-52">
                                 <DropdownMenuItem asChild>
                                     <Link
-                                        href={edit()}
+                                        href={profile()}
                                         className="w-full cursor-pointer"
                                     >
-                                        <Settings /> Settings
+                                        <UserRound /> Profile
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem asChild>
@@ -230,7 +230,7 @@ export default function StaffLayout({
                                     </nav>
                                     <div className="border-t border-neutral-200 p-5">
                                         <Link
-                                            href={edit()}
+                                            href={profile()}
                                             className="flex items-center gap-3"
                                         >
                                             <Avatar name={user.name} />

@@ -1,21 +1,20 @@
 import { Form, Head } from '@inertiajs/react';
 import { useRef } from 'react';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
-import Heading from '@/components/heading';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/security';
-import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
 import ManageTwoFactor from '@/components/manage-two-factor';
+import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
+import PasswordInput from '@/components/password-input';
+import { BackLink, SettingsCard } from '@/components/settings/ui';
+import { Field, inputClass, StaffButton } from '@/components/staff/ui';
+import { edit, settings, show } from '@/routes/profile';
+import { edit as editSecurity } from '@/routes/security';
 
 // oxfmt-ignore
 type Props = {
     passwordRules: string;
-} &
-    ManageTwoFactorProps;
+} & ManageTwoFactorProps;
 
+/** The password and two-factor authentication, as in Regray, behind the password confirmation. */
 export default function Security(props: Props) {
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
@@ -23,119 +22,134 @@ export default function Security(props: Props) {
     return (
         <>
             <Head title="Security settings" />
-
             <h1 className="sr-only">Security settings</h1>
 
-            <div className="space-y-6">
-                <Heading
-                    variant="small"
-                    title="Update password"
-                    description="Ensure your account is using a long, random password to stay secure"
-                />
+            <div className="mx-auto w-full max-w-2xl">
+                <BackLink href={edit().url}>
+                    Back to account &amp; security
+                </BackLink>
 
-                <Form
-                    {...SecurityController.update.form()}
-                    options={{
-                        preserveScroll: true,
-                    }}
-                    resetOnError={[
-                        'password',
-                        'password_confirmation',
-                        'current_password',
-                    ]}
-                    resetOnSuccess
-                    onError={(errors) => {
-                        if (errors.password) {
-                            passwordInput.current?.focus();
-                        }
+                <div className="flex flex-col gap-6">
+                    <SettingsCard
+                        title="Update password"
+                        description="Ensure your account is using a long, random password to stay secure"
+                    >
+                        <Form
+                            {...SecurityController.update.form()}
+                            options={{ preserveScroll: true }}
+                            resetOnError={[
+                                'password',
+                                'password_confirmation',
+                                'current_password',
+                            ]}
+                            resetOnSuccess
+                            onError={(errors) => {
+                                if (errors.password) {
+                                    passwordInput.current?.focus();
+                                }
 
-                        if (errors.current_password) {
-                            currentPasswordInput.current?.focus();
-                        }
-                    }}
-                    className="space-y-6"
-                >
-                    {({ errors, processing }) => (
-                        <>
-                            <div className="grid gap-2">
-                                <Label htmlFor="current_password">
-                                    Current password
-                                </Label>
+                                if (errors.current_password) {
+                                    currentPasswordInput.current?.focus();
+                                }
+                            }}
+                            className="flex flex-col gap-6"
+                        >
+                            {({ errors, processing }) => (
+                                <>
+                                    <Field
+                                        id="current_password"
+                                        label="Current password"
+                                        error={errors.current_password}
+                                    >
+                                        <PasswordInput
+                                            id="current_password"
+                                            ref={currentPasswordInput}
+                                            name="current_password"
+                                            autoComplete="current-password"
+                                            placeholder="Current password"
+                                            aria-invalid={
+                                                !!errors.current_password
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </Field>
 
-                                <PasswordInput
-                                    id="current_password"
-                                    ref={currentPasswordInput}
-                                    name="current_password"
-                                    className="mt-1 block w-full"
-                                    autoComplete="current-password"
-                                    placeholder="Current password"
-                                />
+                                    <Field
+                                        id="password"
+                                        label="New password"
+                                        error={errors.password}
+                                    >
+                                        <PasswordInput
+                                            id="password"
+                                            ref={passwordInput}
+                                            name="password"
+                                            autoComplete="new-password"
+                                            placeholder="New password"
+                                            passwordrules={props.passwordRules}
+                                            aria-invalid={!!errors.password}
+                                            className={inputClass}
+                                        />
+                                    </Field>
 
-                                <InputError message={errors.current_password} />
-                            </div>
+                                    <Field
+                                        id="password_confirmation"
+                                        label="Confirm password"
+                                        error={errors.password_confirmation}
+                                    >
+                                        <PasswordInput
+                                            id="password_confirmation"
+                                            name="password_confirmation"
+                                            autoComplete="new-password"
+                                            placeholder="Confirm password"
+                                            passwordrules={props.passwordRules}
+                                            aria-invalid={
+                                                !!errors.password_confirmation
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </Field>
 
-                            <div className="grid gap-2">
-                                <Label htmlFor="password">New password</Label>
+                                    <div>
+                                        <StaffButton
+                                            type="submit"
+                                            variant="solid"
+                                            disabled={processing}
+                                            data-test="update-password-button"
+                                            className="w-full sm:w-auto"
+                                        >
+                                            Save
+                                        </StaffButton>
+                                    </div>
+                                </>
+                            )}
+                        </Form>
+                    </SettingsCard>
 
-                                <PasswordInput
-                                    id="password"
-                                    ref={passwordInput}
-                                    name="password"
-                                    className="mt-1 block w-full"
-                                    autoComplete="new-password"
-                                    placeholder="New password"
-                                    passwordrules={props.passwordRules}
-                                />
-
-                                <InputError message={errors.password} />
-                            </div>
-
-                            <div className="grid gap-2">
-                                <Label htmlFor="password_confirmation">
-                                    Confirm password
-                                </Label>
-
-                                <PasswordInput
-                                    id="password_confirmation"
-                                    name="password_confirmation"
-                                    className="mt-1 block w-full"
-                                    autoComplete="new-password"
-                                    placeholder="Confirm password"
-                                    passwordrules={props.passwordRules}
-                                />
-
-                                <InputError
-                                    message={errors.password_confirmation}
-                                />
-                            </div>
-
-                            <div className="flex items-center gap-4">
-                                <Button
-                                    disabled={processing}
-                                    data-test="update-password-button"
-                                >
-                                    Save
-                                </Button>
-                            </div>
-                        </>
+                    {props.canManageTwoFactor && (
+                        <SettingsCard
+                            title="Two-factor authentication"
+                            description="Manage your two-factor authentication settings"
+                        >
+                            <ManageTwoFactor
+                                canManageTwoFactor={props.canManageTwoFactor}
+                                requiresConfirmation={
+                                    props.requiresConfirmation
+                                }
+                                twoFactorEnabled={props.twoFactorEnabled}
+                            />
+                        </SettingsCard>
                     )}
-                </Form>
+                </div>
             </div>
-
-            <ManageTwoFactor
-                canManageTwoFactor={props.canManageTwoFactor}
-                requiresConfirmation={props.requiresConfirmation}
-                twoFactorEnabled={props.twoFactorEnabled}
-            />
         </>
     );
 }
 
 Security.layout = {
     breadcrumbs: [
-        {
-            title: 'Security settings',
-            href: edit(),
-        },
+        { title: 'Profile', href: show() },
+        { title: 'Settings', href: settings() },
+        { title: 'Account & Security', href: edit() },
+        { title: 'Security', href: editSecurity() },
     ],
 };

@@ -59,6 +59,12 @@ class Client extends Model
         return $this->hasOne(Conversation::class);
     }
 
+    /** shortcut: for a client with one phone number, change it when a client can have more. */
+    public function savePhone(string $phone): void
+    {
+        $this->contacts()->updateOrCreate(['type' => ContactType::Phone], ['value' => ClientContact::normalize(ContactType::Phone, $phone)]);
+    }
+
     public function contact(ContactType $type): ?string
     {
         return $this->contacts->firstWhere('type', $type)?->value;

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ContactType;
 use App\Enums\LegalDocumentType;
 use App\Enums\SocialProvider;
 use App\Models\LegalDocument;
@@ -73,16 +74,17 @@ test('a new person from google finishes signing up after agreeing to the terms',
         ->where('terms.version', 1));
 
     $this->post(route('auth.google.finish.store'), ['name' => 'Jane Doe'])
-        ->assertSessionHasErrors('terms');
+        ->assertSessionHasErrors(['phone', 'terms']);
     $this->assertGuest();
 
-    $this->post(route('auth.google.finish.store'), ['name' => 'Jane D.', 'terms' => '1'])
+    $this->post(route('auth.google.finish.store'), ['name' => 'Jane D.', 'phone' => '0917 555 0142', 'terms' => '1'])
         ->assertRedirect(route('dashboard'));
 
     $user = User::sole();
 
     $this->assertAuthenticatedAs($user);
     expect($user->name)->toBe('Jane D.')
+        ->and($user->client->contact(ContactType::Phone))->toBe('09175550142')
         ->and($user->email_verified_at)->not->toBeNull()
         ->and($user->socialAccounts()->sole()->provider_user_id)->toBe('google-123')
         ->and(TermsAcceptance::sole()->source)->toBe(TermsAcceptance::SOURCE_GOOGLE_SIGN_UP)
@@ -146,7 +148,7 @@ test('a google sign-up left too long has to start again', function () {
     $this->travel(16)->minutes();
 
     $this->get(route('auth.google.finish'))->assertRedirect(route('register'));
-    $this->post(route('auth.google.finish.store'), ['name' => 'Jane', 'terms' => '1'])->assertRedirect(route('register'));
+    $this->post(route('auth.google.finish.store'), ['name' => 'Jane', 'phone' => '0917 555 0142', 'terms' => '1'])->assertRedirect(route('register'));
 
     expect(User::count())->toBe(0);
 });

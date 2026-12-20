@@ -21,6 +21,12 @@ class ProfileUpdateRequest extends FormRequest
         }
     }
 
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return ['phone' => 'phone number'];
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -28,6 +34,10 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()->id);
+        return [
+            ...$this->profileRules($this->user()->id),
+            // A staff phone number is the Administrator's to manage.
+            ...($this->user()->isStaff() ? [] : ['phone' => $this->phoneRules()]),
+        ];
     }
 }

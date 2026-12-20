@@ -2,16 +2,18 @@
 
 namespace App\Http\Requests\Marketing;
 
+use App\Concerns\ProfileValidationRules;
 use App\Enums\LeadSource;
 use App\Enums\Permission;
 use App\Services\LeadService;
-use App\Support\PhoneNumber;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreClientRequest extends FormRequest
 {
+    use ProfileValidationRules;
+
     public function authorize(): bool
     {
         return $this->user()->can(Permission::ClientsCreate->value);
@@ -22,7 +24,7 @@ class StoreClientRequest extends FormRequest
     {
         return [
             'full_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:30', $this->realPhone(...), $this->notOnFile(...)],
+            'phone' => [...$this->phoneRules(), $this->notOnFile(...)],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'company' => ['nullable', 'string', 'max:255'],
             'source' => ['required', Rule::in(array_column(LeadSource::outside(), 'value'))],
@@ -48,13 +50,6 @@ class StoreClientRequest extends FormRequest
     public function attributes(): array
     {
         return ['full_name' => 'name', 'phone' => 'cell phone', 'source' => 'how they reached us'];
-    }
-
-    private function realPhone(string $attribute, mixed $value, Closure $fail): void
-    {
-        if (preg_match('/^0\d{8,10}$/', PhoneNumber::normalize((string) $value)) !== 1) {
-            $fail('Enter a Philippine phone number, such as 0917 555 0142.');
-        }
     }
 
     /** Checked again here, since the page's own check can be skipped. */
