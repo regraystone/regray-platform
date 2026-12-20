@@ -32,6 +32,21 @@ test('the team writes in the group chat, and the lead owner only reads', functio
     $this->actingAs(staff(Role::Sales))->get(route('staff.inbox', ['chat' => $this->chat->id]))->assertForbidden();
 });
 
+test('Sales filters the chats by unread and group only', function () {
+    $this->chats->send($this->chat, $this->client, 'Hello?');
+    $colleague = $this->chats->staffChat($this->paolo, $this->lea);
+    $this->chats->send($colleague, $this->lea, 'The drawing is ready.');
+    $this->chats->markRead($this->chat, $this->paolo);
+
+    $this->actingAs($this->paolo)->get(route('staff.inbox', ['filter' => 'unclaimed']))
+        ->assertInertia(fn (Assert $page) => $page->where('filter', 'all')->where('filters', ['all', 'unread', 'group']));
+
+    expect(inboxChats($this->paolo, ['filter' => 'unread']))->toBe([$colleague->id])
+        ->and(inboxChats($this->paolo, ['filter' => 'group']))->toBe([$this->chat->id])
+        // A filter of another role shows the person's own chats, and nothing more.
+        ->and(inboxChats($this->paolo, ['filter' => 'unclaimed']))->toEqualCanonicalizing([$this->chat->id, $colleague->id]);
+});
+
 test('a reply points to a message of the same chat', function () {
     $asked = $this->chats->send($this->chat, $this->client, 'Is it safe for a bathroom?');
     $elsewhere = $this->chats->send(qualifiedFor($this->paolo, 'Marco Reyes')->conversation, $this->paolo, 'Hello');
