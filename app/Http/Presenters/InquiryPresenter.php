@@ -6,19 +6,28 @@ use App\Enums\ContactType;
 use App\Enums\Role;
 use App\Models\File;
 use App\Models\Inquiry;
+use App\Models\InquiryAnswer;
 use App\Models\InquiryItem;
 use App\Models\InquiryNote;
 use App\Models\InquiryProject;
 use App\Models\InquiryStaff;
-use App\Models\InquiryStatusHistory;
 use App\Models\LeadNote;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\PhoneNumber;
+use App\Support\SalesStep;
 
-/** Inquiries as the Marketing pages show them. */
+/** Inquiries as the staff pages show them. */
 class InquiryPresenter
 {
+    /** What detail() reads. */
+    public const array DETAIL = [
+        'client.contacts', 'client.user', 'client.teamChat', 'lead.owner', 'lead.notes.user', 'address.barangay.city.province', 'decision.decidedBy', 'conversation',
+        'projects.service', 'projects.application', 'projects.brands', 'projects.files', 'projects.answers.field', 'projects.answers.option',
+        'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile',
+        'staff.user', 'notes.user', 'statusHistory.changedBy',
+    ];
+
     /** @return array{label: string, tone: string} */
     public static function status(Inquiry $inquiry): array
     {
@@ -36,6 +45,26 @@ class InquiryPresenter
             'sales' => $inquiry->assigned(Role::Sales)?->name,
             'sent' => LocalTime::shortDay($inquiry->created_at),
             'can_qualify' => $inquiry->awaitsDecision(),
+        ];
+    }
+
+    /**
+     * As its sales person sees it. Needs what SalesWork::STEP lists.
+     *
+     * @return array<string, mixed>
+     */
+    public static function salesRow(Inquiry $inquiry): array
+    {
+        $step = SalesStep::of($inquiry);
+
+        return [
+            'reference' => $inquiry->reference,
+            'title' => $inquiry->title(),
+            'client' => $inquiry->client->full_name,
+            'status' => self::status($inquiry),
+            'next' => $step->text,
+            'mine' => $step->isMine,
+            'sent' => LocalTime::shortDay($inquiry->created_at),
         ];
     }
 
@@ -82,13 +111,6 @@ class InquiryPresenter
             'group_chat_id' => $inquiry->conversation?->id,
             'projects' => array_values($inquiry->projects->map(fn (InquiryProject $project): array => self::project($project))->all()),
             'notes' => self::notes($inquiry),
-            'history' => array_values($inquiry->statusHistory->map(fn (InquiryStatusHistory $row): array => [
-                'id' => $row->id,
-                'label' => $row->status->label(),
-                'reason' => $row->reason,
-                'by' => $row->changedBy?->name,
-                'when' => LocalTime::day($row->changed_at).', '.LocalTime::clock($row->changed_at),
-            ])->all()),
         ];
     }
 
@@ -123,6 +145,8 @@ class InquiryPresenter
             'service' => $project->service->name.($project->application === null ? '' : ", {$project->application->name}"),
             'wants_stone_advice' => $project->wants_stone_advice,
             'notes' => $project->notes,
+            'photo' => QuotationPresenter::photo($project),
+            'answers' => array_values($project->answers->map(fn (InquiryAnswer $answer): array => ['question' => $answer->field->name, 'answer' => $answer->text()])->all()),
             'brands' => $project->brands->pluck('name')->values()->all(),
             'items' => array_values($project->items->map(fn (InquiryItem $item): array => [
                 'id' => $item->id,

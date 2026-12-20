@@ -23,6 +23,8 @@ class DatabaseSeeder extends Seeder
             PhAddressSeeder::class,
             CatalogSeeder::class,
             ServiceSeeder::class,
+            QuestionSeeder::class,
+            QuotationTermSeeder::class,
             HolidaySeeder::class,
             LegalDocumentSeeder::class,
         ]);

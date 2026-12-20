@@ -1,24 +1,34 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ChevronLeft, Info, MessageCircleMore, Search } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import {
+    BellOff,
+    ChevronLeft,
+    Info,
+    MessageCircleMore,
+    Search,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChatDetails } from '@/components/staff/chat-details';
 import { ChatPane } from '@/components/staff/chat-pane';
-import type { Chat } from '@/components/staff/chat-pane';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { NewStaffChat } from '@/components/staff/new-staff-chat';
 import type { Colleague } from '@/components/staff/new-staff-chat';
 import { Avatar, Badge, inputClass } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { inbox } from '@/routes/marketing';
+import { inbox } from '@/routes/staff';
+import type { Chat } from '@/types/chat';
+import type { StaffShared } from '@/types/marketing';
 
 type ChatRow = {
     id: number;
     lead_id: number | null;
     name: string;
+    /** Whose initials its picture shows. */
+    person: string;
     time: string | null;
     preview: string;
     unread: number;
+    muted: boolean;
 };
 
 type Props = {
@@ -54,11 +64,17 @@ function ChatLink({
                     active && 'bg-neutral-100 hover:bg-neutral-100',
                 )}
             >
-                <Avatar name={row.name} className="size-10" />
+                <Avatar name={row.person} className="size-10" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline justify-between gap-2">
                         <span className="truncate font-bold">{row.name}</span>
                         <span className="text-xs whitespace-nowrap text-quiet">
+                            {row.muted && (
+                                <BellOff
+                                    aria-label="Muted"
+                                    className="mr-1 inline size-3"
+                                />
+                            )}
                             {row.time}
                         </span>
                     </span>
@@ -120,6 +136,8 @@ function Group({
 }
 
 export default function Inbox({ search, groups, chat, colleagues }: Props) {
+    const isMarketing =
+        (usePage().props.staff as StaffShared | null)?.role === 'Marketing';
     const [text, setText] = useState(search);
     const [details, setDetails] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -223,7 +241,9 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                     <Group title="My clients">
                         {groups.clients.length === 0 ? (
                             <p className="px-4 pb-4 text-[13px] text-quiet lg:px-5">
-                                Chats of the leads you own show up here.
+                                {isMarketing
+                                    ? 'Chats of the leads you own show up here.'
+                                    : 'The group chats of your inquiries show up here.'}
                             </p>
                         ) : (
                             list(groups.clients)

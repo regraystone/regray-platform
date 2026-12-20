@@ -4,19 +4,24 @@ namespace App\Services;
 
 use App\Enums\BookingStatus;
 use App\Enums\InquiryStatus;
+use App\Enums\QuotationState;
+use App\Enums\Role;
+use App\Enums\SiteVisitState;
 use App\Models\Inquiry;
 use App\Models\Lead;
 use App\Models\ShowroomBooking;
-use App\Models\User;
 use App\Notifications\WorkNotice;
+use App\Queries\SalesWork;
 use App\Support\LocalTime;
+use App\Support\SalesStep;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Reminds whoever a step has waited on for 24 hours: all Marketing about an
  * unclaimed lead, the lead owner about an inquiry to decide or a visit with
- * no sales person, and Sales about a visit to approve. Once for each.
+ * no sales person, Sales about a visit to approve or a step of theirs, and the
+ * owner about a quotation to decide. Once for each.
  */
 class WaitingWorkReminder
 {
@@ -32,7 +37,7 @@ class WaitingWorkReminder
 
         Lead::query()->unclaimed()->with('client')->where('created_at', '<=', $before)->get()
             ->each(function (Lead $lead) use (&$sent): void {
-                $sent += $this->remind($this->notifier->marketing(), new WorkNotice(
+                $sent += $this->notifier->remindOnce($this->notifier->marketing(), new WorkNotice(
                     'reminder.lead',
                     "{$lead->client->full_name} is still waiting to be claimed",
                     'Nobody has claimed this lead for a day.',
@@ -49,7 +54,7 @@ class WaitingWorkReminder
             ->whereHas('lead', fn (Builder $lead) => $lead->whereNotNull('owner_id')->where('claimed_at', '<=', $before))
             ->get()
             ->each(function (Inquiry $inquiry) use (&$sent): void {
-                $sent += $this->remind([$inquiry->lead?->owner], new WorkNotice(
+                $sent += $this->notifier->remindOnce([$inquiry->lead?->owner], new WorkNotice(
                     'reminder.inquiry',
                     "{$inquiry->reference} still needs your decision",
                     "{$inquiry->title()} for {$inquiry->client->full_name}. Qualify it, or mark it as lost.",
@@ -66,7 +71,7 @@ class WaitingWorkReminder
             ->whereHas('lead', fn (Builder $lead) => $lead->whereNotNull('owner_id')->where('claimed_at', '<=', $before))
             ->get()
             ->each(function (ShowroomBooking $visit) use (&$sent): void {
-                $sent += $this->remind([$visit->lead->owner], new WorkNotice(
+                $sent += $this->notifier->remindOnce([$visit->lead->owner], new WorkNotice(
                     'reminder.visit',
                     "{$visit->lead->client->full_name}’s visit still needs a sales person",
                     LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).'.',
@@ -83,29 +88,87 @@ class WaitingWorkReminder
             ->where('assigned_at', '<=', $before)
             ->get()
             ->each(function (ShowroomBooking $visit) use (&$sent): void {
-                $sent += $this->remind([$visit->sales], new WorkNotice(
+                $sent += $this->notifier->remindOnce([$visit->sales], new WorkNotice(
                     'reminder.visit',
                     "{$visit->lead->client->full_name}’s visit still needs your answer",
                     LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).'. Approve or decline it.',
-                    subject: "booking:{$visit->id}:{$visit->assigned_at?->getTimestamp()}",
+                    route('sales.visits', ['visit' => $visit->id], absolute: false),
+                    "booking:{$visit->id}:{$visit->assigned_at?->getTimestamp()}",
                 ));
             });
 
-        return $sent;
+        ShowroomBooking::query()
+            ->with(['lead.client', 'sales'])
+            ->where('status', BookingStatus::Confirmed)
+            ->where('starts_at', '<=', $before)
+            ->get()
+            ->each(function (ShowroomBooking $visit) use (&$sent): void {
+                $sent += $this->notifier->remindOnce([$visit->sales], new WorkNotice(
+                    'reminder.attendance',
+                    "Did {$visit->lead->client->full_name} come to the showroom?",
+                    LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).'. Mark the visit.',
+                    route('sales.visits', ['visit' => $visit->id], absolute: false),
+                    "booking:{$visit->id}:{$visit->starts_at->getTimestamp()}",
+                ));
+            });
+
+        return $sent + $this->quotationSteps($before);
     }
 
-    /** @param  iterable<User|null>  $people */
-    private function remind(iterable $people, WorkNotice $notice): int
+    /** Inquiries between qualifying and the client's answer: the owner's decisions, and what Sales has to do. */
+    private function quotationSteps(CarbonInterface $before): int
     {
-        $reminded = DB::table('notifications')
-            ->where('type', $notice->kind)
-            ->where('data->subject', $notice->subject)
-            ->where('notifiable_type', (new User)->getMorphClass())
-            ->pluck('notifiable_id');
+        $sent = 0;
 
-        $people = collect($people)->filter(fn (?User $user): bool => $user !== null && ! $reminded->contains($user->id));
-        $people->each(fn (User $user) => $user->notify($notice));
+        $inquiries = Inquiry::query()
+            ->whereIn('status', InquiryStatus::open())
+            ->whereNotIn('status', [InquiryStatus::Pending, InquiryStatus::OnHold])
+            ->with(SalesWork::STEP)
+            ->get();
 
-        return $people->count();
+        foreach ($inquiries as $inquiry) {
+            $quotation = $inquiry->latestQuotation();
+            $visit = $inquiry->siteVisits->first();
+
+            if ($quotation?->state() === QuotationState::Waiting) {
+                if ($quotation->submitted_at?->lte($before)) {
+                    $sent += $this->notifier->remindOnce($this->notifier->owners(), new WorkNotice(
+                        'reminder.quotation',
+                        "Quotation {$quotation->name()} for {$inquiry->client->full_name} still needs your decision",
+                        "{$inquiry->reference}, {$inquiry->title()}.",
+                        subject: "quotation:{$quotation->id}:{$quotation->submitted_at->getTimestamp()}",
+                    ));
+                }
+
+                continue;
+            }
+
+            $step = SalesStep::of($inquiry);
+
+            // A visit on its way is not something to do yet.
+            if (! $step->isMine || ($visit !== null && $visit->state() === SiteVisitState::Confirmed && $visit->starts_at->isFuture())) {
+                continue;
+            }
+
+            $since = collect([
+                $inquiry->statusHistory->max('changed_at'),
+                $quotation?->updated_at,
+                $quotation?->approval?->decided_at,
+                $quotation?->response?->responded_at,
+                $visit?->response?->responded_at,
+            ])->filter()->max();
+
+            if ($since !== null && $since->lte($before)) {
+                $sent += $this->notifier->remindOnce([$inquiry->assigned(Role::Sales)], new WorkNotice(
+                    'reminder.sales',
+                    "{$inquiry->reference} is waiting for you",
+                    "{$step->text}. {$inquiry->title()} for {$inquiry->client->full_name}.",
+                    route('sales.inquiries.show', $inquiry, absolute: false),
+                    "inquiry:{$inquiry->id}:{$since->getTimestamp()}",
+                ));
+            }
+        }
+
+        return $sent;
     }
 }

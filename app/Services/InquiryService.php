@@ -5,24 +5,32 @@ namespace App\Services;
 use App\Enums\ContactType;
 use App\Enums\DeliveryMethod;
 use App\Enums\InquiryStatus;
+use App\Exceptions\ActionBlocked;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Inquiry;
+use App\Models\InquiryAnswer;
+use App\Models\InquiryItem;
+use App\Models\InquiryNote;
 use App\Models\InquiryProject;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
-/** Creates inquiries and changes their status. */
+/** Creates and edits inquiries, and changes their status. */
 class InquiryService
 {
     /** The first reference is INQ-1001. */
     private const int REFERENCE_START = 1000;
 
+    /** What describe() reads. */
+    private const array DETAILS = ['address.barangay.city.province', 'projects.service', 'projects.application', 'projects.brands', 'projects.files', 'projects.answers.field', 'projects.answers.option', 'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile'];
+
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly WorkNotifier $notifier,
         private readonly PrivateFiles $files,
+        private readonly ConversationService $chats,
     ) {}
 
     /**
@@ -55,25 +63,72 @@ class InquiryService
                 'changed_at' => now(),
             ]);
 
-            if ($inquiry->delivery_method === DeliveryMethod::Delivery) {
-                $address = $data['address'];
-
-                if (filled($address['contact_phone'] ?? null)) {
-                    $address['contact_phone'] = ClientContact::normalize(ContactType::Phone, $address['contact_phone']);
-                }
-
-                $inquiry->address()->create($address);
-            }
+            $this->audit->record($by, 'inquiry.created', $inquiry, ['status' => [null, InquiryStatus::Pending]]);
+            $this->saveAddress($inquiry, $data);
 
             foreach (array_values($data['projects']) as $index => $project) {
-                $this->addProject($inquiry, $project, $index + 1, $by);
+                $this->saveProject($inquiry, new InquiryProject, $project, $index + 1, $by);
             }
 
             $inquiry->setRelation('client', $client);
-            $this->audit->record($by, 'inquiry.created', $inquiry, ['status' => [null, InquiryStatus::Pending]]);
             $this->notifier->inquiryReceived($inquiry, $by);
 
             return $inquiry;
+        });
+    }
+
+    /**
+     * Changes the details of an inquiry, which only lasts until the client
+     * approves the quotation. The log keeps what each part was before.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Inquiry $inquiry, User $by, array $data): void
+    {
+        DB::transaction(function () use ($inquiry, $by, $data): void {
+            $inquiry = Inquiry::query()->lockForUpdate()->with([...self::DETAILS, 'quotations.response'])->findOrFail($inquiry->id);
+
+            if ($inquiry->isLocked()) {
+                throw new ActionBlocked("{$inquiry->reference} can no longer be changed.");
+            }
+
+            $before = $this->describe($inquiry);
+
+            $inquiry->update([
+                'property_type' => $data['property_type'] ?? null,
+                'delivery_method' => $data['delivery_method'],
+                'target_date' => $data['target_date'] ?? null,
+            ]);
+            $this->saveAddress($inquiry, $data);
+
+            $projects = $inquiry->projects->keyBy('id');
+            $kept = [];
+
+            foreach (array_values($data['projects']) as $index => $project) {
+                $model = $projects->get((int) ($project['id'] ?? 0)) ?? new InquiryProject;
+                $kept[] = $this->saveProject($inquiry, $model, $project, $index + 1, $by)->id;
+            }
+
+            foreach ($projects->except($kept) as $removed) {
+                foreach ($removed->files as $file) {
+                    $this->audit->record($by, 'file.removed', $inquiry, ['file' => [$file->original_name, null]]);
+                }
+
+                $removed->delete();
+            }
+
+            $after = $this->describe($inquiry->refresh()->load(self::DETAILS));
+            $changes = [];
+
+            foreach (array_keys($before + $after) as $field) {
+                if (($before[$field] ?? null) !== ($after[$field] ?? null)) {
+                    $changes[$field] = [$before[$field] ?? null, $after[$field] ?? null];
+                }
+            }
+
+            if ($changes !== []) {
+                $this->audit->record($by, 'inquiry.edited', $inquiry, $changes);
+            }
         });
     }
 
@@ -90,33 +145,188 @@ class InquiryService
                 'changed_by' => $by?->id,
                 'changed_at' => now(),
             ]);
+            $inquiry->unsetRelation('statusHistory');
 
             $this->audit->record($by, 'inquiry.status_changed', $inquiry, ['status' => [$old, $status]], $reason);
+
+            // The client reads this chat, so it says only what they may know.
+            if ($old->clientLabel() !== $status->clientLabel() && $inquiry->conversation !== null) {
+                $this->chats->post($inquiry->conversation, "Inquiry moved to {$status->clientLabel()}");
+            }
         });
     }
 
-    /** @param  array<string, mixed>  $data */
-    private function addProject(Inquiry $inquiry, array $data, int $position, User $by): void
+    /** Pauses the work, until it is resumed at the status it had. */
+    public function hold(Inquiry $inquiry, User $by, string $reason): void
     {
-        $project = $inquiry->projects()->create([
+        $this->changeFrom($inquiry, InquiryStatus::canBeHeld(), InquiryStatus::OnHold, $by, $reason);
+    }
+
+    public function resume(Inquiry $inquiry, User $by): void
+    {
+        DB::transaction(function () use ($inquiry, $by): void {
+            $inquiry = $this->locked($inquiry, [InquiryStatus::OnHold]);
+            $this->changeStatus($inquiry, $inquiry->statusBefore(InquiryStatus::OnHold), $by);
+        });
+    }
+
+    /** The client asked for changes to the quotation they were sent. */
+    public function askForRevision(Inquiry $inquiry, User $by, string $reason): void
+    {
+        $this->changeFrom($inquiry, [InquiryStatus::Quoted], InquiryStatus::ForRevision, $by, $reason);
+    }
+
+    /** Between the client's approval and the payment, Sales cancels for them. There is nothing to refund yet. */
+    public function cancelUnpaid(Inquiry $inquiry, User $by, string $reason): void
+    {
+        DB::transaction(function () use ($inquiry, $by, $reason): void {
+            $inquiry = $this->changeFrom($inquiry, [InquiryStatus::AwaitingPayment], InquiryStatus::Cancelled, $by, $reason);
+            $this->notifier->inquiryCancelled($inquiry, $by);
+        });
+    }
+
+    /** What was agreed with a client who has no account, and so no group chat. */
+    public function addNote(Inquiry $inquiry, User $by, string $body): InquiryNote
+    {
+        return DB::transaction(function () use ($inquiry, $by, $body): InquiryNote {
+            $note = $inquiry->notes()->create(['user_id' => $by->id, 'body' => $body]);
+            $this->audit->record($by, 'inquiry.note_added', $inquiry);
+
+            return $note;
+        });
+    }
+
+    /** @param  list<InquiryStatus>  $from */
+    private function changeFrom(Inquiry $inquiry, array $from, InquiryStatus $to, User $by, string $reason): Inquiry
+    {
+        return DB::transaction(function () use ($inquiry, $from, $to, $by, $reason): Inquiry {
+            $inquiry = $this->locked($inquiry, $from);
+            $this->changeStatus($inquiry, $to, $by, $reason);
+
+            return $inquiry;
+        });
+    }
+
+    /**
+     * The inquiry, locked, if it is still at one of these statuses.
+     *
+     * @param  list<InquiryStatus>  $statuses
+     */
+    private function locked(Inquiry $inquiry, array $statuses): Inquiry
+    {
+        $inquiry = Inquiry::query()->lockForUpdate()->with(['client.user', 'client.lead.owner', 'projects', 'staff.user', 'conversation', 'statusHistory'])->findOrFail($inquiry->id);
+
+        if (! in_array($inquiry->status, $statuses, true)) {
+            throw new ActionBlocked("{$inquiry->reference} is already at {$inquiry->status->label()}.");
+        }
+
+        return $inquiry;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function saveAddress(Inquiry $inquiry, array $data): void
+    {
+        if ($inquiry->delivery_method !== DeliveryMethod::Delivery) {
+            $inquiry->address()->delete();
+
+            return;
+        }
+
+        $address = $data['address'];
+
+        if (filled($address['contact_phone'] ?? null)) {
+            $address['contact_phone'] = ClientContact::normalize(ContactType::Phone, $address['contact_phone']);
+        }
+
+        $inquiry->address()->updateOrCreate([], $address);
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function saveProject(Inquiry $inquiry, InquiryProject $project, array $data, int $position, User $by): InquiryProject
+    {
+        $project->fill([
+            'inquiry_id' => $inquiry->id,
             'position' => $position,
             'name' => $data['name'],
             'service_id' => $data['service_id'],
             'application_id' => $data['application_id'] ?? null,
             'wants_stone_advice' => $data['wants_stone_advice'] ?? false,
             'notes' => $data['notes'] ?? null,
-        ]);
+        ])->save();
 
-        $project->brands()->attach($data['brand_ids'] ?? []);
+        $project->brands()->sync($data['brand_ids'] ?? []);
+
+        // An item keeps its row, since a quotation may point to it.
+        $items = [];
 
         foreach ($data['items'] ?? [] as $item) {
-            $project->items()->create($item);
+            $id = $item['id'] ?? null;
+            unset($item['id']);
+            $items[] = $project->items()->updateOrCreate(['id' => $id], $item)->id;
         }
 
-        foreach ($data['files'] ?? [] as $file) {
-            if ($file instanceof UploadedFile) {
-                $project->files()->attach($this->files->store($file, 'inquiries', $by), ['type' => InquiryProject::CLIENT_FILE]);
+        $project->items()->whereKeyNot($items)->delete();
+
+        $project->answers()->delete();
+
+        foreach ($data['answers'] ?? [] as $fieldId => $answer) {
+            if (filled($answer['option_id'] ?? null) || filled($answer['value'] ?? null)) {
+                $project->answers()->create([
+                    'detail_field_id' => $fieldId,
+                    'option_id' => $answer['option_id'] ?? null,
+                    'value' => $answer['value'] ?? null,
+                ]);
             }
         }
+
+        foreach ($project->files()->whereKeyNot($data['kept_files'] ?? [])->get() as $file) {
+            $project->files()->detach($file);
+            $this->audit->record($by, 'file.removed', $inquiry, ['file' => [$file->original_name, null]]);
+        }
+
+        foreach ($data['files'] ?? [] as $upload) {
+            if ($upload instanceof UploadedFile) {
+                $file = $this->files->store($upload, 'inquiries', $by);
+                $project->files()->attach($file, ['type' => InquiryProject::CLIENT_FILE]);
+                $this->audit->record($by, 'file.added', $inquiry, ['file' => [null, $file->original_name]]);
+            }
+        }
+
+        return $project;
+    }
+
+    /**
+     * The details as text, to find and log what an edit changed.
+     *
+     * @return array<string, string|null>
+     */
+    private function describe(Inquiry $inquiry): array
+    {
+        $details = [
+            'property_type' => $inquiry->property_type?->label(),
+            'delivery_method' => $inquiry->delivery_method->label(),
+            'target_date' => $inquiry->target_date?->format('M j, Y'),
+            'address' => $inquiry->address === null ? null : implode('. ', array_filter([
+                $inquiry->address->line(),
+                $inquiry->address->landmark,
+                $inquiry->address->contact_name,
+                $inquiry->address->contact_phone,
+                $inquiry->address->latitude === null ? null : "Pin {$inquiry->address->latitude}, {$inquiry->address->longitude}",
+            ])),
+        ];
+
+        foreach ($inquiry->projects as $project) {
+            $details["project:{$project->id}"] = implode('. ', array_filter([
+                $project->name,
+                $project->service->name.($project->application === null ? '' : ", {$project->application->name}"),
+                ...$project->items->sortBy('id')->map(fn (InquiryItem $item): string => "{$item->quantity} × {$item->product->name}".($item->details() === '' ? '' : " ({$item->details()})")),
+                $project->wants_stone_advice ? 'Wants a stone recommended' : null,
+                ...$project->answers->sortBy('detail_field_id')->map(fn (InquiryAnswer $answer): string => "{$answer->field->name}: {$answer->text()}"),
+                $project->brands->isEmpty() ? null : 'Brands: '.$project->brands->sortBy('id')->implode('name', ', '),
+                $project->notes,
+            ]));
+        }
+
+        return $details;
     }
 }

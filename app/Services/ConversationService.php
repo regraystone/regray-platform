@@ -12,13 +12,18 @@ use App\Models\ConversationMember;
 use App\Models\Inquiry;
 use App\Models\Message;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /** Opens chats, posts in them and keeps who read what. */
 class ConversationService
 {
-    public function __construct(private readonly PrivateFiles $files) {}
+    public function __construct(
+        private readonly PrivateFiles $files,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /** The client's chat with the Regray team, opened on first use. The lead owner is in it. */
     public function teamChat(Client $client): Conversation
@@ -82,13 +87,14 @@ class ConversationService
     }
 
     /** @param  list<UploadedFile>  $files */
-    public function send(Conversation $conversation, User $sender, ?string $body, array $files = []): Message
+    public function send(Conversation $conversation, User $sender, ?string $body, array $files = [], ?int $replyTo = null): Message
     {
-        $message = DB::transaction(function () use ($conversation, $sender, $body, $files): Message {
+        $message = DB::transaction(function () use ($conversation, $sender, $body, $files, $replyTo): Message {
             $message = $conversation->messages()->create([
                 'sender_id' => $sender->id,
                 'type' => Message::TEXT,
                 'body' => $body,
+                'reply_to_id' => $replyTo,
             ]);
 
             foreach ($files as $file) {
@@ -122,6 +128,49 @@ class ConversationService
         return $message;
     }
 
+    /** A card the system posts, showing a quotation or a site visit as it is now. The text is for the list of chats. */
+    public function postCard(Conversation $conversation, string $body, Model $subject): Message
+    {
+        $message = $conversation->messages()->create(['type' => Message::CARD, 'body' => $body]);
+        $message->card()->create(['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->getKey()]);
+        ConversationUpdated::dispatch($conversation);
+
+        return $message;
+    }
+
+    /** The log keeps what the message said before. */
+    public function edit(Message $message, User $by, string $body): void
+    {
+        if ($message->body === $body) {
+            return;
+        }
+
+        DB::transaction(function () use ($message, $by, $body): void {
+            $this->audit->record($by, 'chat.message_edited', $message->conversation, ['message' => [$message->body, $body]]);
+            $message->update(['body' => $body, 'edited_at' => now()]);
+            ConversationUpdated::dispatch($message->conversation);
+        });
+    }
+
+    /** Hides the message from the chat. The log keeps the record. */
+    public function delete(Message $message, User $by): void
+    {
+        DB::transaction(function () use ($message, $by): void {
+            $this->audit->record($by, 'chat.message_deleted', $message->conversation, [
+                'message' => [$message->body, null],
+                ...($message->files->isEmpty() ? [] : ['files' => [$message->files->implode('original_name', ', '), null]]),
+            ]);
+            $message->delete();
+            ConversationUpdated::dispatch($message->conversation);
+        });
+    }
+
+    /** A muted chat sends no emails and is not counted in the menu. */
+    public function mute(Conversation $conversation, User $user, bool $muted): void
+    {
+        $conversation->members()->where('user_id', $user->id)->update(['muted_at' => $muted ? now() : null]);
+    }
+
     public function markRead(Conversation $conversation, User $user): void
     {
         $latest = $conversation->messages()->max('id');
@@ -146,15 +195,19 @@ class ConversationService
             return;
         }
 
-        ConversationMember::query()->updateOrCreate(
-            ['conversation_id' => $conversation->id, 'user_id' => $userId],
-            ['role' => $role, 'left_at' => null],
-        );
+        $member = ConversationMember::query()->firstOrNew(['conversation_id' => $conversation->id, 'user_id' => $userId]);
+        $joins = ! $member->exists || $member->left_at !== null;
+        $member->fill(['role' => $role, 'left_at' => null])->save();
+
+        if ($joins) {
+            $this->audit->record(Auth::user(), 'chat.member_added', $conversation, ['member' => [null, $member->user->name]]);
+        }
     }
 
     /**
      * Staff are emailed about a chat they leave unread. Only the first unread
-     * message starts an email, so several in a row send one.
+     * message starts an email, so several in a row send one. What the system
+     * posts does not count.
      */
     private function emailWhoHasNotRead(Conversation $conversation, Message $message): void
     {
@@ -168,7 +221,8 @@ class ConversationService
             $alreadyUnread = $conversation->messages()
                 ->where('id', '>', $member->last_read_message_id ?? 0)
                 ->where('id', '<', $message->id)
-                ->where(fn ($query) => $query->whereNull('sender_id')->orWhere('sender_id', '!=', $member->user_id))
+                ->whereNotNull('sender_id')
+                ->where('sender_id', '!=', $member->user_id)
                 ->exists();
 
             if (! $alreadyUnread && $member->user->isStaff() && $member->user->wantsEmail()) {

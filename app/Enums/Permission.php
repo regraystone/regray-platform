@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * What Marketing may do, from the permissions table in
+ * What the staff roles built so far may do, from the permissions table in
  * docs/system-documentation.md. Code checks these, never a role's name.
  */
 enum Permission: string
@@ -13,9 +13,19 @@ enum Permission: string
     case ClientsCreate = 'clients.create';
     case InquiriesCreate = 'inquiries.create';
     case InquiriesAssignStaff = 'inquiries.assign-staff';
+    case InquiriesEdit = 'inquiries.edit';
+    case InquiriesCancel = 'inquiries.cancel';
+    case InquiriesStatusSales = 'inquiries.status.sales';
+    case InquiriesAddNotes = 'inquiries.add-notes';
+    case QuotationsSubmit = 'quotations.submit';
+    case QuotationsDecide = 'quotations.decide';
     case BookingsCreate = 'bookings.create';
     case BookingsUpdate = 'bookings.update';
     case BookingsAssign = 'bookings.assign';
+    case BookingsConfirm = 'bookings.confirm';
+    case BookingsAttend = 'bookings.attend';
+    case SiteVisitsManage = 'site-visits.manage';
+    case CalendarView = 'calendar.view';
     case ChatsSend = 'chats.send';
     case ChatsDirect = 'chats.direct';
 }

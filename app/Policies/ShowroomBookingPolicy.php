@@ -6,7 +6,7 @@ use App\Enums\Permission;
 use App\Models\ShowroomBooking;
 use App\Models\User;
 
-/** Only the lead owner changes, cancels or assigns a visit. */
+/** The lead owner books, moves and assigns a visit. Only its sales person answers it. */
 class ShowroomBookingPolicy
 {
     public function update(User $user, ShowroomBooking $booking): bool
@@ -17,5 +17,15 @@ class ShowroomBookingPolicy
     public function assign(User $user, ShowroomBooking $booking): bool
     {
         return $user->can(Permission::BookingsAssign->value) && $booking->lead->isOwnedBy($user);
+    }
+
+    public function confirm(User $user, ShowroomBooking $booking): bool
+    {
+        return $user->can(Permission::BookingsConfirm->value) && $booking->sales_id === $user->id;
+    }
+
+    public function attend(User $user, ShowroomBooking $booking): bool
+    {
+        return $user->can(Permission::BookingsAttend->value) && $booking->sales_id === $user->id;
     }
 }

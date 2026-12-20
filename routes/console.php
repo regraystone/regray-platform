@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\ShowroomBookingService;
+use App\Services\VisitReminder;
 use App\Services\WaitingWorkReminder;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -18,5 +19,10 @@ Artisan::command('visits:expire', function (ShowroomBookingService $visits) {
     $this->info("{$visits->expirePassed()} visits expired.");
 })->purpose('Close the showroom visits whose time passed before Sales approved them');
 
+Artisan::command('visits:remind', function (VisitReminder $reminder) {
+    $this->info("{$reminder->send()} reminders sent.");
+})->purpose('Remind staff of the visits they go to today, and an hour before each');
+
 Schedule::command('work:remind')->hourly()->withoutOverlapping();
+Schedule::command('visits:remind')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('visits:expire')->everyFiveMinutes()->withoutOverlapping();

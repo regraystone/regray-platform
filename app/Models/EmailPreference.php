@@ -28,6 +28,9 @@ class EmailPreference extends Model
     /** Chosen while creating an account with Google. */
     public const string SOURCE_GOOGLE_SIGN_UP = 'google_sign_up';
 
+    /** Changed later, with the switch itself. */
+    public const string SOURCE_SETTINGS = 'settings';
+
     public $timestamps = false;
 
     protected static function booted(): void

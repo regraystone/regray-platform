@@ -1,13 +1,22 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Calendar, FilePlus, Send } from 'lucide-react';
-import type { Chat } from '@/components/staff/chat-pane';
-import { labelClass, staffButton, StaffButton } from '@/components/staff/ui';
+import { ProjectPhoto } from '@/components/staff/project-photo';
+import { QuoteButton } from '@/components/staff/quote-button';
+import {
+    Avatar,
+    Badge,
+    labelClass,
+    staffButton,
+    StaffButton,
+} from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { askForForm } from '@/routes/marketing/inbox';
 import { create as createInquiry, show } from '@/routes/marketing/inquiries';
 import { create as bookVisit } from '@/routes/marketing/visits';
+import { askForForm } from '@/routes/staff/inbox';
+import type { Chat } from '@/types/chat';
+import type { StaffShared } from '@/types/marketing';
 
-/** Who the client is, and what to do for them next. */
+/** Who the chat is with, and what to do for them next. */
 export function ChatDetails({
     chat,
     className,
@@ -15,24 +24,94 @@ export function ChatDetails({
     chat: Chat;
     className?: string;
 }) {
-    const { client } = chat;
-    const button = staffButton({
-        variant: 'outline',
-        size: 'tap',
-        className: 'w-full',
-    });
+    const isMarketing =
+        (usePage().props.staff as StaffShared | null)?.role === 'Marketing';
 
-    if (!client) {
-        return chat.inquiry === null ? null : (
-            <aside aria-label="Details" className={className}>
-                <h3 className={cn(labelClass, 'mb-3 font-sans')}>Inquiry</h3>
-                <Link href={show(chat.inquiry)} className={button}>
-                    Open {chat.inquiry}
-                </Link>
-            </aside>
-        );
+    if (chat.group) {
+        return <GroupDetails group={chat.group} className={className} />;
     }
 
+    return chat.client && isMarketing ? (
+        <ClientDetails chat={chat} client={chat.client} className={className} />
+    ) : null;
+}
+
+function GroupDetails({
+    group,
+    className,
+}: {
+    group: NonNullable<Chat['group']>;
+    className?: string;
+}) {
+    return (
+        <aside aria-label="Details" className={className}>
+            <h3 className={cn(labelClass, 'mb-3 font-sans')}>Status</h3>
+            <Badge {...group.status} />
+            <p className="mt-2 text-[13px] text-quiet">{group.next}.</p>
+            <div className="mt-3 flex flex-col items-start gap-2">
+                {group.quote && !group.quote.blocked && (
+                    <QuoteButton
+                        reference={group.reference}
+                        quote={group.quote}
+                    />
+                )}
+                {group.url && (
+                    <Link
+                        href={group.url}
+                        className={staffButton({
+                            variant: 'outline',
+                            size: 'tap',
+                        })}
+                    >
+                        Open {group.reference}
+                    </Link>
+                )}
+            </div>
+
+            <h3 className={cn(labelClass, 'mt-7 font-sans')}>Projects</h3>
+            <ul className="mt-3 flex flex-col gap-3">
+                {group.projects.map((project) => (
+                    <li key={project.id} className="flex items-center gap-3">
+                        <ProjectPhoto src={project.photo} className="size-11" />
+                        <div className="min-w-0">
+                            <p className="truncate font-semibold">
+                                {project.name}
+                            </p>
+                            <p className="truncate text-[13px] text-quiet">
+                                {project.note}
+                            </p>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+
+            <h3 className={cn(labelClass, 'mt-7 font-sans')}>Members</h3>
+            <ul className="mt-3 flex flex-col gap-3">
+                {group.members.map((member) => (
+                    <li key={member.name} className="flex items-center gap-3">
+                        <Avatar name={member.name} />
+                        <div className="min-w-0">
+                            <p className="font-semibold">{member.name}</p>
+                            <p className="text-[13px] text-quiet">
+                                {member.role}
+                            </p>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </aside>
+    );
+}
+
+function ClientDetails({
+    chat,
+    client,
+    className,
+}: {
+    chat: Chat;
+    client: NonNullable<Chat['client']>;
+    className?: string;
+}) {
     const steps = [
         {
             label: 'Create the inquiry',

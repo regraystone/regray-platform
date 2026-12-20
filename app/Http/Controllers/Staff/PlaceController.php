@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Marketing;
+namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ph\PhBarangay;
@@ -82,8 +82,7 @@ class PlaceController extends Controller
         return [
             'code' => $city->code,
             'name' => $city->name,
-            // Metro Manila has no provinces.
-            'province' => $city->province->name ?? ($city->region->name === 'National Capital Region' ? 'Metro Manila' : $city->region->designation),
+            'province' => $city->provinceName(),
         ];
     }
 

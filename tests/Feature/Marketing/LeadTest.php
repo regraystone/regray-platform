@@ -102,8 +102,8 @@ test('qualifying assigns the team, opens the group chat and moves to Negotiation
     }
 
     // The lead owner reads the group chat, and does not write in it.
-    $this->actingAs($bea)->get(route('marketing.inbox', ['chat' => $inquiry->conversation->id]))->assertOk();
-    $this->actingAs($bea)->post(route('marketing.inbox.send', $inquiry->conversation), ['body' => 'Hello'])->assertForbidden();
+    $this->actingAs($bea)->get(route('staff.inbox', ['chat' => $inquiry->conversation->id]))->assertOk();
+    $this->actingAs($bea)->post(route('staff.inbox.send', $inquiry->conversation), ['body' => 'Hello'])->assertForbidden();
 });
 
 test('a client with no account gets no group chat', function () {

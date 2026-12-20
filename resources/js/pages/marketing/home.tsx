@@ -15,8 +15,9 @@ import {
     Panel,
     staffButton,
 } from '@/components/staff/ui';
-import { home, inbox, leads } from '@/routes/marketing';
+import { home, leads } from '@/routes/marketing';
 import { create } from '@/routes/marketing/inquiries';
+import { inbox } from '@/routes/staff';
 import type { UnclaimedLead } from '@/types/marketing';
 
 type Props = {
