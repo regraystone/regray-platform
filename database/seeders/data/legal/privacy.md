@@ -7,7 +7,7 @@ We collect only what we need to serve you:
 - Account details: your name, email address, phone number and password (stored scrambled, never in plain text), and a profile photo if you add one. If you sign in with Google, we receive your name, email address and Google account ID from Google.
 - Project details: the addresses, site details, measurements, photos, files and chat messages you send us about your inquiries and projects, and the visits you book.
 - Payment details: the amounts you pay, how you paid, and for online payments the card brand and its last four digits or the e-wallet used, with the payment provider’s reference. We never receive or keep your full card number or security code.
-- Technical details: your IP address and browser, kept with your sign-in session, and the cookies needed to keep you signed in and your account secure.
+- Technical details: your IP address and browser, kept with your sign-in session; your IP address, kept with the records of your agreement to our Terms, your email choices and your account activity; and the cookies needed to keep you signed in and your account secure.
 - Your preferences, such as whether you want promotional emails.
 
 ## 2. How we use it
@@ -34,7 +34,9 @@ Some of our service providers store or process information on servers outside th
 
 We keep your account information while your account is open. Project and payment records are kept for as long as tax, accounting and other laws require. After that, we delete or anonymise them.
 
-You can delete your account yourself from Account & Security in your profile. If it is still linked to an inquiry, a booking or another record we must keep, we keep what the law requires and tell you why.
+You can deactivate your account yourself from Account & Security in your profile. You are signed out everywhere, and for 30 days you can sign in again to take it back. After 30 days we permanently erase your name, email address, phone number, password and any connection to your Google account. We keep only the records of your agreement to our Terms, your email choices and your account activity, with their dates and IP addresses, under a closed account that no longer names you. Copies in our daily backups are gone within another 30 days.
+
+If your account is linked to an inquiry, a booking, a chat or another record we must keep, you cannot deactivate it yourself, and we tell you why. You can still contact our Data Protection Officer below about your information.
 
 ## 6. How we protect it
 

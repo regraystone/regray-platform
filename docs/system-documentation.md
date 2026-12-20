@@ -507,11 +507,26 @@ Clients keep an address book, the way TikTok Shop does, so they do not type the 
 ### Authentication
 
 - Every user signs in, clients and staff alike. The chat opens only after sign-in.
-- Clients register with email and password or Google, and verify their email. They must agree to the Terms & Conditions first.
+- Clients register with their name, a Philippine phone number, and an email and password or Google, and verify their email. They must agree to the Terms & Conditions first.
+- Clients can change their name, email and phone number in Account & Security. Staff see the new name and phone number on the client’s record.
+- A client who registered with Google has no password. They can email themselves a link to set one, which signs them out.
 - Google sign-in uses Google OAuth through Laravel Socialite.
 - Staff accounts are created by the Administrator with a temporary password that must be changed.
 - Password reset and two-factor authentication are available to all. Two-factor is required for the Owner, Accounting and Administrator.
-- A deactivated account loses access immediately and its history stays.
+- An account deactivated by the Administrator loses access immediately and its history stays. Its user cannot take it back, and it is never deleted.
+
+### Deactivating an account
+
+A client can close their own account in Account & Security. It is deactivated first, and deleted 30 days later.
+
+1. The client enters their password to confirm, and is signed out on every device. Nothing is deleted yet.
+2. For 30 days they can sign in and reactivate it. Until they do, they see only the date it will be deleted.
+3. After 30 days, the system erases their name, email, phone number, password, two-factor setup, Google connection and notifications. The same email can then register again.
+
+- What stays is their agreement to the Terms, their changes to the email switch and the audit log, with their dates and IP addresses. These records are never deleted, so the account’s row stays under the name **Deleted account**.
+- A client with a lead, inquiry, booking or chat cannot deactivate their account. They are told why and can contact Regray.
+- If Marketing opens a lead for a client during the 30 days, the account is not deleted. It stays deactivated.
+- Staff cannot deactivate their own account. The Administrator manages it.
 
 ### Terms and policies
 
@@ -520,7 +535,7 @@ Three legal pages are open to everyone on the website. Regray already has all th
 | Page                   | What it covers                                                                                                                                                    | What must change from Regray                                                                                                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Terms & Conditions     | Accounts, inquiries, quotations, prices and VAT, payment, delivery and installation, natural stone variation, cancellation, visits, loyalty points, governing law | Replace the fixed 100%, or 70% and 30%, with the payment terms stated in the client’s quotation. Add preorders, the client’s approval of the schedule, and the automatic use of loyalty points |
-| Privacy Policy         | What personal data is collected, why, who receives it, how long it is kept, and the client’s rights under the Data Privacy Act of 2012                            | Add saved addresses, the contact person at the site, and Mapbox as a service that receives map searches and locations                                                                          |
+| Privacy Policy         | What personal data is collected, why, who receives it, how long it is kept, and the client’s rights under the Data Privacy Act of 2012                            | Add saved addresses, the contact person at the site, and Mapbox as a service that receives map searches and locations. Replace deleting an account with deactivating it, and say what is kept  |
 | Return & Refund Policy | Cancelling before and after payment, items that cannot be returned, defects, and how refunds are paid                                                             | Add that the owner approves every refund, and that the client gets the difference back when a revision lowers the total below what they paid. The rule for cancelled preorders comes later     |
 
 - A client must tick **I agree to the Terms & Conditions** to register, including with Google. The box starts empty, and the Terms open without losing what they typed.
@@ -529,6 +544,28 @@ Three legal pages are open to everyone on the website. Regray already has all th
 - Clients can read the Terms again, and see when they agreed, in Account & Security.
 - For a client without an account, the signed quotation carries the terms.
 - A lawyer and Regray’s Data Protection Officer review the final wording before launch.
+
+### Privacy Policy
+
+Regray Stone & Furnitures Corp is responsible for the personal data, under the Data Privacy Act of 2012. The full wording is in `database/seeders/data/legal/privacy.md`. These are the promises in it that the system must keep:
+
+| Part                    | What the policy says                                                                                                                                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account details         | Name, email, phone number, password (stored scrambled) and an optional profile photo. From Google: name, email and Google account ID                                                                             |
+| Project details         | Addresses, site details, measurements, photos, files, chat messages and visits                                                                                                                                   |
+| Payment details         | Amounts, how they paid, and the card brand with its last four digits or the e-wallet used. Never the full card number or security code                                                                           |
+| Technical details       | IP address and browser, and only the cookies the website needs. No advertising or tracking cookies                                                                                                               |
+| Who receives it         | PayMongo, the hosting, email and error-alert services, the AI service staff use, the brands, suppliers and installers working on the project, and government agencies when the law requires it. It is never sold |
+| Outside the Philippines | Some services keep data abroad, and are bound by contract to protect it                                                                                                                                          |
+| How long it is kept     | Account details while the account is open, then as in Deactivating an account. Project and payment records for as long as tax, accounting and other laws require, then deleted or anonymized                     |
+| Protection              | Encrypted connection, access only for staff who need it, and daily backups. A serious breach is reported to the client and the National Privacy Commission within 72 hours                                       |
+| The client’s rights     | To see, correct, block, delete or receive a copy of their data, to object or withdraw consent, to claim damages, and to complain to the National Privacy Commission                                              |
+| Promotional emails      | Only for clients who ask for them, and they can turn them off in Account & Security                                                                                                                              |
+| Children                | Accounts are for adults. Regray does not knowingly collect data from anyone under 18                                                                                                                             |
+| Contact                 | The Data Protection Officer, at info@regraystone.com                                                                                                                                                             |
+
+- Erased details stay in the daily backups until those expire, which is up to 30 more days.
+- A published version is never changed. New wording is published as a new version with its own date.
 
 ### Messaging
 
@@ -798,20 +835,20 @@ Laravel’s default tables, including `users`, sessions, jobs and notifications,
 
 ### Accounts, files, history and AI
 
-| Table                       | Main columns                                                                          | What it holds                                                                           |
-| --------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `user_profiles`             | user\_id, phone, photo\_file\_id, must\_change\_password, deactivated\_at             | Extra account details. The phone is for staff, since a client’s is in `client_contacts` |
-| `social_accounts`           | user\_id, provider, provider\_user\_id                                                | Google sign-in                                                                          |
-| `legal_documents`           | type (terms, privacy, refund), version, body, published\_at                           | Every version of the three policies                                                     |
-| `terms_acceptances`         | user\_id, legal\_document\_id, source, ip\_address, accepted\_at                      | Who agreed to which version                                                             |
-| `email_preferences`         | user\_id, is\_on, source, ip\_address, changed\_at                                    | Every change of the email switch. The latest row is the current setting                 |
-| `files`                     | disk, path, original\_name, mime\_type, size\_bytes, uploaded\_by                     | Every file once. Other tables point to it                                               |
-| `audit_logs`                | user\_id, role, event, subject\_type, subject\_id, reason, ip\_address, created\_at   | One row per change                                                                      |
-| `audit_log_values`          | audit\_log\_id, field, old\_value, new\_value                                         | Each field that changed                                                                 |
-| `settings`                  | name, value                                                                           | Limits and other settings the Administrator can edit                                    |
-| `assistant_conversations`   | user\_id, title, pinned\_at                                                           | AI chats                                                                                |
-| `assistant_messages`        | assistant\_conversation\_id, role, body, status, model, input\_tokens, output\_tokens | AI questions and answers                                                                |
-| `assistant_message_sources` | assistant\_message\_id, position, type, title, reference                              | The records an answer came from                                                         |
+| Table                       | Main columns                                                                             | What it holds                                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `user_profiles`             | user\_id, phone, photo\_file\_id, must\_change\_password, deactivated\_at, delete\_after | Extra account details. The phone is for staff, since a client’s is in `client_contacts`. delete\_after is set when a client deactivates their own account, and empty when the Administrator does |
+| `social_accounts`           | user\_id, provider, provider\_user\_id                                                   | Google sign-in                                                                                                                                                                                   |
+| `legal_documents`           | type (terms, privacy, refund), version, body, published\_at                              | Every version of the three policies                                                                                                                                                              |
+| `terms_acceptances`         | user\_id, legal\_document\_id, source, ip\_address, accepted\_at                         | Who agreed to which version                                                                                                                                                                      |
+| `email_preferences`         | user\_id, is\_on, source, ip\_address, changed\_at                                       | Every change of the email switch. The latest row is the current setting                                                                                                                          |
+| `files`                     | disk, path, original\_name, mime\_type, size\_bytes, uploaded\_by                        | Every file once. Other tables point to it                                                                                                                                                        |
+| `audit_logs`                | user\_id, role, event, subject\_type, subject\_id, reason, ip\_address, created\_at      | One row per change                                                                                                                                                                               |
+| `audit_log_values`          | audit\_log\_id, field, old\_value, new\_value                                            | Each field that changed                                                                                                                                                                          |
+| `settings`                  | name, value                                                                              | Limits and other settings the Administrator can edit                                                                                                                                             |
+| `assistant_conversations`   | user\_id, title, pinned\_at                                                              | AI chats                                                                                                                                                                                         |
+| `assistant_messages`        | assistant\_conversation\_id, role, body, status, model, input\_tokens, output\_tokens    | AI questions and answers                                                                                                                                                                         |
+| `assistant_message_sources` | assistant\_message\_id, position, type, title, reference                                 | The records an answer came from                                                                                                                                                                  |
 
 ### Kept from Regray
 
@@ -920,19 +957,19 @@ Each entry records who did it, their role, what changed, the old and new values,
 
 Each kind of change has its own history:
 
-| History          | What it records                                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                         |
-| Payment          | Payment requests, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                             |
-| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was       |
-| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                   |
-| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                     |
-| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                            |
-| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                     |
-| File             | Every upload, replacement and removal, including job orders                                                                                                                                |
-| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                  |
-| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on                                                                                                               |
-| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. A change to a saved address is logged without showing the address |
+| History          | What it records                                                                                                                                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                                             |
+| Payment          | Payment requests, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                                 |
+| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was                           |
+| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                                       |
+| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                                         |
+| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                                                |
+| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                                         |
+| File             | Every upload, replacement and removal, including job orders                                                                                                                                                    |
+| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                                      |
+| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on                                                                                                                                   |
+| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. A change to a saved address, name, email or phone number is logged without showing it |
 
 - The inquiry page shows every history as one timeline, or one history at a time, such as payments only.
 - The Owner and Administrator also have a log page for the whole system, with filters by history, person, inquiry and date, and an export to Excel.
@@ -947,10 +984,10 @@ These apply to the whole system. The limits are Regray’s current settings and 
 - **Devices:** every page works on phones, tablets and computers.
 - **Money and time:** amounts are in Philippine pesos, and dates and times are in Philippine time.
 - **Files:** up to 10 files of 10 MB each for every project (PDF, PNG, JPG), and up to 50 MB in one chat message. Files are private and open through links that expire after 5 minutes.
-- **Privacy:** clients accept the Terms when they register, and personal data follows the Data Privacy Act of 2012. When a client deletes their account, project and payment records are kept.
+- **Privacy:** clients accept the Terms when they register, and personal data follows the Data Privacy Act of 2012. A client’s account is erased 30 days after they deactivate it. One with an inquiry, booking or chat is kept, with its project and payment records.
 - **Backups:** the database is backed up daily and kept for 30 days. A restore is tested before launch.
 - **Two people at once:** when two users act on the same lead, approval, payment or slab, the first one counts and the second sees what changed.
-- **Security:** repeated sign-in, chat and payment attempts are limited.
+- **Security:** repeated sign-in, registration, chat and payment attempts are limited.
 - **Testing:** every approval gate and every permission has an automated test before release.
 
 ## Technology and reuse from Regray
