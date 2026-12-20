@@ -114,3 +114,16 @@ function submittedFor(Inquiry $inquiry, User $sales): Quotation
 
     return $quotation->refresh();
 }
+
+/**
+ * The chats a staff member's inbox lists.
+ *
+ * @param  array<string, mixed>  $query
+ * @return list<int>
+ */
+function inboxChats(User $user, array $query = []): array
+{
+    $groups = test()->actingAs($user)->get(route('staff.inbox', $query))->assertOk()->inertiaProps('groups');
+
+    return collect($groups)->flatten(1)->pluck('id')->all();
+}

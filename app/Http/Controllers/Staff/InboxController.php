@@ -39,7 +39,9 @@ class InboxController extends Controller
     {
         $user = $request->user();
         $search = trim($request->string('q')->toString());
-        $chats = $this->chats($user, $search);
+        $filters = $this->filters($user);
+        $filter = $request->string('filter')->toString();
+        $filter = in_array($filter, $filters, true) ? $filter : 'all';
 
         $selected = $request->integer('chat') > 0
             ? Conversation::query()->with(['members.user.roles', 'client.lead.owner', 'client.user', 'client.contacts', 'inquiry.client', 'inquiry.projects'])->find($request->integer('chat'))
@@ -55,10 +57,14 @@ class InboxController extends Controller
         }
 
         $unread = $work->byChat($user);
+        // The open chat was just read, and stays in the list of unread ones.
+        $chats = $this->chats($user, $search, $filter, [...array_keys($unread), ...($selected === null ? [] : [$selected->id])]);
         $isUnclaimed = fn (Conversation $chat): bool => $chat->type === ConversationType::Team && $chat->client?->lead?->owner_id === null;
 
         return Inertia::render('staff/inbox', [
             'search' => $search,
+            'filter' => $filter,
+            'filters' => $filters,
             'groups' => [
                 'unclaimed' => $this->rows($user, $unread, $chats->filter($isUnclaimed)),
                 'clients' => $this->rows($user, $unread, $chats->reject($isUnclaimed)->filter(fn (Conversation $chat): bool => $chat->type !== ConversationType::Staff)),
@@ -109,14 +115,28 @@ class InboxController extends Controller
     }
 
     /**
+     * The filters above the list. Only who claims leads sees unclaimed chats.
+     *
+     * @return list<string>
+     */
+    private function filters(User $user): array
+    {
+        return $user->can(Permission::LeadsClaim->value)
+            ? ['all', 'unread', 'unclaimed', 'claimed', 'group']
+            : ['all', 'unread', 'group'];
+    }
+
+    /**
      * The chats the user may read, latest message first. A search looks at
      * people's names and at the messages.
      *
+     * @param  list<int>  $unread
      * @return Collection<int, Conversation>
      */
-    private function chats(User $user, string $search): Collection
+    private function chats(User $user, string $search, string $filter, array $unread): Collection
     {
         $like = '%'.addcslashes($search, '%_\\').'%';
+        $claimed = fn (Builder $lead) => $lead->whereNotNull('owner_id');
 
         return Conversation::query()
             ->where(fn (Builder $mine) => $mine
@@ -124,6 +144,10 @@ class InboxController extends Controller
                 ->when($user->can(Permission::LeadsClaim->value), fn (Builder $query) => $query
                     ->orWhereHas('client.lead', fn (Builder $lead) => $lead->whereNull('owner_id'))))
             ->whereHas('messages')
+            ->when($filter === 'unread', fn (Builder $query) => $query->whereKey($unread))
+            ->when($filter === 'unclaimed', fn (Builder $query) => $query->where('type', ConversationType::Team)->whereDoesntHave('client.lead', $claimed))
+            ->when($filter === 'claimed', fn (Builder $query) => $query->where('type', ConversationType::Team)->whereHas('client.lead', $claimed))
+            ->when($filter === 'group', fn (Builder $query) => $query->where('type', ConversationType::Inquiry))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any
                 ->whereHas('messages', fn (Builder $message) => $message->where('body', 'ilike', $like))
                 ->orWhereHas('client', fn (Builder $client) => $client->where('full_name', 'ilike', $like))

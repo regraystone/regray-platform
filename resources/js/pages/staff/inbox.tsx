@@ -13,7 +13,7 @@ import { ChatPane } from '@/components/staff/chat-pane';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { NewStaffChat } from '@/components/staff/new-staff-chat';
 import type { Colleague } from '@/components/staff/new-staff-chat';
-import { Avatar, Badge, inputClass } from '@/components/staff/ui';
+import { Avatar, Badge, inputClass, staffButton } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import { inbox } from '@/routes/staff';
 import type { Chat } from '@/types/chat';
@@ -31,22 +31,37 @@ type ChatRow = {
     muted: boolean;
 };
 
+type Filter = 'all' | 'unread' | 'unclaimed' | 'claimed' | 'group';
+
 type Props = {
     search: string;
+    filter: Filter;
+    /** The ones this person's role has. */
+    filters: Filter[];
     groups: { unclaimed: ChatRow[]; clients: ChatRow[]; team: ChatRow[] };
     chat: Chat | null;
     colleagues: Colleague[];
 };
 
+/** The search and the filter, as every link of the list keeps them. */
+function kept(search: string, filter: Filter) {
+    return {
+        ...(search ? { q: search } : {}),
+        ...(filter === 'all' ? {} : { filter }),
+    };
+}
+
 /** One chat in the list. */
 function ChatLink({
     row,
     search,
+    filter,
     active,
     unclaimed = false,
 }: {
     row: ChatRow;
     search: string;
+    filter: Filter;
     active: boolean;
     unclaimed?: boolean;
 }) {
@@ -54,7 +69,7 @@ function ChatLink({
         <li className="border-b border-neutral-200">
             <Link
                 href={inbox({
-                    query: { chat: row.id, ...(search ? { q: search } : {}) },
+                    query: { chat: row.id, ...kept(search, filter) },
                 })}
                 preserveState
                 preserveScroll
@@ -135,7 +150,14 @@ function Group({
     );
 }
 
-export default function Inbox({ search, groups, chat, colleagues }: Props) {
+export default function Inbox({
+    search,
+    filter,
+    filters,
+    groups,
+    chat,
+    colleagues,
+}: Props) {
     const isMarketing =
         (usePage().props.staff as StaffShared | null)?.role === 'Marketing';
     const [text, setText] = useState(search);
@@ -166,7 +188,7 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                 inbox({
                     query: {
                         ...(chatId ? { chat: chatId } : {}),
-                        ...(q.trim() ? { q: q.trim() } : {}),
+                        ...kept(q.trim(), filter),
                     },
                 }).url,
                 {},
@@ -182,6 +204,7 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                     key={row.id}
                     row={row}
                     search={search}
+                    filter={filter}
                     active={row.id === chatId}
                     unclaimed={unclaimed}
                 />
@@ -191,6 +214,7 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
     const none =
         groups.unclaimed.length + groups.clients.length + groups.team.length ===
         0;
+    const everything = search === '' && filter === 'all';
 
     return (
         <div className="lg:flex lg:h-[calc(100dvh-64px)]">
@@ -222,11 +246,48 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                             )}
                         />
                     </div>
+                    <nav
+                        aria-label="Filter chats"
+                        className="flex flex-wrap gap-2"
+                    >
+                        {filters.map((name) => (
+                            <Link
+                                key={name}
+                                href={inbox({
+                                    query: {
+                                        ...(chatId ? { chat: chatId } : {}),
+                                        ...kept(text.trim(), name),
+                                    },
+                                })}
+                                // A search still waiting would bring the old filter back.
+                                onClick={() => clearTimeout(timer.current)}
+                                preserveState
+                                preserveScroll
+                                aria-current={
+                                    name === filter ? 'true' : undefined
+                                }
+                                className={cn(
+                                    staffButton({
+                                        variant:
+                                            name === filter
+                                                ? 'solid'
+                                                : 'outline',
+                                        size: 'tap',
+                                    }),
+                                    'lg:min-h-9 lg:py-1.5',
+                                )}
+                            >
+                                {name}
+                            </Link>
+                        ))}
+                    </nav>
                 </div>
 
-                {none && search !== '' && (
+                {none && !everything && (
                     <p className="px-4 py-6 text-quiet lg:px-5">
-                        No chat matches “{search}”.
+                        {search === ''
+                            ? `No ${filter} chats.`
+                            : `No chat matches “${search}”.`}
                     </p>
                 )}
                 {groups.unclaimed.length > 0 && (
@@ -237,7 +298,7 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                         </p>
                     </Group>
                 )}
-                {(groups.clients.length > 0 || search === '') && (
+                {(groups.clients.length > 0 || everything) && (
                     <Group title="My clients">
                         {groups.clients.length === 0 ? (
                             <p className="px-4 pb-4 text-[13px] text-quiet lg:px-5">
@@ -250,7 +311,7 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                         )}
                     </Group>
                 )}
-                {(groups.team.length > 0 || search === '') && (
+                {(groups.team.length > 0 || everything) && (
                     <Group
                         title="Team"
                         aside={<NewStaffChat colleagues={colleagues} />}
@@ -270,7 +331,7 @@ export default function Inbox({ search, groups, chat, colleagues }: Props) {
                         back={
                             <Link
                                 href={inbox({
-                                    query: search ? { q: search } : {},
+                                    query: kept(search, filter),
                                 })}
                                 aria-label="Back to the inbox"
                                 className="-ml-3 grid size-11 shrink-0 place-items-center lg:hidden"

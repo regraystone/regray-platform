@@ -110,6 +110,28 @@ test('a search looks at names and messages', function () {
     }
 });
 
+test('Marketing filters the chats by unread, unclaimed, claimed and group', function () {
+    $unclaimed = ($this->chatOf)(leadOf(name: 'Jonas Herrera', phone: '09175550121'));
+    $claimed = ($this->chatOf)(leadOf($this->bea, 'Elena Cruz', phone: '09175550119'));
+    $group = qualifiedFor(staff(Role::Sales), marketing: $this->bea)->conversation;
+    $this->chats->send($group, $group->inquiry->client->user, 'Is the drawing ready?');
+    $colleague = $this->chats->staffChat($this->bea, $this->nina);
+    $this->chats->send($colleague, $this->nina, 'Can you take Henry tomorrow?');
+    $this->chats->markRead($claimed, $this->bea);
+
+    $shown = fn (string $filter, array $more = []): array => inboxChats($this->bea, ['filter' => $filter, ...$more]);
+
+    expect($shown('all'))->toEqualCanonicalizing([$unclaimed->id, $claimed->id, $group->id, $colleague->id])
+        ->and($shown('unread'))->toEqualCanonicalizing([$group->id, $colleague->id])
+        ->and($shown('unclaimed'))->toBe([$unclaimed->id])
+        ->and($shown('claimed'))->toBe([$claimed->id])
+        ->and($shown('group'))->toBe([$group->id])
+        ->and($shown('claimed', ['q' => 'nobody']))->toBe([])
+        // Opening an unread chat reads it, and it stays in the list while it is open.
+        ->and($shown('unread', ['chat' => $group->id]))->toEqualCanonicalizing([$group->id, $colleague->id])
+        ->and($shown('unread'))->toBe([$colleague->id]);
+});
+
 test('asking for the form writes to the client', function () {
     $chat = ($this->chatOf)(leadOf($this->bea));
 
