@@ -9,7 +9,7 @@ import {
     PageHead,
     staffButton,
 } from '@/components/staff/ui';
-import { quotations } from '@/routes/sales';
+import { inquiries as inquiriesPage } from '@/routes/sales';
 import { show } from '@/routes/sales/inquiries';
 import { create } from '@/routes/sales/quotations';
 import type { QuoteAction, SalesInquiryRow } from '@/types/sales';
@@ -33,20 +33,20 @@ export default function NewQuotation({
         <>
             <Head title="New quotation" />
             <Link
-                href={quotations()}
+                href={inquiriesPage()}
                 className="-mb-2 flex min-h-9 items-center gap-1.5 text-xs font-bold tracking-[0.08em] uppercase lg:hidden"
             >
-                <ChevronLeft aria-hidden={true} className="size-4" /> Quotations
+                <ChevronLeft aria-hidden={true} className="size-4" /> Inquiries
             </Link>
             <PageHead
                 title="New quotation"
                 action={
                     <Link
-                        href={quotations()}
+                        href={inquiriesPage()}
                         className={staffButton({ variant: 'outline' })}
                     >
                         <ChevronLeft aria-hidden={true} className="size-4" />
-                        Back to quotations
+                        Back to inquiries
                     </Link>
                 }
             >
@@ -107,7 +107,7 @@ export default function NewQuotation({
 
 NewQuotation.layout = {
     breadcrumbs: [
-        { title: 'Quotations', href: quotations() },
+        { title: 'Inquiries', href: inquiriesPage() },
         { title: 'New quotation', href: create() },
     ],
 };

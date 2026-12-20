@@ -2,10 +2,7 @@ export type CalendarDay = {
     date: string;
     weekday: string;
     number: number;
-    label: string;
-    in_month: boolean;
     is_today: boolean;
-    is_sunday: boolean;
     holiday: string | null;
 };
 
@@ -28,15 +25,12 @@ export type CalendarVisit = {
     time: string;
     ends: string | null;
     client: string;
-    reference: string | null;
     note: string;
     with: string | null;
     url: string | null;
 };
 
 export type CalendarData = {
-    view: 'day' | 'week' | 'weeks' | 'month';
-    day: string;
     today: string;
     title: string;
     previous: string;

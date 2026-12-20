@@ -13,7 +13,6 @@ import {
     staffButton,
 } from '@/components/staff/ui';
 import { VisitCalendar } from '@/components/staff/visit-calendar';
-import { cn } from '@/lib/utils';
 import { visits as visitsPage } from '@/routes/sales';
 import { create, visited } from '@/routes/sales/site-visits';
 import { approve, attendance, decline } from '@/routes/sales/visits';
@@ -75,8 +74,6 @@ export default function Visits({
         }
     }, [target]);
 
-    // Two weeks need the whole width, so the cards go below.
-    const isWide = calendar.view === 'weeks';
     const book = (
         <>
             <Plus aria-hidden={true} className="size-4" />
@@ -98,29 +95,12 @@ export default function Visits({
                 Your visits and your clients’ target dates in one place.
             </PageHead>
 
-            <div
-                className={cn(
-                    'flex flex-col gap-6',
-                    !isWide && 'lg:flex-row lg:items-start',
-                )}
-            >
-                <div
-                    className={cn(
-                        'min-w-0 max-lg:order-2',
-                        !isWide && 'lg:flex-1',
-                    )}
-                >
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                <div className="min-w-0 max-lg:order-2 lg:flex-1">
                     <VisitCalendar calendar={calendar} />
                 </div>
 
-                <div
-                    className={cn(
-                        'flex flex-col gap-6',
-                        isWide
-                            ? 'lg:grid lg:grid-cols-2 lg:items-start xl:grid-cols-3'
-                            : 'lg:w-[340px] lg:shrink-0',
-                    )}
-                >
+                <div className="flex flex-col gap-6 lg:w-[340px] lg:shrink-0">
                     {answer.map((visit) => (
                         <AnswerCard key={visit.id} visit={visit} />
                     ))}

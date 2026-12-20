@@ -19,10 +19,10 @@ use Illuminate\Support\Collection;
 class VisitCalendar
 {
     /**
-     * @param  array{view: string, day: string}  $shown  What the calendar shows, which the links keep.
+     * @param  string  $shown  The day the calendar is on, which the links keep.
      * @return list<array<string, mixed>>
      */
-    public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, array $shown): array
+    public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, string $shown): array
     {
         $marketing = $user->can(Permission::LeadsClaim->value);
 
@@ -42,12 +42,11 @@ class VisitCalendar
                     default => 'waiting',
                 },
                 'client' => $visit->lead->client->full_name,
-                'reference' => $visit->inquiry()?->reference,
                 'note' => 'Showroom visit'.($visit->inquiry() === null ? '' : ", {$visit->inquiry()->reference}"),
                 'with' => $visit->sales?->name,
                 'url' => $marketing
                     ? route('marketing.visits', ['visit' => $visit->id], absolute: false)
-                    : route('sales.visits', ['visit' => $visit->id, ...$shown], absolute: false),
+                    : route('sales.visits', ['visit' => $visit->id, 'day' => $shown], absolute: false),
             ]);
 
         $sites = SiteVisit::query()
@@ -68,7 +67,6 @@ class VisitCalendar
                     default => 'waiting',
                 },
                 'client' => $visit->inquiry->client->full_name,
-                'reference' => $visit->inquiry->reference,
                 'note' => "Site visit, {$visit->inquiry->reference}",
                 'with' => $visit->inquiry->staff->map(fn ($row): string => $row->user->name)->implode(' and '),
                 'url' => $this->siteUrl($user, $visit, $marketing, $shown),
@@ -90,7 +88,6 @@ class VisitCalendar
                 'kind' => 'target',
                 'state' => 'target',
                 'client' => $inquiry->client->full_name,
-                'reference' => $inquiry->reference,
                 'note' => "{$inquiry->reference}, {$inquiry->title()}",
                 'with' => null,
                 'url' => match (true) {
@@ -113,12 +110,11 @@ class VisitCalendar
         return $marketing ? Inquiry::query()->visibleTo($user) : Inquiry::query()->assignedTo($user);
     }
 
-    /** @param  array{view: string, day: string}  $shown */
-    private function siteUrl(User $user, SiteVisit $visit, bool $marketing, array $shown): ?string
+    private function siteUrl(User $user, SiteVisit $visit, bool $marketing, string $shown): ?string
     {
         return match (true) {
             $marketing => route('marketing.inquiries.show', $visit->inquiry, absolute: false),
-            $user->can(Permission::SiteVisitsManage->value) => route('sales.visits', ['site' => $visit->id, ...$shown], absolute: false),
+            $user->can(Permission::SiteVisitsManage->value) => route('sales.visits', ['site' => $visit->id, 'day' => $shown], absolute: false),
             default => null,
         };
     }

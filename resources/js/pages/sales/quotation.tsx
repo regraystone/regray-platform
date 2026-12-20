@@ -6,7 +6,7 @@ import { QuotationForm } from '@/components/staff/quotation-form';
 import { QuotationView } from '@/components/staff/quotation-view';
 import { Badge, PageHead, staffButton } from '@/components/staff/ui';
 import { quotationTotals } from '@/lib/quotation-totals';
-import { quotations } from '@/routes/sales';
+import { inquiries } from '@/routes/sales';
 import { show } from '@/routes/sales/inquiries';
 import { edit, letter } from '@/routes/sales/quotations';
 import type { QuotationDetail } from '@/types/quotation';
@@ -23,7 +23,7 @@ export default function QuotationPage({
     useEffect(() => {
         setLayoutProps({
             breadcrumbs: [
-                { title: 'Quotations', href: quotations() },
+                { title: 'Inquiries', href: inquiries() },
                 { title: reference, href: show(reference) },
                 {
                     title: name,
@@ -169,5 +169,5 @@ export default function QuotationPage({
 }
 
 QuotationPage.layout = {
-    breadcrumbs: [{ title: 'Quotations', href: quotations() }],
+    breadcrumbs: [{ title: 'Inquiries', href: inquiries() }],
 };

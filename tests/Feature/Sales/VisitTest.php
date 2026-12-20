@@ -153,24 +153,24 @@ test('the calendar shows the target dates of a person’s own open inquiries', f
     $inquiry = ($this->inquiry)();
     $inquiry->update(['target_date' => '2027-01-20']);
 
-    $targets = function ($user, string $view): array {
+    $targets = function ($user, string $day = '2027-01-19'): array {
         $found = [];
-        $this->actingAs($user)->get(route('staff.calendar', ['day' => '2027-01-12', 'view' => $view]))->assertOk()->assertInertia(function (Assert $page) use (&$found) {
+        $this->actingAs($user)->get(route('staff.calendar', ['day' => $day]))->assertOk()->assertInertia(function (Assert $page) use (&$found) {
             $found = collect($page->toArray()['props']['calendar']['visits'])->where('kind', 'target')->pluck('url', 'day')->all();
         });
 
         return $found;
     };
 
-    expect($targets($this->paolo, 'weeks'))->toBe(['2027-01-20' => route('sales.inquiries.show', $inquiry, absolute: false)])
-        ->and($targets($this->paolo, 'week'))->toBe([])
-        ->and($targets($this->bea, 'weeks'))->toBe(['2027-01-20' => route('marketing.inquiries.show', $inquiry, absolute: false)])
-        ->and($targets($this->lea, 'weeks'))->toBe(['2027-01-20' => null])
-        ->and($targets(staff(Role::Sales), 'weeks'))->toBe([])
-        ->and($targets(staff(Role::Marketing), 'weeks'))->toBe([]);
+    expect($targets($this->paolo))->toBe(['2027-01-20' => route('sales.inquiries.show', $inquiry, absolute: false)])
+        ->and($targets($this->paolo, '2027-01-12'))->toBe([])
+        ->and($targets($this->bea))->toBe(['2027-01-20' => route('marketing.inquiries.show', $inquiry, absolute: false)])
+        ->and($targets($this->lea))->toBe(['2027-01-20' => null])
+        ->and($targets(staff(Role::Sales)))->toBe([])
+        ->and($targets(staff(Role::Marketing)))->toBe([]);
 
     $inquiry->update(['status' => InquiryStatus::Cancelled]);
-    expect($targets($this->paolo, 'weeks'))->toBe([]);
+    expect($targets($this->paolo))->toBe([]);
 });
 
 test('marketing sees the target dates of unclaimed leads', function () {
@@ -179,7 +179,7 @@ test('marketing sees the target dates of unclaimed leads', function () {
 
     $this->actingAs($this->bea)->get(route('staff.calendar', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page
         ->has('calendar.visits', 1)
-        ->where('calendar.visits.0.reference', $inquiry->reference));
+        ->where('calendar.visits.0.note', "{$inquiry->reference}, {$inquiry->title()}"));
 
     $inquiry->lead->update(['owner_id' => staff(Role::Marketing)->id]);
     $this->get(route('staff.calendar', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page->has('calendar.visits', 0));
@@ -252,11 +252,11 @@ test('a visit that has started is still marked after its inquiry is cancelled', 
         ->and(app(SalesWork::class)->siteVisitsToMark($this->paolo)->count())->toBe(1);
 });
 
-test('a visit on the calendar keeps the view it was opened from', function () {
+test('a visit on the calendar keeps the week it was opened from', function () {
     $booking = ($this->booking)('2027-01-20');
 
-    $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-12', 'view' => 'weeks']))->assertInertia(fn (Assert $page) => $page
-        ->where('calendar.visits.0.url', route('sales.visits', ['visit' => $booking->id, 'view' => 'weeks', 'day' => '2027-01-12'], absolute: false)));
+    $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-18']))->assertInertia(fn (Assert $page) => $page
+        ->where('calendar.visits.0.url', route('sales.visits', ['visit' => $booking->id, 'day' => '2027-01-18'], absolute: false)));
 });
 
 test('a showroom visit is not shown under the inquiry of another sales person', function () {
@@ -267,17 +267,17 @@ test('a showroom visit is not shown under the inquiry of another sales person', 
     app(LeadService::class)->qualify($newer, $this->bea, staff(Role::Sales), $this->lea);
 
     $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page
-        ->where('calendar.visits.0.reference', $own->reference)
+        ->where('calendar.visits.0.note', "Showroom visit, {$own->reference}")
         ->where('answer.0.inquiry', $own->reference));
 });
 
-test('the sales calendar moves two weeks at a time', function () {
-    $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-12', 'view' => 'weeks']))->assertOk()->assertInertia(fn (Assert $page) => $page
+test('the sales calendar moves one week at a time', function () {
+    $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-12']))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('sales/visits')
-        ->has('calendar.days', 14)
+        ->has('calendar.days', 7)
         ->where('calendar.days.0.date', '2027-01-11')
-        ->where('calendar.previous', '2026-12-29')
-        ->where('calendar.next', '2027-01-26'));
+        ->where('calendar.previous', '2027-01-05')
+        ->where('calendar.next', '2027-01-19'));
 });
 
 test('staff are reminded on the morning of a visit and an hour before, once each', function () {
