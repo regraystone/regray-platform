@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\InquiryStatus;
 use App\Enums\Role;
 use App\Models\User;
 use Database\Seeders\SalesDemoSeeder;
@@ -30,9 +31,13 @@ test('a sales person sees only the inquiries assigned to them', function () {
     $mine = qualifiedFor($paolo);
     $other = qualifiedFor(staff(Role::Sales), 'Marco Reyes');
 
+    $done = qualifiedFor($paolo, 'Grace Uy');
+    $done->forceFill(['status' => InquiryStatus::Completed])->save();
+
     $this->actingAs($paolo)->get(route('sales.inquiries'))->assertInertia(fn (Assert $page) => $page
-        ->where('counts', ['open' => 1, 'completed' => 0, 'cancelled' => 0])
         ->has('inquiries', 1)->where('inquiries.0.reference', $mine->reference));
+    $this->get(route('sales.inquiries', ['status' => 'completed']))->assertInertia(fn (Assert $page) => $page
+        ->has('inquiries', 1)->where('inquiries.0.reference', $done->reference));
     $this->get(route('sales.inquiries.show', $mine))->assertOk();
     $this->get(route('sales.inquiries.show', $other))->assertForbidden();
     $this->get(route('staff.inquiries.edit', $other))->assertForbidden();

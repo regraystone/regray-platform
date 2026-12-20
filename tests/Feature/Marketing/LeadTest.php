@@ -67,12 +67,27 @@ test('the Leads page shows only the user’s own leads, with the next step', fun
     leadOf($nina, 'Someone Else', phone: '09205550199');
 
     $this->actingAs($bea)->get(route('marketing.leads'))->assertInertia(fn (Assert $page) => $page
-        ->where('counts', ['mine' => 2, 'qualified' => 0, 'lost' => 0])
+        ->where('total', 2)
         ->has('leads', 2)
         ->where('leads.0.name', 'Grace Uy')
         ->where('leads.0.next.kind', 'create')
         ->where('leads.1.next.kind', 'decide')
         ->where('qualify.reference', $inquiry->reference));
+});
+
+test('the Leads list filters the user’s own leads by status and search', function () {
+    $bea = staff(Role::Marketing);
+    leadOf($bea, 'Elena Cruz', phone: '09175550119');
+    $lost = inquiryOf(leadOf($bea, 'Pia Lorenzo', phone: '09175550120'));
+    app(LeadService::class)->markLost($lost, $bea, 'No reply.');
+    leadOf(staff(Role::Marketing), 'Elena Other', phone: '09175550121');
+
+    $open = fn (array $query) => $this->actingAs($bea)->get(route('marketing.leads', $query));
+
+    $open(['status' => 'lost'])->assertInertia(fn (Assert $page) => $page->has('leads', 1)->where('leads.0.name', 'Pia Lorenzo'));
+    $open(['q' => 'elena'])->assertInertia(fn (Assert $page) => $page->has('leads', 1)->where('leads.0.name', 'Elena Cruz'));
+    $open(['q' => $lost->reference, 'status' => 'lost'])->assertInertia(fn (Assert $page) => $page->has('leads', 1));
+    $open(['q' => '100%'])->assertInertia(fn (Assert $page) => $page->has('leads', 0));
 });
 
 test('qualifying assigns the team, opens the group chat and moves to Negotiation', function () {

@@ -121,7 +121,7 @@ test('a new inquiry opens a decided lead again for the same owner', function () 
     expect($first->lead->refresh())->status()->toBe(LeadStatus::Claimed)->owner_id->toBe($this->bea->id);
 });
 
-test('the list shows the user’s own inquiries, by stage, search and status', function () {
+test('the list shows the user’s own open inquiries, by search and status', function () {
     $mine = inquiryOf(leadOf($this->bea, 'Elena Cruz', phone: '09175550119'));
     $lost = inquiryOf(leadOf($this->bea, 'Pia Lorenzo', phone: '09175550120'));
     app(LeadService::class)->markLost($lost, $this->bea, 'No reply.');
@@ -131,10 +131,9 @@ test('the list shows the user’s own inquiries, by stage, search and status', f
     $open = fn (array $query) => $this->actingAs($this->bea)->get(route('marketing.inquiries', $query));
 
     $open([])->assertInertia(fn (Assert $page) => $page
-        ->where('counts', ['open' => 1, 'completed' => 0, 'cancelled' => 1])
         ->has('inquiries', 1)->where('inquiries.0.reference', $mine->reference)
         ->has('unclaimed', 1)->where('unclaimed.0.reference', $free->reference));
-    $open(['tab' => 'cancelled'])->assertInertia(fn (Assert $page) => $page->where('inquiries.0.reference', $lost->reference));
+    $open(['status' => 'cancelled'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1)->where('inquiries.0.reference', $lost->reference));
     $open(['q' => 'elena'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1));
     $open(['q' => '100%'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
     $open(['status' => 'quoted'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));

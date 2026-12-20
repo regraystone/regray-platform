@@ -29,10 +29,14 @@ class LeadController extends Controller
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {
         $user = $request->user();
-        $tab = in_array($request->query('tab'), ['qualified', 'lost'], true) ? (string) $request->query('tab') : 'mine';
+        $status = in_array($request->query('status'), ['qualified', 'lost'], true) ? (string) $request->query('status') : 'mine';
+        $search = trim($request->string('q')->toString());
         $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
 
-        $leads = $this->tab($user, $tab)
+        $leads = $this->tab($user, $status)
+            ->when($search !== '', fn (Builder $query) => $query->search($search));
+
+        $rows = $leads->clone()
             ->with([
                 'client',
                 'latestInquiry.projects',
@@ -56,13 +60,9 @@ class LeadController extends Controller
 
         return Inertia::render('marketing/leads', [
             'unclaimed' => $work->unclaimedLeads()->map(fn (Lead $lead): array => LeadPresenter::unclaimed($lead)),
-            'tab' => $tab,
-            'counts' => [
-                'mine' => $this->tab($user, 'mine')->count(),
-                'qualified' => $this->tab($user, 'qualified')->count(),
-                'lost' => $this->tab($user, 'lost')->count(),
-            ],
-            'leads' => $leads->map(fn (Lead $lead): array => LeadPresenter::row($lead)),
+            'filters' => ['q' => $search, 'status' => $status],
+            'total' => $leads->count(),
+            'leads' => $rows->map(fn (Lead $lead): array => LeadPresenter::row($lead)),
             'qualify' => $qualify === null ? null : [
                 'reference' => $qualify->reference,
                 'title' => $qualify->title(),

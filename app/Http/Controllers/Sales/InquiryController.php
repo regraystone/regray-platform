@@ -10,7 +10,6 @@ use App\Http\Presenters\SalesInquiryPresenter;
 use App\Http\Requests\Sales\SiteVisitRequest;
 use App\Models\Inquiry;
 use App\Models\SiteVisit;
-use App\Models\User;
 use App\Queries\InquiryHistory;
 use App\Queries\SalesWork;
 use App\Services\InquiryService;
@@ -31,24 +30,18 @@ class InquiryController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $tab = in_array($request->query('tab'), ['completed', 'cancelled'], true) ? (string) $request->query('tab') : 'open';
         $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
 
-        $inquiries = $this->tab($user, $tab)
+        $inquiries = Inquiry::query()->assignedTo($user)
             ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->when($status !== null, fn (Builder $query) => $query->where('status', $status));
+            // Completed and cancelled ones show only when asked for.
+            ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()));
 
         return Inertia::render('sales/inquiries', [
-            'tab' => $tab,
-            'counts' => [
-                'open' => $this->tab($user, 'open')->count(),
-                'completed' => $this->tab($user, 'completed')->count(),
-                'cancelled' => $this->tab($user, 'cancelled')->count(),
-            ],
             'filters' => ['q' => $search, 'status' => $status?->value],
-            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], InquiryStatus::open()),
+            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
             'total' => $inquiries->clone()->count(),
             'inquiries' => $inquiries
                 ->with(SalesWork::STEP)
@@ -120,17 +113,5 @@ class InquiryController extends Controller
     {
         return $inquiry->siteVisits->first(fn (SiteVisit $visit): bool => $visit->canBeMarkedVisited())
             ?? throw new ActionBlocked('The client has to confirm a site visit, and it has to have started.');
-    }
-
-    /** @return Builder<Inquiry> */
-    private function tab(User $user, string $tab): Builder
-    {
-        $mine = Inquiry::query()->assignedTo($user);
-
-        return match ($tab) {
-            'completed' => $mine->where('status', InquiryStatus::Completed),
-            'cancelled' => $mine->where('status', InquiryStatus::Cancelled),
-            default => $mine->whereIn('status', InquiryStatus::open()),
-        };
     }
 }

@@ -37,15 +37,16 @@ class InquiryController extends Controller
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {
         $user = $request->user();
-        $tab = in_array($request->query('tab'), ['completed', 'cancelled'], true) ? (string) $request->query('tab') : 'open';
         $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
         $sales = $request->integer('sales') ?: null;
 
-        $inquiries = $this->tab($user, $tab)
+        $inquiries = Inquiry::query()
+            ->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id))
             ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
+            // Completed and cancelled ones show only when asked for.
+            ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()))
             ->when($sales !== null, fn (Builder $query) => $query->whereHas('staff', fn (Builder $row) => $row->where('role', Role::Sales)->where('user_id', $sales)));
 
         return Inertia::render('marketing/inquiries', [
@@ -53,14 +54,8 @@ class InquiryController extends Controller
                 ->filter(fn (Lead $lead): bool => $lead->latestInquiry !== null)
                 ->map(fn (Lead $lead): array => [...LeadPresenter::unclaimed($lead), 'reference' => $lead->latestInquiry?->reference])
                 ->values(),
-            'tab' => $tab,
-            'counts' => [
-                'open' => $this->tab($user, 'open')->count(),
-                'completed' => $this->tab($user, 'completed')->count(),
-                'cancelled' => $this->tab($user, 'cancelled')->count(),
-            ],
             'filters' => ['q' => $search, 'status' => $status?->value, 'sales' => $sales],
-            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], InquiryStatus::open()),
+            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
             'salesPeople' => $staff->withOpenInquiries(Role::Sales),
             'total' => $inquiries->clone()->count(),
             'inquiries' => $inquiries
@@ -170,17 +165,5 @@ class InquiryController extends Controller
             ->get(['id', 'full_name'])
             ->map(fn (Client $client): array => ['id' => $client->id, 'name' => $client->full_name])
             ->all());
-    }
-
-    /** @return Builder<Inquiry> */
-    private function tab(User $user, string $tab): Builder
-    {
-        $mine = Inquiry::query()->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id));
-
-        return match ($tab) {
-            'completed' => $mine->where('status', InquiryStatus::Completed),
-            'cancelled' => $mine->where('status', InquiryStatus::Cancelled),
-            default => $mine->whereIn('status', InquiryStatus::open()),
-        };
     }
 }
