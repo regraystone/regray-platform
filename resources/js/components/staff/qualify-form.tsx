@@ -48,6 +48,12 @@ export function QualifyForm({
         </Field>
     );
 
+    const submit = (
+        <StaffButton type="submit" disabled={form.processing}>
+            {hasAccount ? 'Qualify and create chat' : 'Qualify'}
+        </StaffButton>
+    );
+
     return (
         <form
             onSubmit={(event) => {
@@ -66,7 +72,7 @@ export function QualifyForm({
                 className={
                     stacked
                         ? 'flex flex-col gap-4'
-                        : 'grid gap-4 lg:grid-cols-2'
+                        : 'grid gap-4 sm:grid-cols-2'
                 }
             >
                 {picker('sales_id', 'Sales person', salesPeople)}
@@ -93,12 +99,10 @@ export function QualifyForm({
                 className={
                     stacked
                         ? 'flex flex-col gap-2'
-                        : 'flex flex-col gap-4 lg:flex-row lg:gap-2'
+                        : 'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-between'
                 }
             >
-                <StaffButton type="submit" disabled={form.processing}>
-                    {hasAccount ? 'Qualify and create chat' : 'Qualify'}
-                </StaffButton>
+                {stacked && submit}
                 <ReasonDialog
                     trigger={
                         <StaffButton variant="danger">Mark as lost</StaffButton>
@@ -109,6 +113,7 @@ export function QualifyForm({
                     confirm="Mark as lost"
                     action={lost(reference)}
                 />
+                {!stacked && submit}
             </div>
         </form>
     );

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assign Sales modal, Leads</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 20px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 14px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.lbl{display:block;margin-bottom:8px;font-size:12px;line-height:16px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.inp{box-sizing:border-box;display:block;width:100%;min-height:44px;border:1px solid #d4d4d4;background:#fff;padding:8px 40px 8px 12px;font:400 14px/1.4 'Hanken Grotesk',sans-serif;color:#0a0a0a;border-radius:0;appearance:none}
+</style>
+</helmet>
+<div style="width: 640px; height: 700px; box-sizing: border-box; background: #333333; display: flex; align-items: center; justify-content: center; font-family: 'Hanken Grotesk', sans-serif; color: #0a0a0a">
+  <div role="dialog" aria-labelledby="a-title" style="position: relative; width: 512px; box-sizing: border-box; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 8px; padding: 24px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); display: flex; flex-direction: column; gap: 16px">
+    <button type="button" aria-label="Close" style="position: absolute; top: 16px; right: 16px; width: 24px; height: 24px; padding: 0; border: 0; background: none; opacity: .7; cursor: pointer; color: #0a0a0a">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+    </button>
+    <div style="display: flex; flex-direction: column; gap: 6px; padding-right: 24px">
+      <h1 id="a-title" style="margin: 0; font-family: Lexend, sans-serif; font-weight: 400; font-size: 20px; line-height: 28px">Assign Sales to Henry Sy’s visit</h1>
+      <p style="margin: 0; font-size: 14px; line-height: 20px; color: #6b6b6b">Sat, Dec 20, 2:00 PM. The sales person approves the visit.</p>
+    </div>
+    <div>
+      <label class="lbl" for="visit-sales">Sales person</label>
+      <span style="position: relative; display: block">
+        <select id="visit-sales" class="inp"><option>Paolo Santiago, free at that time</option></select>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b6b6b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="m6 9 6 6 6-6"></path></svg>
+      </span>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 4px">
+      <button type="button" class="btn">Back</button>
+      <button type="button" class="btn solid">Assign visit</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":700}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

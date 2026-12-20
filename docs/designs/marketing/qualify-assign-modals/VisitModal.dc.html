@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assign Sales modal, Showroom visits</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 20px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 14px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+</style>
+</helmet>
+<div style="width: 720px; height: 900px; box-sizing: border-box; background: #333333; display: flex; align-items: center; justify-content: center; font-family: 'Hanken Grotesk', sans-serif; color: #0a0a0a">
+  <div role="dialog" aria-labelledby="v-title" style="position: relative; width: 560px; box-sizing: border-box; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 8px; padding: 24px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); display: flex; flex-direction: column; gap: 16px">
+    <button type="button" aria-label="Close" style="position: absolute; top: 16px; right: 16px; width: 24px; height: 24px; padding: 0; border: 0; background: none; opacity: .7; cursor: pointer; color: #0a0a0a">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+    </button>
+    <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 24px">
+      <h1 id="v-title" style="margin: 0; font-family: Lexend, sans-serif; font-weight: 400; font-size: 20px; line-height: 28px">Henry Sy</h1>
+      <p style="margin: 0; font-size: 15px; line-height: 22px">Showroom visit, Sat, Dec 20 at 2:00 PM, in 2 days</p>
+      <p style="margin: 4px 0 0; font-size: 15px; line-height: 22px; color: #6b6b6b">Wants to see quartz for a kitchen island.</p>
+    </div>
+    <p style="margin: 0; display: flex; align-items: center; gap: 14px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; border-radius: 6px; padding: 14px 16px; font-size: 15px; line-height: 22px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+      <span><strong>Dino Reyes declined.</strong> On leave that day. Choose someone else.</span>
+    </p>
+    <fieldset style="margin: 0; padding: 0; border: 0">
+      <legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Sales person</legend>
+      <div aria-hidden="true" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px">
+        <span style="font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase">Sales person</span>
+        <span style="display: flex; gap: 16px; font-size: 13px">
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 2px; background: #525252"></span>Busy</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="box-sizing: border-box; width: 14px; height: 14px; border: 2px solid #0369a1"></span>This visit</span>
+        </span>
+      </div>
+      <sc-for list="{{people}}" as="person" hint-placeholder-count="3">
+        <label style="display: flex; gap: 12px; padding: {{person.pad}}; border-top: {{person.line}}; cursor: pointer; color: {{person.color}}">
+          <input type="radio" name="sales_id" checked="{{person.checked}}" disabled="{{person.declined}}" style="width: 22px; height: 22px; margin: 0; flex-shrink: 0; accent-color: #171717">
+          <span style="min-width: 0; flex: 1">
+            <span style="display: block; font-size: 15px; line-height: 22px; font-weight: 600">{{person.name}}</span>
+            <span style="display: flex; gap: 6px; font-size: 13px; line-height: 18px; color: {{person.noteColor}}">
+              <sc-if value="{{person.clash}}" hint-placeholder-val="{{false}}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+              </sc-if>
+              {{person.note}}
+            </span>
+            <sc-if value="{{person.showBar}}" hint-placeholder-val="{{true}}">
+              <span aria-hidden="true" style="display: block; margin-top: 6px">
+                <span style="position: relative; display: block; height: 22px; overflow: hidden; border-radius: 4px; background: #f5f5f5">
+                  <sc-for list="{{person.busy}}" as="block" hint-placeholder-count="1">
+                    <span style="position: absolute; top: 0; bottom: 0; left: {{block.left}}; width: {{block.width}}; background: #525252"></span>
+                  </sc-for>
+                  <span style="position: absolute; top: 0; bottom: 0; left: 50%; width: 12.5%; box-sizing: border-box; border: 2px solid #0369a1"></span>
+                </span>
+                <span style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 4px; font-size: 12px; line-height: 16px; color: #6b6b6b">
+                  <span>10 AM</span><span>12 PM</span><span>2 PM</span><span>4 PM</span>
+                </span>
+              </span>
+            </sc-if>
+          </span>
+        </label>
+      </sc-for>
+    </fieldset>
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 4px">
+      <button type="button" class="btn">Change or cancel</button>
+      <button type="button" class="btn solid">Assign Paolo Santiago</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const people = [
+  { name: 'Paolo Santiago', note: 'Free at that time', busy: [{ left: '6.25%', width: '12.5%' }, { left: '75%', width: '12.5%' }], checked: true },
+  { name: 'Kim Abad', note: 'Has a visit from 1:30 PM to 3:00 PM', clash: true, busy: [{ left: '43.75%', width: '18.75%' }] },
+  { name: 'Dino Reyes', note: 'Declined this visit', declined: true, busy: [] },
+];
+return {
+  people: people.map((p, i) => ({
+    ...p,
+    clash: !!p.clash,
+    checked: !!p.checked,
+    declined: !!p.declined,
+    showBar: !p.declined,
+    pad: i === 0 ? '0 0 14px' : '14px 0',
+    line: i === 0 ? '0' : '1px dashed #d4d4d4',
+    color: p.declined ? '#6b6b6b' : '#0a0a0a',
+    noteColor: p.clash ? '#92400e' : '#6b6b6b',
+  })),
+};
+}
+}
+</script>
+</body>
+</html>

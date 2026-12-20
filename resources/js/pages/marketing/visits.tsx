@@ -15,11 +15,7 @@ import {
     TabCount,
     thClass,
 } from '@/components/staff/ui';
-import {
-    ASSIGN_FORM,
-    useAssign,
-    VisitPanel,
-} from '@/components/staff/visit-panel';
+import { VisitDialog } from '@/components/staff/visit-panel';
 import { cn } from '@/lib/utils';
 import { visits as visitsPage } from '@/routes/marketing';
 import { create, remind } from '@/routes/marketing/visits';
@@ -281,11 +277,6 @@ export default function Visits({
             lists[key].some((visit) => visit.id === selected?.id),
         ) ?? 'action';
     const [tab, setTab] = useState<Tab>(past ? 'past' : selectedTab);
-    const assigning = useAssign(selected);
-    const onPhone = selected !== null && tab === selectedTab;
-    const cards = lists[tab].filter(
-        (visit) => !onPhone || visit.id !== selected.id,
-    );
 
     return (
         <>
@@ -383,7 +374,7 @@ export default function Visits({
                 </div>
 
                 <ul className="flex flex-col gap-4 empty:hidden lg:hidden">
-                    {cards.map((visit) => (
+                    {lists[tab].map((visit) => (
                         <VisitCard key={visit.id} visit={visit} tab={tab} />
                     ))}
                 </ul>
@@ -392,15 +383,6 @@ export default function Visits({
                 )}
 
                 <div className="flex flex-col gap-6 lg:w-[360px] lg:shrink-0">
-                    {selected && (
-                        <VisitPanel
-                            visit={selected}
-                            assigning={assigning}
-                            times={times}
-                            today={today}
-                            className={cn(!onPhone && 'max-lg:hidden')}
-                        />
-                    )}
                     <ClosedDays
                         title="Closed this month"
                         days={closed}
@@ -409,35 +391,20 @@ export default function Visits({
                 </div>
             </div>
 
+            {selected?.asked && (
+                <VisitDialog
+                    key={selected.id}
+                    visit={selected}
+                    times={times}
+                    today={today}
+                />
+            )}
+
             <ActionBar>
-                <div className="flex gap-2">
-                    {onPhone && (
-                        <StaffButton
-                            type="submit"
-                            form={ASSIGN_FORM}
-                            size="bar"
-                            disabled={!assigning.ready}
-                            className="flex-1"
-                        >
-                            {assigning.label}
-                        </StaffButton>
-                    )}
-                    <Link
-                        href={create()}
-                        className={cn(
-                            staffButton({
-                                size: 'bar',
-                                variant: onPhone ? 'outline' : 'solid',
-                            }),
-                            onPhone && 'w-12 px-0',
-                        )}
-                    >
-                        <Plus aria-hidden={true} className="size-4" />
-                        <span className={cn(onPhone && 'sr-only')}>
-                            Book for a client
-                        </span>
-                    </Link>
-                </div>
+                <Link href={create()} className={staffButton({ size: 'bar' })}>
+                    <Plus aria-hidden={true} className="size-4" />
+                    Book for a client
+                </Link>
             </ActionBar>
         </>
     );

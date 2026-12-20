@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     Calendar,
     FileText,
@@ -6,7 +6,7 @@ import {
     Plus,
     UserRound,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { AssignVisitForm } from '@/components/staff/assign-visit-form';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { QualifyForm } from '@/components/staff/qualify-form';
@@ -14,6 +14,8 @@ import { ShowMore } from '@/components/staff/show-more';
 import {
     ActionBar,
     Badge,
+    dialogClass,
+    dialogTitleClass,
     EmptyRow,
     PageHead,
     Panel,
@@ -22,6 +24,12 @@ import {
     TabCount,
     thClass,
 } from '@/components/staff/ui';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { leads as leadsPage } from '@/routes/marketing';
 import { create } from '@/routes/marketing/inquiries';
@@ -36,18 +44,20 @@ import type {
 
 type Tab = 'mine' | 'qualified' | 'lost';
 
+type ToQualify = {
+    reference: string;
+    title: string;
+    client: string;
+    has_account: boolean;
+    asked: boolean;
+};
+
 type Props = {
     unclaimed: UnclaimedLead[];
     tab: Tab;
     counts: Record<Tab, number>;
     leads: LeadRow[];
-    qualify: {
-        reference: string;
-        title: string;
-        client: string;
-        has_account: boolean;
-        asked: boolean;
-    } | null;
+    qualify: ToQualify | null;
     salesPeople: StaffOption[];
     draftsmen: StaffOption[];
     visitsToAssign: (VisitRow & { people: VisitPerson[] })[];
@@ -78,6 +88,53 @@ const emptyText: Record<Tab, string> = {
     lost: 'No lost leads.',
 };
 
+/** Opened by a lead's Qualify button. Closing it takes the inquiry out of the address. */
+function QualifyDialog({
+    qualify,
+    salesPeople,
+    draftsmen,
+}: {
+    qualify: ToQualify;
+    salesPeople: StaffOption[];
+    draftsmen: StaffOption[];
+}) {
+    const [open, setOpen] = useState(true);
+
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+
+                if (!next) {
+                    router.get(
+                        leadsPage(),
+                        {},
+                        { preserveScroll: true, replace: true },
+                    );
+                }
+            }}
+        >
+            <DialogContent className={cn(dialogClass, 'sm:max-w-[560px]')}>
+                <div className="flex flex-col gap-1.5">
+                    <DialogTitle className={dialogTitleClass}>
+                        Qualify {qualify.reference} for {qualify.client}
+                    </DialogTitle>
+                    <DialogDescription className="text-sm text-quiet">
+                        {qualify.title}
+                    </DialogDescription>
+                </div>
+                <QualifyForm
+                    reference={qualify.reference}
+                    hasAccount={qualify.has_account}
+                    salesPeople={salesPeople}
+                    draftsmen={draftsmen}
+                />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function Leads({
     unclaimed,
     tab,
@@ -88,17 +145,6 @@ export default function Leads({
     draftsmen,
     visitsToAssign,
 }: Props) {
-    const showQualify = tab === 'mine' && qualify !== null;
-    const asked = qualify?.asked ? qualify.reference : null;
-
-    useEffect(() => {
-        if (asked) {
-            document
-                .getElementById('qualify')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-    }, [asked]);
-
     const record = (
         <>
             <Plus aria-hidden={true} className="size-4" />
@@ -337,43 +383,6 @@ export default function Leads({
 
                 {tab === 'mine' && (
                     <div className="contents lg:flex lg:items-start lg:gap-6">
-                        {showQualify && (
-                            <section
-                                id="qualify"
-                                aria-labelledby="qualify-title"
-                                className="scroll-mt-20 rounded-md border-2 border-neutral-900 p-4 lg:min-w-0 lg:flex-1 lg:border lg:border-neutral-200 lg:p-0"
-                            >
-                                <div className="mb-3 flex items-center justify-between gap-3 lg:mb-0 lg:min-h-[54px] lg:border-b lg:border-neutral-200 lg:px-5">
-                                    <h2
-                                        id="qualify-title"
-                                        className="hidden text-base font-semibold lg:block"
-                                    >
-                                        Qualify {qualify.reference} for{' '}
-                                        {qualify.client}
-                                    </h2>
-                                    <div className="lg:hidden">
-                                        <p className="font-semibold">
-                                            {qualify.client}
-                                        </p>
-                                        <p className="text-[13px] text-quiet">
-                                            {qualify.reference}, {qualify.title}
-                                        </p>
-                                    </div>
-                                    <span className="lg:hidden">
-                                        <Badge label="Claimed" tone="blue" />
-                                    </span>
-                                </div>
-                                <div className="lg:p-5">
-                                    <QualifyForm
-                                        key={qualify.reference}
-                                        reference={qualify.reference}
-                                        hasAccount={qualify.has_account}
-                                        salesPeople={salesPeople}
-                                        draftsmen={draftsmen}
-                                    />
-                                </div>
-                            </section>
-                        )}
                         {visitsToAssign.length > 0 && (
                             <Panel
                                 title="Showroom visits to assign"
@@ -394,36 +403,38 @@ export default function Leads({
                 {leads.length > 0 && (
                     <div className="rounded-md border border-neutral-200 lg:hidden">
                         <ul className="divide-y divide-neutral-200">
-                            {leads
-                                .filter(
-                                    (lead) =>
-                                        !showQualify ||
-                                        lead.inquiry?.reference !==
-                                            qualify.reference,
-                                )
-                                .map((lead) => (
-                                    <li
-                                        key={lead.id}
-                                        className="flex items-center justify-between gap-3 p-4 py-3.5"
-                                    >
-                                        <div className="min-w-0">
-                                            <p className="font-semibold">
-                                                {lead.name}
-                                            </p>
-                                            <p className="text-[13px] text-quiet">
-                                                {lead.inquiry
-                                                    ? `${lead.inquiry.reference}, ${lead.inquiry.title}`
-                                                    : `${lead.source}, no inquiry yet`}
-                                            </p>
-                                        </div>
-                                        {action(lead)}
-                                    </li>
-                                ))}
+                            {leads.map((lead) => (
+                                <li
+                                    key={lead.id}
+                                    className="flex items-center justify-between gap-3 p-4 py-3.5"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="font-semibold">
+                                            {lead.name}
+                                        </p>
+                                        <p className="text-[13px] text-quiet">
+                                            {lead.inquiry
+                                                ? `${lead.inquiry.reference}, ${lead.inquiry.title}`
+                                                : `${lead.source}, no inquiry yet`}
+                                        </p>
+                                    </div>
+                                    {action(lead)}
+                                </li>
+                            ))}
                         </ul>
                         <ShowMore shown={leads.length} total={counts[tab]} />
                     </div>
                 )}
             </section>
+
+            {tab === 'mine' && qualify?.asked && (
+                <QualifyDialog
+                    key={qualify.reference}
+                    qualify={qualify}
+                    salesPeople={salesPeople}
+                    draftsmen={draftsmen}
+                />
+            )}
 
             <ActionBar>
                 <Link href={create()} className={staffButton({ size: 'bar' })}>

@@ -184,6 +184,13 @@ export function Panel({
     );
 }
 
+/** The staff modals' box, which scrolls when it is taller than the screen. */
+export const dialogClass =
+    'max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white text-neutral-950 scheme-light';
+
+export const dialogTitleClass =
+    'pr-6 font-display text-xl leading-7 font-normal';
+
 export const labelClass =
     'text-xs leading-4 font-bold tracking-[0.05em] uppercase';
 
