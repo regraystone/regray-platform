@@ -19,7 +19,7 @@ type Props = {
     terms: Terms | null;
 };
 
-/** A visitor new from Google checks their name and agrees to the Terms. */
+/** A visitor new from Google checks their name, gives a phone number and agrees to the Terms. */
 export default function GoogleFinish({ name, email, terms }: Props) {
     return (
         <>
@@ -53,6 +53,22 @@ export default function GoogleFinish({ name, email, terms }: Props) {
                                     {...errorProps('name', errors.name)}
                                 />
                             </Field>
+                            <Field
+                                id="phone"
+                                label="Phone number"
+                                error={errors.phone}
+                            >
+                                <input
+                                    id="phone"
+                                    type="tel"
+                                    name="phone"
+                                    required
+                                    autoComplete="tel"
+                                    placeholder="0917 555 0142"
+                                    className={inputClass}
+                                    {...errorProps('phone', errors.phone)}
+                                />
+                            </Field>
                             <div className="flex flex-col gap-3.5">
                                 <TermsAgreement
                                     terms={terms}
@@ -80,5 +96,5 @@ GoogleFinish.layout = {
     eyebrow: 'Join Regray',
     title: 'Finish signing up',
     description:
-        'Google has told us who you are. Check your name and agree to the terms to create your account.',
+        'Google has told us who you are. Check your name, add your phone number and agree to the terms to create your account.',
 };

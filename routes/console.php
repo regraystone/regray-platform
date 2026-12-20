@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\AccountService;
 use App\Services\ShowroomBookingService;
 use App\Services\VisitReminder;
 use App\Services\WaitingWorkReminder;
@@ -23,6 +24,11 @@ Artisan::command('visits:remind', function (VisitReminder $reminder) {
     $this->info("{$reminder->send()} reminders sent.");
 })->purpose('Remind staff of the visits they go to today, and an hour before each');
 
+Artisan::command('accounts:delete', function (AccountService $accounts) {
+    $this->info("{$accounts->deleteDue()} accounts deleted.");
+})->purpose('Delete the accounts their users deactivated 30 days ago');
+
 Schedule::command('work:remind')->hourly()->withoutOverlapping();
 Schedule::command('visits:remind')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('visits:expire')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('accounts:delete')->hourly()->withoutOverlapping();

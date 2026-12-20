@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Presenters\NotificationPresenter;
-use App\Models\EmailPreference;
 use App\Models\User;
+use App\Services\AccountService;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,16 +55,11 @@ class NotificationController extends Controller
     }
 
     /** The "Email me about new messages and updates" switch. */
-    public function email(Request $request): RedirectResponse
+    public function email(Request $request, AccountService $accounts): RedirectResponse
     {
         $data = $request->validate(['on' => ['required', 'boolean']]);
 
-        $request->user()->emailPreferences()->create([
-            'is_on' => (bool) $data['on'],
-            'source' => EmailPreference::SOURCE_SETTINGS,
-            'ip_address' => $request->ip(),
-            'changed_at' => now(),
-        ]);
+        $accounts->switchEmail($request->user(), (bool) $data['on']);
 
         return back();
     }

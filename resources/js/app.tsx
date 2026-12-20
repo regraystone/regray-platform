@@ -2,10 +2,10 @@ import { createInertiaApp } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
+import AccountLayout from '@/layouts/account-layout';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import PublicLayout from '@/layouts/public-layout';
-import SettingsLayout from '@/layouts/settings/layout';
 import StaffLayout from '@/layouts/staff-layout';
 import { configureEcho } from '@laravel/echo-react';
 
@@ -30,7 +30,7 @@ void createInertiaApp({
             case name.startsWith('staff/'):
                 return StaffLayout;
             case name.startsWith('settings/'):
-                return [AppLayout, SettingsLayout];
+                return AccountLayout;
             default:
                 return AppLayout;
         }

@@ -78,6 +78,26 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->getRoleNames()->reject('client')->isNotEmpty();
     }
 
+    /**
+     * Why the user cannot close their account, or null when they can. Staff
+     * accounts are the Administrator's to manage, and a client's records are kept.
+     */
+    public function closingRefusal(): ?string
+    {
+        if ($this->isStaff()) {
+            return 'Staff accounts are managed by an administrator. Please contact an administrator for assistance.';
+        }
+
+        $client = $this->client;
+
+        // A booking always belongs to a lead.
+        if ($client !== null && ($client->lead()->exists() || $client->inquiries()->exists() || $client->teamChat()->exists())) {
+            return 'Account deactivation is currently unavailable because your account has existing inquiries, bookings or messages associated with it. Please contact our support team for assistance.';
+        }
+
+        return null;
+    }
+
     /** The email switch: off for clients until they turn it on, and on for staff until they turn it off. */
     public function wantsEmail(): bool
     {

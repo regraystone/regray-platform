@@ -98,12 +98,13 @@ class SocialSignInService
      *
      * @param  array{provider_user_id: string, email: string, name: string}  $pending
      */
-    public function register(SocialProvider $provider, array $pending, string $name, bool $marketingEmails, ?string $ipAddress): User
+    public function register(SocialProvider $provider, array $pending, string $name, string $phone, bool $marketingEmails, ?string $ipAddress): User
     {
-        return DB::transaction(function () use ($provider, $pending, $name, $marketingEmails, $ipAddress): User {
+        return DB::transaction(function () use ($provider, $pending, $name, $phone, $marketingEmails, $ipAddress): User {
             $user = $this->registerClient->handle(
                 name: $name,
                 email: $pending['email'],
+                phone: $phone,
                 password: Str::password(64),
                 marketingEmails: $marketingEmails,
                 ipAddress: $ipAddress,

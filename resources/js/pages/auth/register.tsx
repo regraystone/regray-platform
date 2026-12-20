@@ -80,6 +80,22 @@ export default function Register({
                                     {...errorProps('email', errors.email)}
                                 />
                             </Field>
+                            <Field
+                                id="phone"
+                                label="Phone number"
+                                error={errors.phone}
+                            >
+                                <input
+                                    id="phone"
+                                    type="tel"
+                                    name="phone"
+                                    required
+                                    autoComplete="tel"
+                                    placeholder="0917 555 0142"
+                                    className={inputClass}
+                                    {...errorProps('phone', errors.phone)}
+                                />
+                            </Field>
                             <div className="flex flex-col gap-3">
                                 <div className="flex flex-col gap-6.5">
                                     <Field

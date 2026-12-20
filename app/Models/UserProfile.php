@@ -16,15 +16,16 @@ use Illuminate\Support\Carbon;
  * @property int|null $photo_file_id
  * @property bool $must_change_password
  * @property Carbon|null $deactivated_at
+ * @property Carbon|null $delete_after
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['user_id', 'phone', 'photo_file_id', 'must_change_password', 'deactivated_at'])]
+#[Fillable(['user_id', 'phone', 'photo_file_id', 'must_change_password', 'deactivated_at', 'delete_after'])]
 class UserProfile extends Model
 {
     protected function casts(): array
     {
-        return ['must_change_password' => 'boolean', 'deactivated_at' => 'datetime'];
+        return ['must_change_password' => 'boolean', 'deactivated_at' => 'datetime', 'delete_after' => 'datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

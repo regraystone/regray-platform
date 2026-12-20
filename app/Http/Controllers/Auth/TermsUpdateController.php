@@ -7,9 +7,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Presenters\LegalPresenter;
 use App\Models\LegalDocument;
 use App\Models\TermsAcceptance;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,7 +38,7 @@ class TermsUpdateController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $terms = LegalDocument::current(LegalDocumentType::Terms);
         $user = $request->user();
@@ -49,13 +51,16 @@ class TermsUpdateController extends Controller
             'terms.accepted' => 'Please agree to the Terms & Conditions to continue.',
         ]);
 
-        TermsAcceptance::create([
-            'user_id' => $user->id,
-            'legal_document_id' => $terms->id,
-            'source' => TermsAcceptance::SOURCE_TERMS_UPDATE,
-            'ip_address' => $request->ip(),
-            'accepted_at' => Date::now(),
-        ]);
+        DB::transaction(function () use ($user, $terms, $request, $audit): void {
+            $acceptance = TermsAcceptance::create([
+                'user_id' => $user->id,
+                'legal_document_id' => $terms->id,
+                'source' => TermsAcceptance::SOURCE_TERMS_UPDATE,
+                'ip_address' => $request->ip(),
+                'accepted_at' => Date::now(),
+            ]);
+            $audit->record($user, 'account.terms_accepted', $acceptance);
+        });
 
         return redirect()->intended(route('dashboard'));
     }

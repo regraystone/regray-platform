@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Concerns\PasswordValidationRules;
 use App\Http\Controllers\Controller;
+use App\Services\AuditLogger;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -31,7 +33,7 @@ class SetPasswordController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $user = $request->user();
 
@@ -50,8 +52,11 @@ class SetPasswordController extends Controller
             ],
         ]);
 
-        $user->forceFill(['password' => $validated['password']])->save();
-        $user->profile?->forceFill(['must_change_password' => false])->save();
+        DB::transaction(function () use ($user, $validated, $audit): void {
+            $user->forceFill(['password' => $validated['password']])->save();
+            $user->profile?->forceFill(['must_change_password' => false])->save();
+            $audit->record($user, 'account.password_changed', $user);
+        });
 
         return redirect()->intended(route('dashboard'));
     }

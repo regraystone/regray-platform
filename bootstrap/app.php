@@ -31,12 +31,19 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
-        // A missing page shows the website's own "Page not found".
+        // A missing page shows the website's own "Page not found", and a form sent
+        // too often says so instead of showing the server's error page.
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {
             if ($response->getStatusCode() === 404 && ! $request->expectsJson()) {
                 return Inertia::render('public/not-found')
                     ->toResponse($request)
                     ->setStatusCode(404);
+            }
+
+            if ($response->getStatusCode() === 429 && $request->inertia() && ! $request->isMethod('GET')) {
+                Inertia::flash('toast', ['type' => 'error', 'message' => 'Too many tries. Please wait a minute and try again.']);
+
+                return back(303);
             }
 
             return $response;

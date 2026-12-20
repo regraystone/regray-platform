@@ -5,6 +5,7 @@ import {
     errorProps,
     primaryButtonClass,
 } from '@/components/auth/fields';
+import PasswordLink from '@/components/password-link';
 import { Spinner } from '@/components/ui/spinner';
 import { store } from '@/routes/password/confirm';
 
@@ -42,6 +43,7 @@ export default function ConfirmPassword() {
                             {processing && <Spinner />}
                             Confirm password
                         </button>
+                        <PasswordLink />
                     </>
                 )}
             </Form>

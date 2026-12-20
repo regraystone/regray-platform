@@ -7,11 +7,13 @@ import {
     House,
     MessageCircleMore,
     Target,
+    UserRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as marketing from '@/routes/marketing';
 import * as sales from '@/routes/sales';
+import { show as profile } from '@/routes/profile';
 import { calendar, inbox } from '@/routes/staff';
 
 export type MenuItem = {
@@ -37,6 +39,19 @@ const calendarItem: MenuItem = {
     href: calendar(),
     icon: CalendarDays,
     pages: ['staff/calendar'],
+};
+
+/** Last in every menu, as in Regray. Everything under the Profile hub belongs to it. */
+const profileItem: MenuItem = {
+    title: 'Profile',
+    href: profile(),
+    icon: UserRound,
+    pages: [
+        'settings/index',
+        'settings/menu',
+        'settings/profile',
+        'settings/security',
+    ],
 };
 
 const marketingMenu: MenuItem[] = [
@@ -73,6 +88,7 @@ const marketingMenu: MenuItem[] = [
     },
     calendarItem,
     inboxItem,
+    profileItem,
 ];
 
 const salesMenu: MenuItem[] = [
@@ -98,6 +114,7 @@ const salesMenu: MenuItem[] = [
         count: 'visits',
     },
     inboxItem,
+    profileItem,
 ];
 
 /** The menu of a role. One whose own pages are not built yet gets what all staff share. */
@@ -117,6 +134,7 @@ export function menuFor(role: string | null | undefined): MenuItem[] {
                 },
                 calendarItem,
                 inboxItem,
+                profileItem,
             ];
     }
 }

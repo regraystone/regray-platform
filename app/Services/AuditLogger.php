@@ -47,6 +47,8 @@ class AuditLogger
         return match (true) {
             $value === null => null,
             $value instanceof BackedEnum => (string) $value->value,
+            // Otherwise false would be stored as an empty string.
+            is_bool($value) => $value ? '1' : '0',
             is_scalar($value) || $value instanceof \Stringable => (string) $value,
             default => (string) json_encode($value),
         };
