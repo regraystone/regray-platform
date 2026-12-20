@@ -4,12 +4,14 @@ import {
     FileText,
     MessageCircleMore,
     Plus,
+    Search,
     UserRound,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AssignVisitForm } from '@/components/staff/assign-visit-form';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { QualifyForm } from '@/components/staff/qualify-form';
+import { Select } from '@/components/staff/select';
 import { ShowMore } from '@/components/staff/show-more';
 import {
     ActionBar,
@@ -17,11 +19,11 @@ import {
     dialogClass,
     dialogTitleClass,
     EmptyRow,
+    Field,
+    inputClass,
     PageHead,
     Panel,
     staffButton,
-    tabClass,
-    TabCount,
     thClass,
 } from '@/components/staff/ui';
 import {
@@ -54,8 +56,8 @@ type ToQualify = {
 
 type Props = {
     unclaimed: UnclaimedLead[];
-    tab: Tab;
-    counts: Record<Tab, number>;
+    filters: { q: string; status: Tab };
+    total: number;
     leads: LeadRow[];
     qualify: ToQualify | null;
     salesPeople: StaffOption[];
@@ -76,8 +78,8 @@ const statusTones: Record<LeadRow['status'], Tone> = {
     lost: 'rose',
 };
 
-const tabs: [Tab, string][] = [
-    ['mine', 'My leads'],
+const statuses: [Tab, string][] = [
+    ['mine', 'Claimed'],
     ['qualified', 'Qualified'],
     ['lost', 'Lost'],
 ];
@@ -137,14 +139,35 @@ function QualifyDialog({
 
 export default function Leads({
     unclaimed,
-    tab,
-    counts,
+    filters,
+    total,
     leads,
     qualify,
     salesPeople,
     draftsmen,
     visitsToAssign,
 }: Props) {
+    const tab = filters.status;
+    const [search, setSearch] = useState(filters.q);
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+    useEffect(() => () => clearTimeout(timer.current), []);
+
+    const filter = (changes: Partial<typeof filters>) => {
+        const next = { ...filters, q: search, ...changes };
+
+        router.get(
+            leadsPage({
+                query: {
+                    ...(next.q ? { q: next.q } : {}),
+                    ...(next.status === 'mine' ? {} : { status: next.status }),
+                },
+            }).url,
+            {},
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     const record = (
         <>
             <Plus aria-hidden={true} className="size-4" />
@@ -262,29 +285,47 @@ export default function Leads({
                         Claimed by you
                     </h2>
                     <div className="max-lg:order-none">
-                        <nav
-                            aria-label="Your leads"
-                            className="flex gap-2 overflow-x-auto lg:gap-1 lg:border-b lg:border-neutral-200"
-                        >
-                            {tabs.map(([key, label]) => (
-                                <Link
-                                    key={key}
-                                    href={leadsPage({
-                                        query:
-                                            key === 'mine' ? {} : { tab: key },
-                                    })}
-                                    preserveScroll
-                                    preserveState
-                                    aria-current={
-                                        tab === key ? 'page' : undefined
+                        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[2fr_1fr]">
+                            <div className="relative lg:self-end">
+                                <Search
+                                    aria-hidden={true}
+                                    className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+                                />
+                                <input
+                                    type="search"
+                                    value={search}
+                                    placeholder="Search by client or inquiry number"
+                                    aria-label="Search your leads"
+                                    onChange={(event) => {
+                                        const q = event.target.value;
+                                        setSearch(q);
+                                        clearTimeout(timer.current);
+                                        timer.current = setTimeout(
+                                            () => filter({ q }),
+                                            300,
+                                        );
+                                    }}
+                                    className={cn(inputClass, 'pl-10')}
+                                />
+                            </div>
+                            <Field id="lead-status" label="Status">
+                                <Select
+                                    id="lead-status"
+                                    value={tab}
+                                    onChange={(event) =>
+                                        filter({
+                                            status: event.target.value as Tab,
+                                        })
                                     }
-                                    className={tabClass(tab === key)}
                                 >
-                                    {label}
-                                    <TabCount count={counts[key]} />
-                                </Link>
-                            ))}
-                        </nav>
+                                    {statuses.map(([value, label]) => (
+                                        <option key={value} value={value}>
+                                            {label}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                        </div>
 
                         <table className="mt-5 hidden w-full table-fixed border-collapse lg:table">
                             <thead>
@@ -369,14 +410,15 @@ export default function Leads({
                         </table>
                         {leads.length === 0 && (
                             <div className="max-lg:mt-3 max-lg:rounded-md max-lg:border max-lg:border-neutral-200">
-                                <EmptyRow>{emptyText[tab]}</EmptyRow>
+                                <EmptyRow>
+                                    {filters.q
+                                        ? 'No lead matches. Try another search or status.'
+                                        : emptyText[tab]}
+                                </EmptyRow>
                             </div>
                         )}
                         <div className="hidden lg:block">
-                            <ShowMore
-                                shown={leads.length}
-                                total={counts[tab]}
-                            />
+                            <ShowMore shown={leads.length} total={total} />
                         </div>
                     </div>
                 </div>
@@ -422,7 +464,7 @@ export default function Leads({
                                 </li>
                             ))}
                         </ul>
-                        <ShowMore shown={leads.length} total={counts[tab]} />
+                        <ShowMore shown={leads.length} total={total} />
                     </div>
                 )}
             </section>

@@ -12,8 +12,6 @@ import {
     inputClass,
     PageHead,
     staffButton,
-    tabClass,
-    TabCount,
     thClass,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
@@ -25,8 +23,6 @@ import type {
     StatusBadge,
     UnclaimedLead,
 } from '@/types/marketing';
-
-type Tab = 'open' | 'completed' | 'cancelled';
 
 type Row = {
     reference: string;
@@ -42,8 +38,6 @@ type Filters = { q: string; status: string | null; sales: number | null };
 
 type Props = {
     unclaimed: (UnclaimedLead & { reference: string })[];
-    tab: Tab;
-    counts: Record<Tab, number>;
     filters: Filters;
     statuses: Option[];
     salesPeople: StaffOption[];
@@ -51,16 +45,8 @@ type Props = {
     inquiries: Row[];
 };
 
-const tabs: [Tab, string][] = [
-    ['open', 'Open'],
-    ['completed', 'Completed'],
-    ['cancelled', 'Cancelled'],
-];
-
 export default function Inquiries({
     unclaimed,
-    tab,
-    counts,
     filters,
     statuses,
     salesPeople,
@@ -78,7 +64,6 @@ export default function Inquiries({
         router.get(
             inquiriesPage({
                 query: {
-                    ...(tab === 'open' ? {} : { tab }),
                     ...(next.q ? { q: next.q } : {}),
                     ...(next.status ? { status: next.status } : {}),
                     ...(next.sales ? { sales: next.sales } : {}),
@@ -104,6 +89,21 @@ export default function Inquiries({
             }}
             className={cn(inputClass, className)}
         />
+    );
+
+    const statusSelect = (id: string) => (
+        <Select
+            id={id}
+            value={filters.status ?? ''}
+            onChange={(event) => filter({ status: event.target.value || null })}
+        >
+            <option value="">All open</option>
+            {statuses.map((status) => (
+                <option key={status.value} value={status.value}>
+                    {status.label}
+                </option>
+            ))}
+        </Select>
     );
 
     const action = (row: Row) => (
@@ -190,48 +190,18 @@ export default function Inquiries({
                 {searchInput('search-phone', 'min-h-12 pl-10')}
             </div>
 
-            <nav
-                aria-label="Inquiries by stage"
-                className="flex gap-2 overflow-x-auto lg:gap-1 lg:border-b lg:border-neutral-200"
-            >
-                {tabs.map(([key, label]) => (
-                    <Link
-                        key={key}
-                        href={inquiriesPage({
-                            query: key === 'open' ? {} : { tab: key },
-                        })}
-                        onSuccess={() => setSearch('')}
-                        preserveScroll
-                        preserveState
-                        aria-current={tab === key ? 'page' : undefined}
-                        className={tabClass(tab === key)}
-                    >
-                        {label}
-                        <TabCount count={counts[key]} />
-                    </Link>
-                ))}
-            </nav>
+            <div className="lg:hidden">
+                <Field id="status-phone" label="Status">
+                    {statusSelect('status-phone')}
+                </Field>
+            </div>
 
             <div className="my-6 hidden grid-cols-[5fr_3fr_3fr] gap-4 lg:grid">
                 <Field id="search" label="Search">
                     {searchInput('search', '')}
                 </Field>
                 <Field id="status" label="Status">
-                    <Select
-                        id="status"
-                        disabled={tab !== 'open'}
-                        value={filters.status ?? ''}
-                        onChange={(event) =>
-                            filter({ status: event.target.value || null })
-                        }
-                    >
-                        <option value="">All statuses</option>
-                        {statuses.map((status) => (
-                            <option key={status.value} value={status.value}>
-                                {status.label}
-                            </option>
-                        ))}
-                    </Select>
+                    {statusSelect('status')}
                 </Field>
                 <Field id="sales" label="Sales person">
                     <Select
@@ -258,9 +228,7 @@ export default function Inquiries({
                     <EmptyRow>
                         {filtered
                             ? 'No inquiry matches. Try another search or filter.'
-                            : tab === 'open'
-                              ? 'No open inquiries. Claim a lead, or record one for a client.'
-                              : `No ${tab} inquiries yet.`}
+                            : 'No open inquiries. Claim a lead, or record one for a client.'}
                     </EmptyRow>
                 ) : (
                     <>

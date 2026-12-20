@@ -121,4 +121,18 @@ class Lead extends Model
         $query->whereHas('latestInquiry', fn (Builder $inquiry) => $inquiry
             ->whereHas('decision', fn (Builder $row) => $row->where('decision', $decision)));
     }
+
+    /**
+     * By client or inquiry reference.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSearch(Builder $query, string $text): void
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+
+        $query->where(fn (Builder $any) => $any
+            ->whereHas('client', fn (Builder $client) => $client->where('full_name', 'ilike', $like))
+            ->orWhereHas('inquiries', fn (Builder $inquiry) => $inquiry->where('reference', 'ilike', $like)));
+    }
 }

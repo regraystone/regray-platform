@@ -9,8 +9,6 @@ import {
     Field,
     inputClass,
     PageHead,
-    TabCount,
-    tabClass,
     thClass,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
@@ -19,28 +17,16 @@ import { show } from '@/routes/sales/inquiries';
 import type { Option } from '@/types/marketing';
 import type { SalesInquiryRow } from '@/types/sales';
 
-type Tab = 'open' | 'completed' | 'cancelled';
-
 type Filters = { q: string; status: string | null };
 
 type Props = {
-    tab: Tab;
-    counts: Record<Tab, number>;
     filters: Filters;
     statuses: Option[];
     total: number;
     inquiries: SalesInquiryRow[];
 };
 
-const tabs: [Tab, string][] = [
-    ['open', 'Open'],
-    ['completed', 'Completed'],
-    ['cancelled', 'Cancelled'],
-];
-
 export default function Inquiries({
-    tab,
-    counts,
     filters,
     statuses,
     total,
@@ -57,7 +43,6 @@ export default function Inquiries({
         router.get(
             inquiriesPage({
                 query: {
-                    ...(tab === 'open' ? {} : { tab }),
                     ...(next.q ? { q: next.q } : {}),
                     ...(next.status ? { status: next.status } : {}),
                 },
@@ -85,28 +70,6 @@ export default function Inquiries({
                 The inquiries Marketing assigned to you.
             </PageHead>
 
-            <nav
-                aria-label="Inquiries by stage"
-                className="flex gap-2 overflow-x-auto lg:gap-1 lg:border-b lg:border-neutral-200"
-            >
-                {tabs.map(([key, label]) => (
-                    <Link
-                        key={key}
-                        href={inquiriesPage({
-                            query: key === 'open' ? {} : { tab: key },
-                        })}
-                        onSuccess={() => setSearch('')}
-                        preserveScroll
-                        preserveState
-                        aria-current={tab === key ? 'page' : undefined}
-                        className={tabClass(tab === key)}
-                    >
-                        {label}
-                        <TabCount count={counts[key]} />
-                    </Link>
-                ))}
-            </nav>
-
             <div className="flex flex-col gap-4 lg:my-6 lg:grid lg:grid-cols-[2fr_1fr]">
                 <div className="relative lg:self-end">
                     <Search
@@ -130,24 +93,22 @@ export default function Inquiries({
                         className={cn(inputClass, 'pl-10')}
                     />
                 </div>
-                {tab === 'open' && (
-                    <Field id="status" label="Status">
-                        <Select
-                            id="status"
-                            value={filters.status ?? ''}
-                            onChange={(event) =>
-                                filter({ status: event.target.value || null })
-                            }
-                        >
-                            <option value="">All statuses</option>
-                            {statuses.map((status) => (
-                                <option key={status.value} value={status.value}>
-                                    {status.label}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                )}
+                <Field id="status" label="Status">
+                    <Select
+                        id="status"
+                        value={filters.status ?? ''}
+                        onChange={(event) =>
+                            filter({ status: event.target.value || null })
+                        }
+                    >
+                        <option value="">All open</option>
+                        {statuses.map((status) => (
+                            <option key={status.value} value={status.value}>
+                                {status.label}
+                            </option>
+                        ))}
+                    </Select>
+                </Field>
             </div>
 
             <div className="rounded-md border border-neutral-200">
@@ -155,9 +116,7 @@ export default function Inquiries({
                     <EmptyRow>
                         {filters.q || filters.status
                             ? 'No inquiry matches. Try another search or status.'
-                            : tab === 'open'
-                              ? 'No open inquiries. Marketing assigns them to you.'
-                              : `No ${tab} inquiries yet.`}
+                            : 'No open inquiries. Marketing assigns them to you.'}
                     </EmptyRow>
                 ) : (
                     <>
