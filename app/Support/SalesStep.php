@@ -49,7 +49,7 @@ final readonly class SalesStep
 
         $step = match ($visit?->state()) {
             SiteVisitState::Waiting => new self('The client confirms the site visit'),
-            SiteVisitState::AnotherDate => new self('Pick another date for the site visit', true),
+            SiteVisitState::AnotherDate, SiteVisitState::Passed => new self('Pick another date for the site visit', true),
             SiteVisitState::Confirmed => $visit->starts_at->isFuture()
                 ? new self('Site visit on '.LocalTime::day($visit->starts_at), true)
                 : new self('Mark the site visit', true),

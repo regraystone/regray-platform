@@ -19,8 +19,11 @@ const looks = {
     showroom: 'border-neutral-900 bg-neutral-900 text-neutral-50',
     site: 'border-sky-300 bg-sky-100 text-sky-900',
     waiting: 'border-dashed border-neutral-900 bg-white text-neutral-950',
+    another_date: 'border-dashed border-amber-500 bg-amber-50 text-amber-800',
     mark: 'border-amber-500 bg-amber-50 text-amber-800',
     done: 'border-neutral-200 bg-neutral-100 text-neutral-600',
+    passed: 'border-dashed border-neutral-300 bg-neutral-50 text-neutral-600',
+    target: 'border-green-200 bg-green-50 text-green-700',
 };
 
 const look = (visit: CalendarVisit): keyof typeof looks =>
@@ -28,17 +31,23 @@ const look = (visit: CalendarVisit): keyof typeof looks =>
 
 const states: Record<CalendarVisit['state'], string> = {
     waiting: 'waiting for an answer',
+    another_date: 'another date asked',
     confirmed: 'confirmed',
     mark: 'to mark',
     done: 'done',
+    passed: 'not confirmed in time',
+    target: 'asked for by the client',
 };
 
 const legend: [keyof typeof looks, string][] = [
     ['showroom', 'Showroom visit'],
     ['site', 'Site visit'],
     ['waiting', 'Waiting for an answer'],
+    ['another_date', 'Another date asked'],
     ['mark', 'To mark'],
     ['done', 'Done'],
+    ['passed', 'Not confirmed in time'],
+    ['target', 'Target date'],
 ];
 
 /** Puts visits at the same time beside each other. */
@@ -85,10 +94,10 @@ function columns(
     return placed;
 }
 
-/** Showroom and site visits by day, week or month. On a phone it is a list. */
+/** Visits and target dates by day, week, two weeks or month. On a phone it is a list. */
 export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
     const { view, days, title, today } = calendar;
-    const [kind, setKind] = useState<'all' | 'showroom' | 'site'>('all');
+    const [kind, setKind] = useState<'all' | CalendarVisit['kind']>('all');
     const visits = calendar.visits.filter(
         (visit) => kind === 'all' || visit.kind === kind,
     );
@@ -170,17 +179,19 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                         [
                             ['day', 'Day'],
                             ['week', 'Week'],
+                            ['weeks', 'Two weeks'],
                             ['month', 'Month'],
                         ],
                         view,
                         (next) => go({ view: next }),
                     )}
                     {toggle(
-                        'Kind of visit',
+                        'Show',
                         [
                             ['all', 'All'],
                             ['showroom', 'Showroom'],
                             ['site', 'Site'],
+                            ['target', 'Target date'],
                         ],
                         kind,
                         setKind,
@@ -195,6 +206,8 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                         visits={visits}
                         onDay={(day) => go({ view: 'day', day })}
                     />
+                ) : view === 'weeks' ? (
+                    <InquiryGrid days={days} visits={visits} />
                 ) : (
                     <HourGrid days={days} visits={visits} />
                 )}
@@ -262,11 +275,13 @@ function VisitLink({
 
 function HourGrid({
     days,
-    visits,
+    visits: all,
 }: {
     days: CalendarDay[];
     visits: CalendarVisit[];
 }) {
+    const visits = all.filter((visit) => visit.kind !== 'target');
+    const targets = all.filter((visit) => visit.kind === 'target');
     const from = Math.min(
         FROM,
         ...visits.map((visit) => Math.floor(visit.start / 60)),
@@ -307,6 +322,40 @@ function HourGrid({
                     </div>
                 ))}
             </div>
+            {targets.length > 0 && (
+                <div className="grid border-t border-neutral-200" style={grid}>
+                    <span />
+                    {days.map((day) => (
+                        <div
+                            key={day.date}
+                            className={cn(
+                                'flex min-w-0 flex-col gap-1 border-l border-neutral-200 p-[3px]',
+                                day.is_today && 'bg-neutral-100',
+                            )}
+                        >
+                            {targets
+                                .filter((target) => target.day === day.date)
+                                .map((target) => (
+                                    <VisitLink
+                                        key={target.key}
+                                        visit={target}
+                                        className={cn(
+                                            'block overflow-hidden rounded border px-1.5 py-1 text-xs/[1.3]',
+                                            looks.target,
+                                        )}
+                                    >
+                                        <span className="block">
+                                            {target.time}
+                                        </span>
+                                        <strong className="block font-semibold">
+                                            {target.client}
+                                        </strong>
+                                    </VisitLink>
+                                ))}
+                        </div>
+                    ))}
+                </div>
+            )}
             <div
                 className="grid border-t-2 border-neutral-200"
                 style={{ ...grid, height: hours.length * HOUR }}
@@ -392,6 +441,107 @@ function HourGrid({
     );
 }
 
+/** What a bar says where there is little room. */
+const short: Record<CalendarVisit['kind'], string> = {
+    showroom: 'Showroom',
+    site: 'Site visit',
+    target: 'Target',
+};
+
+/** Two weeks, with a row for each inquiry. A visit with no inquiry yet goes under its client. */
+function InquiryGrid({
+    days,
+    visits,
+}: {
+    days: CalendarDay[];
+    visits: CalendarVisit[];
+}) {
+    const rows = new Map<string, CalendarVisit[]>();
+
+    for (const visit of visits) {
+        const name = visit.reference ?? visit.client;
+        rows.set(name, [...(rows.get(name) ?? []), visit]);
+    }
+
+    const grid = {
+        gridTemplateColumns: `170px repeat(${days.length}, minmax(0, 1fr))`,
+    };
+    const shade = (day: CalendarDay) =>
+        day.is_today
+            ? 'bg-neutral-100'
+            : (day.is_sunday || day.holiday) && 'bg-neutral-50';
+
+    return (
+        <div className="overflow-x-auto">
+            <div className="min-w-[960px]">
+                <div className="grid" style={grid}>
+                    <span />
+                    {days.map((day) => (
+                        <p
+                            key={day.date}
+                            title={day.holiday ?? undefined}
+                            className={cn(
+                                'border-l border-neutral-200 py-2 text-center text-xs font-semibold text-quiet',
+                                shade(day),
+                                day.holiday && 'text-rose-700',
+                            )}
+                        >
+                            {day.weekday} {day.number}
+                        </p>
+                    ))}
+                </div>
+                {rows.size === 0 && (
+                    <p className="border-t border-neutral-200 px-5 py-6 text-sm text-quiet">
+                        Nothing in these two weeks.
+                    </p>
+                )}
+                {[...rows].map(([name, own]) => (
+                    <div
+                        key={name}
+                        className="grid min-h-[52px] items-center border-t border-neutral-200"
+                        style={grid}
+                    >
+                        <div className="min-w-0 px-5 py-2">
+                            <p className="truncate text-sm font-semibold">
+                                {name}
+                            </p>
+                            <p className="truncate text-[13px] text-quiet">
+                                {own[0].reference
+                                    ? own[0].client
+                                    : 'No inquiry yet'}
+                            </p>
+                        </div>
+                        {days.map((day) => (
+                            <div
+                                key={day.date}
+                                className={cn(
+                                    'flex min-w-0 flex-col justify-center gap-1 self-stretch border-l border-neutral-200 px-0.5 py-2',
+                                    shade(day),
+                                )}
+                            >
+                                {own
+                                    .filter((visit) => visit.day === day.date)
+                                    .map((visit) => (
+                                        <VisitLink
+                                            key={visit.key}
+                                            visit={visit}
+                                            className={cn(
+                                                'block truncate rounded border px-0.5 py-1 text-center text-[11px] font-medium',
+                                                looks[look(visit)],
+                                            )}
+                                        >
+                                            {short[visit.kind]}
+                                        </VisitLink>
+                                    ))}
+                            </div>
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 function MonthGrid({
     days,
     visits,
@@ -456,7 +606,9 @@ function MonthGrid({
                                     looks[look(visit)],
                                 )}
                             >
-                                {visit.time.replace(/ [AP]M$/, '')}{' '}
+                                {visit.kind === 'target'
+                                    ? short.target
+                                    : visit.time.replace(/ [AP]M$/, '')}{' '}
                                 {visit.client}
                             </VisitLink>
                         ))}
@@ -476,7 +628,7 @@ function MonthGrid({
     );
 }
 
-/** The same visits as a list, for a phone. */
+/** The same as a list, for a phone. */
 function Agenda({
     days,
     visits,
@@ -491,7 +643,7 @@ function Agenda({
     if (used.length === 0) {
         return (
             <p className="px-4 py-6 text-sm text-quiet lg:hidden">
-                No visits in this time.
+                Nothing in this time.
             </p>
         );
     }

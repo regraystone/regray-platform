@@ -83,7 +83,7 @@ class WorkNotifier
         $this->tellClient($inquiry, $by, $kind, 'Confirm your site visit', "Our team would like to visit on {$when}. Confirm it, or ask for another date.");
     }
 
-    public function siteVisitCancelled(SiteVisit $visit, User $by, string $reason): void
+    public function siteVisitCancelled(SiteVisit $visit, ?User $by, string $reason): void
     {
         $inquiry = $visit->inquiry;
         $when = LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at);
@@ -283,7 +283,7 @@ class WorkNotifier
             ->each(fn (User $user) => $user->notify(new WorkNotice($kind, $title, $body, $this->inquiryUrl($user, $inquiry), "inquiry:{$inquiry->id}")));
     }
 
-    private function tellClient(Inquiry $inquiry, User $by, string $kind, string $title, string $body): void
+    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body): void
     {
         $client = $inquiry->client->user;
 

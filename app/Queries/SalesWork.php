@@ -58,6 +58,23 @@ class SalesWork
             ->whereHas('response', fn (Builder $response) => $response->where('decision', SiteVisitDecision::Confirmed));
     }
 
+    /**
+     * Site visits that need a new date: the client asked for one, or did not
+     * answer in time. One that was booked again is left out.
+     *
+     * @return Builder<SiteVisit>
+     */
+    public function siteVisitsToMove(User $user): Builder
+    {
+        return $this->siteVisits($user)
+            ->open()
+            ->whereIn('id', SiteVisit::query()->selectRaw('max(id)')->groupBy('inquiry_id'))
+            ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::inNegotiation()))
+            ->where(fn (Builder $any) => $any
+                ->whereHas('response', fn (Builder $response) => $response->where('decision', SiteVisitDecision::AnotherDate))
+                ->orWhere(fn (Builder $passed) => $passed->where('starts_at', '<=', now())->whereDoesntHave('response')));
+    }
+
     /** @return Builder<ShowroomBooking> */
     public function showroomVisits(User $user): Builder
     {
@@ -81,7 +98,7 @@ class SalesWork
     {
         return [
             'inquiries' => $this->openInquiries($user)->count(),
-            'visits' => $this->visitsToAnswer($user)->count() + $this->visitsToMark($user)->count() + $this->siteVisitsToMark($user)->count(),
+            'visits' => $this->visitsToAnswer($user)->count() + $this->visitsToMark($user)->count() + $this->siteVisitsToMark($user)->count() + $this->siteVisitsToMove($user)->count(),
             'inbox' => $this->unread->total($user),
         ];
     }

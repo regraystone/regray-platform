@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** A sales person's showroom and site visits. */
+/** A sales person's calendar: their visits, and the target dates of their inquiries. */
 class VisitController extends Controller
 {
     private const array SITE = ['inquiry.client', 'inquiry.staff.user', 'inquiry.address.barangay.city.province', 'response'];
@@ -28,10 +28,11 @@ class VisitController extends Controller
     public function index(Request $request, SalesWork $work, CalendarPresenter $calendar): Response
     {
         $user = $request->user();
+        $toMove = $work->siteVisitsToMove($user)->pluck('id');
 
         return Inertia::render('sales/visits', [
             'calendar' => $calendar->present($request),
-            'answer' => $work->visitsToAnswer($user)->with(['lead.client', 'lead.owner', 'lead.latestInquiry'])->get()
+            'answer' => $work->visitsToAnswer($user)->with(['lead.client', 'lead.owner', 'lead.inquiries.staff.user'])->get()
                 ->map(fn (ShowroomBooking $visit): array => $this->toAnswer($visit, $user)),
             'mark' => [
                 ...$work->visitsToMark($user)->with(['lead.client'])->get()->map(fn (ShowroomBooking $visit): array => [
@@ -47,17 +48,17 @@ class VisitController extends Controller
                     'when' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).", site visit, {$visit->inquiry->reference}",
                 ]),
             ],
-            // Ones waiting for the client, and ones to move to the date they asked for.
+            // Ones on their way, and ones that need a new date.
             'sites' => $work->siteVisits($user)->open()->with(self::SITE)->get()
-                ->filter(fn (SiteVisit $visit): bool => SiteVisitService::isOpen($visit) && ! $visit->canBeMarkedVisited())
-                ->map(fn (SiteVisit $visit): array => SalesInquiryPresenter::visit($visit))
+                ->filter(fn (SiteVisit $visit): bool => $toMove->contains($visit->id) || SiteVisitService::isComing($visit))
+                ->map(fn (SiteVisit $visit): array => [...SalesInquiryPresenter::visit($visit), 'can_change' => true])
                 ->values(),
-            'next' => $work->showroomVisits($user)->where('status', BookingStatus::Confirmed)->where('starts_at', '>', now())->with(['lead.client', 'lead.latestInquiry'])->limit(5)->get()
+            'next' => $work->showroomVisits($user)->where('status', BookingStatus::Confirmed)->where('starts_at', '>', now())->with(['lead.client', 'lead.inquiries.staff.user'])->limit(5)->get()
                 ->map(fn (ShowroomBooking $visit): array => [
                     'id' => $visit->id,
                     'client' => $visit->lead->client->full_name,
                     'when' => LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at),
-                    'note' => 'Showroom visit'.($visit->lead->latestInquiry === null ? '' : ", {$visit->lead->latestInquiry->reference}"),
+                    'note' => 'Showroom visit'.($visit->inquiry() === null ? '' : ", {$visit->inquiry()->reference}"),
                 ]),
             'times' => SiteVisitRequest::startTimes(),
             'durations' => SiteVisitController::durations(),
@@ -113,7 +114,7 @@ class VisitController extends Controller
             'id' => $visit->id,
             'client' => $visit->lead->client->full_name,
             'when' => LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at),
-            'inquiry' => $visit->lead->latestInquiry?->reference,
+            'inquiry' => $visit->inquiry()?->reference,
             'notes' => $visit->notes,
             'owner' => $visit->lead->owner?->name,
             'assigned' => $visit->assigned_at === null ? null : LocalTime::since($visit->assigned_at),

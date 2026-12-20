@@ -28,7 +28,7 @@ use Inertia\Response;
 
 class VisitController extends Controller
 {
-    private const array LOADS = ['lead.client', 'lead.latestInquiry', 'sales', 'responses.sales'];
+    private const array LOADS = ['lead.client', 'lead.inquiries.staff.user', 'sales', 'responses.sales'];
 
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {

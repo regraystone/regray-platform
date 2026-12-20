@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The visits a staff member may see, by day, week or month. */
+/** The visits and target dates a staff member may see, by day, week, two weeks or month. */
 class CalendarController extends Controller
 {
     public function __invoke(Request $request, CalendarPresenter $calendar): Response

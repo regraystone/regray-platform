@@ -107,7 +107,7 @@ const salesMenu: MenuItem[] = [
         pages: ['sales/quotations', 'sales/quotation', 'sales/new-quotation'],
     },
     {
-        title: 'Visits',
+        title: 'Calendar',
         href: sales.visits(),
         icon: Calendar,
         pages: ['sales/visits', 'sales/book-site-visit', 'staff/calendar'],

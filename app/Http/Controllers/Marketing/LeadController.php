@@ -52,7 +52,7 @@ class LeadController extends Controller
             ->whereHas('lead', fn ($lead) => $lead->where('owner_id', $user->id))
             ->where('status', BookingStatus::Pending)
             ->where('starts_at', '>', now())
-            ->with(['lead.client', 'lead.latestInquiry', 'sales', 'responses.sales'])
+            ->with(['lead.client', 'lead.inquiries.staff.user', 'sales', 'responses.sales'])
             ->orderBy('starts_at')
             ->get();
 
