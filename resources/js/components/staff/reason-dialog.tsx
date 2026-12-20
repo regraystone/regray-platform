@@ -43,6 +43,8 @@ export function ReasonDialog({
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
+                        // The modal sits inside other forms in the React tree, and React passes submit up through portals.
+                        event.stopPropagation();
                         form.submit(action, {
                             preserveScroll: true,
                             onSuccess: () => setOpen(false),
