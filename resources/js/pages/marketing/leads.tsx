@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Calendar,
     FileText,
@@ -10,9 +10,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { AssignVisitForm } from '@/components/staff/assign-visit-form';
 import { ClaimButton } from '@/components/staff/claim-button';
+import { Paging } from '@/components/staff/paging';
 import { QualifyForm } from '@/components/staff/qualify-form';
 import { Select } from '@/components/staff/select';
-import { ShowMore } from '@/components/staff/show-more';
 import {
     ActionBar,
     Badge,
@@ -32,11 +32,12 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
+import { cn, withQuery } from '@/lib/utils';
 import { leads as leadsPage } from '@/routes/marketing';
 import { create } from '@/routes/marketing/inquiries';
 import type {
     LeadRow,
+    Paging as PagingData,
     StaffOption,
     Tone,
     UnclaimedLead,
@@ -57,7 +58,7 @@ type ToQualify = {
 type Props = {
     unclaimed: UnclaimedLead[];
     filters: { q: string; status: Tab };
-    total: number;
+    paging: PagingData;
     leads: LeadRow[];
     qualify: ToQualify | null;
     salesPeople: StaffOption[];
@@ -100,6 +101,7 @@ function QualifyDialog({
     salesPeople: StaffOption[];
     draftsmen: StaffOption[];
 }) {
+    const { url } = usePage();
     const [open, setOpen] = useState(true);
 
     return (
@@ -110,7 +112,7 @@ function QualifyDialog({
 
                 if (!next) {
                     router.get(
-                        leadsPage(),
+                        withQuery(url, { inquiry: null }),
                         {},
                         { preserveScroll: true, replace: true },
                     );
@@ -140,13 +142,14 @@ function QualifyDialog({
 export default function Leads({
     unclaimed,
     filters,
-    total,
+    paging,
     leads,
     qualify,
     salesPeople,
     draftsmen,
     visitsToAssign,
 }: Props) {
+    const { url } = usePage();
     const tab = filters.status;
     const [search, setSearch] = useState(filters.q);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -177,7 +180,12 @@ export default function Leads({
 
     const action = (lead: LeadRow) => (
         <Link
-            href={lead.next.url}
+            // Qualify opens over the list, so the page and search stay.
+            href={
+                lead.next.kind === 'decide' && lead.inquiry
+                    ? withQuery(url, { inquiry: lead.inquiry.reference })
+                    : lead.next.url
+            }
             preserveScroll={lead.next.kind === 'decide'}
             className={staffButton({
                 variant: lead.next.kind === 'decide' ? 'solid' : 'outline',
@@ -327,7 +335,10 @@ export default function Leads({
                             </Field>
                         </div>
 
-                        <table className="mt-5 hidden w-full table-fixed border-collapse lg:table">
+                        <table
+                            id="leads"
+                            className="mt-5 hidden w-full table-fixed border-collapse scroll-mt-20 lg:table"
+                        >
                             <thead>
                                 <tr className="border-b border-neutral-200">
                                     <th scope="col" className={thClass}>
@@ -418,7 +429,7 @@ export default function Leads({
                             </div>
                         )}
                         <div className="hidden lg:block">
-                            <ShowMore shown={leads.length} total={total} />
+                            <Paging paging={paging} list="leads" />
                         </div>
                     </div>
                 </div>
@@ -443,7 +454,10 @@ export default function Leads({
                 )}
 
                 {leads.length > 0 && (
-                    <div className="rounded-md border border-neutral-200 lg:hidden">
+                    <div
+                        id="leads-phone"
+                        className="scroll-mt-20 rounded-md border border-neutral-200 lg:hidden"
+                    >
                         <ul className="divide-y divide-neutral-200">
                             {leads.map((lead) => (
                                 <li
@@ -464,7 +478,7 @@ export default function Leads({
                                 </li>
                             ))}
                         </ul>
-                        <ShowMore shown={leads.length} total={total} />
+                        <Paging paging={paging} list="leads-phone" />
                     </div>
                 )}
             </section>

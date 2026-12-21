@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Queries\MarketingWork;
 use App\Queries\StaffPicker;
 use App\Services\LeadService;
+use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,19 +25,16 @@ use Inertia\Response;
 
 class LeadController extends Controller
 {
-    private const int PAGE = 10;
-
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {
         $user = $request->user();
         $status = in_array($request->query('status'), ['qualified', 'lost'], true) ? (string) $request->query('status') : 'mine';
         $search = trim($request->string('q')->toString());
-        $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
 
         $leads = $this->tab($user, $status)
             ->when($search !== '', fn (Builder $query) => $query->search($search));
 
-        $rows = $leads->clone()
+        $rows = Paging::of($leads
             ->with([
                 'client',
                 'latestInquiry.projects',
@@ -44,9 +42,7 @@ class LeadController extends Controller
                 'bookings' => fn ($booking) => $booking->whereIn('status', BookingStatus::upcoming())->orderBy('starts_at'),
             ])
             ->latest('claimed_at')
-            ->latest('id')
-            ->limit($show)
-            ->get();
+            ->latest('id'));
 
         $visits = ShowroomBooking::query()
             ->whereHas('lead', fn ($lead) => $lead->where('owner_id', $user->id))
@@ -61,8 +57,8 @@ class LeadController extends Controller
         return Inertia::render('marketing/leads', [
             'unclaimed' => $work->unclaimedLeads()->map(fn (Lead $lead): array => LeadPresenter::unclaimed($lead)),
             'filters' => ['q' => $search, 'status' => $status],
-            'total' => $leads->count(),
-            'leads' => $rows->map(fn (Lead $lead): array => LeadPresenter::row($lead)),
+            'paging' => Paging::present($rows),
+            'leads' => $rows->getCollection()->map(fn (Lead $lead): array => LeadPresenter::row($lead)),
             'qualify' => $qualify === null ? null : [
                 'reference' => $qualify->reference,
                 'title' => $qualify->title(),

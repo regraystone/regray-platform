@@ -2,8 +2,8 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Bell, FilePlus, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ClaimButton } from '@/components/staff/claim-button';
+import { Paging } from '@/components/staff/paging';
 import { Select } from '@/components/staff/select';
-import { ShowMore } from '@/components/staff/show-more';
 import {
     ActionBar,
     Badge,
@@ -19,6 +19,7 @@ import { inquiries as inquiriesPage, leads } from '@/routes/marketing';
 import { create, show } from '@/routes/marketing/inquiries';
 import type {
     Option,
+    Paging as PagingData,
     StaffOption,
     StatusBadge,
     UnclaimedLead,
@@ -41,7 +42,7 @@ type Props = {
     filters: Filters;
     statuses: Option[];
     salesPeople: StaffOption[];
-    total: number;
+    paging: PagingData;
     inquiries: Row[];
 };
 
@@ -50,7 +51,7 @@ export default function Inquiries({
     filters,
     statuses,
     salesPeople,
-    total,
+    paging,
     inquiries,
 }: Props) {
     const [search, setSearch] = useState(filters.q);
@@ -223,7 +224,10 @@ export default function Inquiries({
                 </Field>
             </div>
 
-            <div className="rounded-md border border-neutral-200">
+            <div
+                id="inquiries"
+                className="scroll-mt-20 rounded-md border border-neutral-200"
+            >
                 {inquiries.length === 0 ? (
                     <EmptyRow>
                         {filtered
@@ -328,8 +332,8 @@ export default function Inquiries({
                     </>
                 )}
             </div>
-            <div className="lg:mt-1 lg:[&>div]:px-0">
-                <ShowMore shown={inquiries.length} total={total} />
+            <div className="lg:mt-1 lg:[&>nav]:px-0">
+                <Paging paging={paging} list="inquiries" />
             </div>
 
             <ActionBar>

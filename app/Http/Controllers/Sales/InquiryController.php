@@ -14,6 +14,7 @@ use App\Queries\InquiryHistory;
 use App\Queries\SalesWork;
 use App\Services\InquiryService;
 use App\Services\SiteVisitService;
+use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,12 +26,9 @@ use Inertia\Response;
 /** The inquiries a sales person is assigned to. */
 class InquiryController extends Controller
 {
-    private const int PAGE = 10;
-
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
 
@@ -39,17 +37,13 @@ class InquiryController extends Controller
             // Completed and cancelled ones show only when asked for.
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()));
 
+        $rows = Paging::of($inquiries->with(SalesWork::STEP)->latest()->latest('id'));
+
         return Inertia::render('sales/inquiries', [
             'filters' => ['q' => $search, 'status' => $status?->value],
             'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
-            'total' => $inquiries->clone()->count(),
-            'inquiries' => $inquiries
-                ->with(SalesWork::STEP)
-                ->latest()
-                ->latest('id')
-                ->limit($show)
-                ->get()
-                ->map(fn (Inquiry $inquiry): array => InquiryPresenter::salesRow($inquiry)),
+            'paging' => Paging::present($rows),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => InquiryPresenter::salesRow($inquiry)),
         ]);
     }
 
