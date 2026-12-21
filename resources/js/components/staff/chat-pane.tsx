@@ -1,13 +1,14 @@
 import { router } from '@inertiajs/react';
 import { Bell, BellOff } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChatComposer } from '@/components/staff/chat-composer';
 import type { ComposerTarget } from '@/components/staff/chat-composer';
 import { MessageRow } from '@/components/staff/chat-message';
+import { MessagesSkeleton } from '@/components/staff/chat-skeleton';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { ConfirmDialog } from '@/components/staff/confirm-dialog';
-import { Badge, StaffButton } from '@/components/staff/ui';
+import { Badge } from '@/components/staff/ui';
 import { useTyping } from '@/hooks/use-typing';
 import { mute } from '@/routes/staff/inbox';
 import { destroy } from '@/routes/staff/messages';
@@ -25,6 +26,7 @@ export function ChatPane({
 }) {
     const { messages } = chat;
     const scroller = useRef<HTMLDivElement>(null);
+    const earlier = useRef<HTMLDivElement>(null);
     const drawn = useRef<{ first?: number; last?: number; height: number }>({
         height: 0,
     });
@@ -34,6 +36,7 @@ export function ChatPane({
     const { people, tell } = useTyping(chat.id);
     const first = messages[0]?.id;
     const last = messages.at(-1)?.id;
+    const count = messages.length;
     const lastIsMine = messages.at(-1)?.mine ?? false;
     const lastSeen = messages.findLast((message) => message.seen)?.id;
 
@@ -56,11 +59,42 @@ export function ChatPane({
 
         if (before.first !== first && before.last === last) {
             // Earlier messages were added on top: stay at the same message.
+            // The box has no overflow-anchor, or the browser would move it a second time.
             box.scrollTop += box.scrollHeight - before.height;
         }
 
         drawn.current = { first, last, height: box.scrollHeight };
     }, [first, last, lastIsMine]);
+
+    // Scrolling up to the oldest message fetches the ones before it.
+    useEffect(() => {
+        const box = scroller.current;
+        const top = earlier.current;
+
+        if (!box || !top) {
+            return;
+        }
+
+        let fetching = false;
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry.isIntersecting || fetching) {
+                    return;
+                }
+
+                fetching = true;
+                router.reload({
+                    data: { show: count + 50 },
+                    only: ['chat'],
+                    onFinish: () => (fetching = false),
+                });
+            },
+            { root: box, rootMargin: '200px 0px 0px' },
+        );
+        observer.observe(top);
+
+        return () => observer.disconnect();
+    }, [first, count, chat.more]);
 
     return (
         <section
@@ -115,21 +149,13 @@ export function ChatPane({
                 tabIndex={0}
                 role="log"
                 aria-label="Messages"
-                className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-6 outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset lg:px-6"
+                className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-6 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset lg:px-6"
             >
                 {chat.more && (
-                    <StaffButton
-                        variant="outline"
-                        size="small"
-                        className="shrink-0 self-center"
-                        onClick={() =>
-                            router.reload({
-                                data: { show: messages.length + 50 },
-                            })
-                        }
-                    >
-                        Show earlier messages
-                    </StaffButton>
+                    <div ref={earlier} className="flex shrink-0 flex-col gap-5">
+                        <p className="sr-only">Loading earlier messages</p>
+                        <MessagesSkeleton />
+                    </div>
                 )}
                 {messages.length === 0 && (
                     <p className="text-center text-[13px] text-quiet">

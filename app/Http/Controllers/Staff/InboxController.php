@@ -32,8 +32,11 @@ use Inertia\Response;
 
 class InboxController extends Controller
 {
-    /** How many messages a chat opens with, and how many more each "Show earlier" adds. */
+    /** How many messages a chat opens with, and how many more each scroll to the top adds. */
     private const int MESSAGES = 50;
+
+    /** shortcut: the most messages a chat shows, fetch by page when chats grow longer. */
+    private const int MOST_MESSAGES = 1000;
 
     public function index(Request $request, UnreadChats $work, ConversationService $conversations): Response
     {
@@ -173,7 +176,7 @@ class InboxController extends Controller
     /** @return array<string, mixed> */
     private function present(Conversation $chat, User $user, int $show): array
     {
-        $show = max(self::MESSAGES, min(1000, $show));
+        $show = max(self::MESSAGES, min(self::MOST_MESSAGES, $show));
         $messages = $chat->messages()->with(ChatPresenter::MESSAGE)->latest('id')->limit($show + 1)->get();
         $canSend = $user->can('send', $chat);
         $mine = $chat->members->firstWhere('user_id', $user->id);
@@ -195,7 +198,7 @@ class InboxController extends Controller
             'lead_id' => $lead?->id,
             'can_send' => $canSend,
             'muted' => $mine === null ? null : $mine->muted_at !== null,
-            'more' => $messages->count() > $show,
+            'more' => $show < self::MOST_MESSAGES && $messages->count() > $show,
             'messages' => $messages->take($show)->reverse()->values()->map(fn (Message $message): array => ChatPresenter::message($message, $user, $chat, $canSend)),
             'client' => $chat->type === ConversationType::Team ? $this->client($chat) : null,
             'group' => $chat->inquiry === null ? null : $this->group($chat, $chat->inquiry, $user),

@@ -4,6 +4,7 @@ use App\Enums\LeadSource;
 use App\Enums\Role;
 use App\Events\ConversationUpdated;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Services\ConversationService;
 use App\Services\LeadService;
 use Illuminate\Http\UploadedFile;
@@ -55,6 +56,25 @@ test('opening a chat reads it, except when a page refreshes itself in the backgr
 
     $this->actingAs($this->bea)->get($page, ['X-Background-Refresh' => '1'])->assertInertia(fn (Assert $inbox) => $inbox->where('staff.counts.inbox', 1)->where('groups.clients.0.unread', 1));
     $this->get($page)->assertInertia(fn (Assert $inbox) => $inbox->where('staff.counts.inbox', 0)->where('groups.clients.0.unread', 0));
+});
+
+test('a chat opens with its latest messages, and scrolling up brings the ones before them', function () {
+    $lead = leadOf($this->bea);
+    $chat = ($this->chatOf)($lead, 'Message 1');
+    $chat->messages()->createMany(array_map(fn (int $number): array => ['sender_id' => $lead->client->user_id, 'type' => Message::TEXT, 'body' => "Message {$number}"], range(2, 60)));
+    $open = fn (array $query = []) => $this->actingAs($this->bea)->get(route('staff.inbox', ['chat' => $chat->id, ...$query]));
+
+    $open()->assertInertia(fn (Assert $page) => $page->has('chat.messages', 50)->where('chat.messages.0.body', 'Message 11')->where('chat.messages.49.body', 'Message 60')->where('chat.more', true));
+    $open(['show' => 100])->assertInertia(fn (Assert $page) => $page->has('chat.messages', 60)->where('chat.messages.0.body', 'Message 1')->where('chat.more', false));
+});
+
+test('a chat at the most messages it can show offers no more', function () {
+    $lead = leadOf($this->bea);
+    $chat = ($this->chatOf)($lead);
+    Message::query()->insert(array_fill(0, 1000, ['conversation_id' => $chat->id, 'sender_id' => $lead->client->user_id, 'type' => Message::TEXT, 'body' => 'Hello', 'created_at' => now(), 'updated_at' => now()]));
+
+    $this->actingAs($this->bea)->get(route('staff.inbox', ['chat' => $chat->id, 'show' => 1050]))
+        ->assertInertia(fn (Assert $page) => $page->has('chat.messages', 1000)->where('chat.more', false));
 });
 
 test('a message goes live to the people in the chat only', function () {
