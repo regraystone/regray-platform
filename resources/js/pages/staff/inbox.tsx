@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChatDetails } from '@/components/staff/chat-details';
 import { ChatPane } from '@/components/staff/chat-pane';
+import { ChatSkeleton } from '@/components/staff/chat-skeleton';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { NewStaffChat } from '@/components/staff/new-staff-chat';
 import type { Colleague } from '@/components/staff/new-staff-chat';
@@ -58,12 +59,15 @@ function ChatLink({
     filter,
     active,
     unclaimed = false,
+    onOpening,
 }: {
     row: ChatRow;
     search: string;
     filter: Filter;
     active: boolean;
     unclaimed?: boolean;
+    /** Tells that the chat is being fetched, and when that has ended. */
+    onOpening: (row: ChatRow, isOpening: boolean) => void;
 }) {
     return (
         <li className="border-b border-neutral-200">
@@ -73,6 +77,8 @@ function ChatLink({
                 })}
                 preserveState
                 preserveScroll
+                onStart={() => onOpening(row, !active)}
+                onFinish={() => onOpening(row, false)}
                 aria-current={active ? 'true' : undefined}
                 className={cn(
                     'flex min-h-[72px] items-center gap-3 px-4 py-3.5 outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset lg:px-5',
@@ -162,6 +168,7 @@ export default function Inbox({
         (usePage().props.staff as StaffShared | null)?.role === 'Marketing';
     const [text, setText] = useState(search);
     const [details, setDetails] = useState(false);
+    const [opening, setOpening] = useState<ChatRow | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const chatId = chat?.id;
 
@@ -207,6 +214,15 @@ export default function Inbox({
                     filter={filter}
                     active={row.id === chatId}
                     unclaimed={unclaimed}
+                    onOpening={(picked, isOpening) =>
+                        setOpening((current) =>
+                            isOpening
+                                ? picked
+                                : current?.id === picked.id
+                                  ? null
+                                  : current,
+                        )
+                    }
                 />
             ))}
         </ul>
@@ -221,8 +237,8 @@ export default function Inbox({
             <Head title={chat ? `${chat.name}, Inbox` : 'Inbox'} />
             <div
                 className={cn(
-                    'pb-10 lg:w-[301px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-neutral-200 lg:pb-0',
-                    chat && 'hidden lg:block',
+                    'pb-10 lg:relative lg:w-[301px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-neutral-200 lg:pb-0',
+                    (chat || opening) && 'hidden lg:block',
                 )}
             >
                 <div className="flex flex-col gap-3.5 px-4 pt-5 pb-3 lg:border-b lg:border-neutral-200 lg:p-5">
@@ -248,7 +264,7 @@ export default function Inbox({
                     </div>
                     <nav
                         aria-label="Filter chats"
-                        className="flex flex-wrap gap-2"
+                        className="-mx-4 -my-1 flex gap-2 overflow-x-auto overflow-y-hidden px-4 py-1 lg:-mx-5 lg:px-5"
                     >
                         {filters.map((name) => (
                             <Link
@@ -274,7 +290,7 @@ export default function Inbox({
                                                 : 'outline',
                                         size: 'tap',
                                     }),
-                                    'lg:min-h-9 lg:py-1.5',
+                                    'shrink-0 lg:min-h-9 lg:py-1.5',
                                 )}
                             >
                                 {name}
@@ -324,7 +340,7 @@ export default function Inbox({
             {chat ? (
                 <div
                     key={chat.id}
-                    className="flex h-[calc(100dvh-60px)] min-w-0 flex-1 max-lg:relative lg:h-auto"
+                    className="relative flex h-[calc(100dvh-60px)] min-w-0 flex-1 lg:h-auto"
                 >
                     <ChatPane
                         chat={chat}
@@ -368,7 +384,18 @@ export default function Inbox({
                             )}
                         />
                     )}
+                    {opening && (
+                        <ChatSkeleton
+                            name={opening.name}
+                            className="absolute inset-0 z-10"
+                        />
+                    )}
                 </div>
+            ) : opening ? (
+                <ChatSkeleton
+                    name={opening.name}
+                    className="h-[calc(100dvh-60px)] lg:h-auto"
+                />
             ) : (
                 <div className="hidden flex-1 flex-col items-center justify-center gap-3 text-quiet lg:flex">
                     <MessageCircleMore
