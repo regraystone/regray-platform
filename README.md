@@ -58,13 +58,11 @@ The seeders add a test account: `test@example.com`, password `password`. Emails 
 
 Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, `sales@example.com`, `draftsman@example.com`, `owner@example.com` and a few more. Signing in as Marketing opens `/marketing`, and as Sales `/sales`. The draftsman has the inbox and the calendar. The owner has no pages yet, so a submitted quotation waits there.
 
-To fill the pages with sample leads, inquiries, quotations, visits and chats, on your own computer only:
+With `APP_ENV=local`, `php artisan migrate --seed` also fills the pages with sample leads, inquiries, quotations, visits and chats. The sample data sends no email. To add it to a database that was seeded without it:
 
 ```
 docker compose exec laravel.test php artisan db:seed --class=SalesDemoSeeder
 ```
-
-`MarketingDemoSeeder` adds only the Marketing part. The Sales part sends no email.
 
 Open the site at `http://localhost:8000`, the address in `APP_URL`.
 

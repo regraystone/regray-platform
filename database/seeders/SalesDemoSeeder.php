@@ -42,8 +42,7 @@ use RuntimeException;
  * Quotations, site visits and group chats for Paolo Santiago (sales@example.com),
  * on top of the Marketing demo data. Everything goes through the real services,
  * on the day it would have happened, so the histories are complete. Only for a
- * local computer: run it by hand, once, with
- * `php artisan db:seed --class=SalesDemoSeeder`.
+ * local computer, where `--seed` adds it.
  */
 class SalesDemoSeeder extends Seeder
 {
