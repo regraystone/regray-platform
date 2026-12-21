@@ -32,8 +32,8 @@ use RuntimeException;
 
 /**
  * The people in the Marketing design, to try the pages with. Dates follow the
- * day it is run. Only for a local computer: run it by hand, once, with
- * `php artisan db:seed --class=MarketingDemoSeeder`.
+ * day it is run. Only for a local computer, where `--seed` adds it through the
+ * Sales demo data.
  */
 class MarketingDemoSeeder extends Seeder
 {
