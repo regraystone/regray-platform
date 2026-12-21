@@ -13,6 +13,15 @@ export type StatusBadge = { label: string; tone: Tone };
 
 export type Option = { value: string; label: string };
 
+/** The open page of a list, and which rows it shows. */
+export type Paging = {
+    page: number;
+    last: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+};
+
 /** What the staff menu and bell need, shared with every staff page. */
 export type StaffShared = {
     role: string | null;

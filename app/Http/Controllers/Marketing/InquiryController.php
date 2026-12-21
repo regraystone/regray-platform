@@ -22,6 +22,7 @@ use App\Queries\MarketingWork;
 use App\Queries\StaffPicker;
 use App\Services\InquiryService;
 use App\Services\LeadService;
+use App\Support\Paging;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -32,12 +33,9 @@ use Inertia\Response;
 
 class InquiryController extends Controller
 {
-    private const int PAGE = 10;
-
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {
         $user = $request->user();
-        $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
         $sales = $request->integer('sales') ?: null;
@@ -49,6 +47,8 @@ class InquiryController extends Controller
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()))
             ->when($sales !== null, fn (Builder $query) => $query->whereHas('staff', fn (Builder $row) => $row->where('role', Role::Sales)->where('user_id', $sales)));
 
+        $rows = Paging::of($inquiries->with(['client', 'projects', 'decision', 'staff.user'])->latest()->latest('id'));
+
         return Inertia::render('marketing/inquiries', [
             'unclaimed' => $work->unclaimedLeads()
                 ->filter(fn (Lead $lead): bool => $lead->latestInquiry !== null)
@@ -57,14 +57,8 @@ class InquiryController extends Controller
             'filters' => ['q' => $search, 'status' => $status?->value, 'sales' => $sales],
             'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
             'salesPeople' => $staff->withOpenInquiries(Role::Sales),
-            'total' => $inquiries->clone()->count(),
-            'inquiries' => $inquiries
-                ->with(['client', 'projects', 'decision', 'staff.user'])
-                ->latest()
-                ->latest('id')
-                ->limit($show)
-                ->get()
-                ->map(fn (Inquiry $inquiry): array => InquiryPresenter::row($inquiry)),
+            'paging' => Paging::present($rows),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => InquiryPresenter::row($inquiry)),
         ]);
     }
 

@@ -10,7 +10,6 @@ const forms = [
     'marketing/book-visit',
     'staff/edit-inquiry',
     'sales/quotation',
-    'sales/book-site-visit',
 ];
 
 /** Tells the server nobody is looking, so an open chat is not marked as read. */

@@ -114,7 +114,7 @@ const salesMenu: MenuItem[] = [
         title: 'Calendar',
         href: sales.visits(),
         icon: Calendar,
-        pages: ['sales/visits', 'sales/book-site-visit', 'staff/calendar'],
+        pages: ['sales/visits', 'staff/calendar'],
         count: 'visits',
     },
     inboxItem,

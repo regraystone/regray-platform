@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Sales;
 
 use App\Enums\BookingStatus;
+use App\Enums\InquiryStatus;
+use App\Enums\SiteVisitState;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\CalendarPresenter;
 use App\Http\Presenters\SalesInquiryPresenter;
 use App\Http\Requests\Sales\SiteVisitRequest;
+use App\Models\Inquiry;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Models\User;
@@ -28,41 +31,18 @@ class VisitController extends Controller
     public function index(Request $request, SalesWork $work, CalendarPresenter $calendar): Response
     {
         $user = $request->user();
-        $toMove = $work->siteVisitsToMove($user)->pluck('id');
 
         return Inertia::render('sales/visits', [
             'calendar' => $calendar->present($request),
-            'answer' => $work->visitsToAnswer($user)->with(['lead.client', 'lead.owner', 'lead.inquiries.staff.user'])->get()
-                ->map(fn (ShowroomBooking $visit): array => $this->toAnswer($visit, $user)),
-            'mark' => [
-                ...$work->visitsToMark($user)->with(['lead.client'])->get()->map(fn (ShowroomBooking $visit): array => [
-                    'id' => $visit->id,
-                    'kind' => 'showroom',
-                    'client' => $visit->lead->client->full_name,
-                    'when' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).', showroom visit',
-                ]),
-                ...$work->siteVisitsToMark($user)->with('inquiry.client')->get()->map(fn (SiteVisit $visit): array => [
-                    'id' => $visit->id,
-                    'kind' => 'site',
-                    'client' => $visit->inquiry->client->full_name,
-                    'when' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).", site visit, {$visit->inquiry->reference}",
-                ]),
-            ],
-            // Ones on their way, and ones that need a new date.
-            'sites' => $work->siteVisits($user)->open()->with(self::SITE)->get()
-                ->filter(fn (SiteVisit $visit): bool => $toMove->contains($visit->id) || SiteVisitService::isComing($visit))
-                ->map(fn (SiteVisit $visit): array => [...SalesInquiryPresenter::visit($visit), 'can_change' => true])
-                ->values(),
-            'next' => $work->showroomVisits($user)->where('status', BookingStatus::Confirmed)->where('starts_at', '>', now())->with(['lead.client', 'lead.inquiries.staff.user'])->limit(5)->get()
-                ->map(fn (ShowroomBooking $visit): array => [
-                    'id' => $visit->id,
-                    'client' => $visit->lead->client->full_name,
-                    'when' => LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at),
-                    'note' => 'Showroom visit'.($visit->inquiry() === null ? '' : ", {$visit->inquiry()->reference}"),
-                ]),
+            'waiting' => $this->waiting($user, $work),
+            'showroom' => $this->showroomVisit($user, $work, $request->integer('visit')),
+            'site' => $this->siteVisit($user, $work, $request->integer('site')),
+            'booking' => $request->filled('book') ? [
+                'inquiries' => $this->toVisit($user, $work),
+                'picked' => $request->string('book')->toString(),
+            ] : null,
             'times' => SiteVisitRequest::startTimes(),
             'durations' => SiteVisitController::durations(),
-            'selected' => ['visit' => $request->integer('visit') ?: null, 'site' => $request->integer('site') ?: null],
         ]);
     }
 
@@ -98,8 +78,140 @@ class VisitController extends Controller
         return back();
     }
 
-    /** @return array<string, mixed> */
-    private function toAnswer(ShowroomBooking $visit, User $user): array
+    /**
+     * The bars above the calendar: what the user still has to answer, mark or move.
+     *
+     * @return list<array{kind: string, id: int, title: string, text: string}>
+     */
+    private function waiting(User $user, SalesWork $work): array
+    {
+        return [
+            ...$work->visitsToAnswer($user)->with('lead.client')->get()->map(fn (ShowroomBooking $visit): array => [
+                'kind' => 'answer',
+                'id' => $visit->id,
+                'title' => "{$visit->lead->client->full_name} wants to visit the showroom.",
+                'text' => $this->when($visit),
+            ]),
+            ...$work->visitsToMark($user)->with('lead.client')->get()->map(fn (ShowroomBooking $visit): array => [
+                'kind' => 'attendance',
+                'id' => $visit->id,
+                'title' => "Did {$visit->lead->client->full_name} come?",
+                'text' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).', showroom visit',
+            ]),
+            ...$work->siteVisitsToMark($user)->with('inquiry.client')->get()->map(fn (SiteVisit $visit): array => [
+                'kind' => 'visited',
+                'id' => $visit->id,
+                'title' => "Did you visit {$visit->inquiry->client->full_name}’s site?",
+                'text' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).", site visit, {$visit->inquiry->reference}",
+            ]),
+            ...$work->siteVisitsToMove($user)->with(['inquiry.client', 'response'])->get()->map(fn (SiteVisit $visit): array => [
+                'kind' => 'move',
+                'id' => $visit->id,
+                'title' => $visit->inquiry->client->full_name.($visit->state() === SiteVisitState::AnotherDate ? ' asked for another date.' : ' did not confirm in time.'),
+                'text' => 'Site visit, '.$this->when($visit),
+            ]),
+        ];
+    }
+
+    /**
+     * The user's own showroom visit that is open in the modal.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function showroomVisit(User $user, SalesWork $work, int $id): ?array
+    {
+        $visit = $work->showroomVisits($user)->with(['lead.client', 'lead.owner', 'lead.inquiries.staff.user'])->find($id);
+
+        if ($visit === null) {
+            return null;
+        }
+
+        $hasStarted = $visit->starts_at->isPast();
+        $canAnswer = $visit->status === BookingStatus::AwaitingSales && ! $hasStarted;
+        $canMark = $visit->status === BookingStatus::Confirmed && $hasStarted;
+
+        return [
+            'id' => $visit->id,
+            'client' => $visit->lead->client->full_name,
+            'when' => $this->when($visit),
+            'status' => match (true) {
+                $canAnswer => ['label' => 'Waiting for you', 'tone' => 'amber'],
+                $canMark => ['label' => 'To mark', 'tone' => 'amber'],
+                $visit->status === BookingStatus::Confirmed => ['label' => 'Confirmed', 'tone' => 'green'],
+                $visit->status === BookingStatus::Attended => ['label' => 'Attended', 'tone' => 'green'],
+                $visit->status === BookingStatus::Cancelled => ['label' => 'Cancelled', 'tone' => 'rose'],
+                default => ['label' => 'Expired', 'tone' => 'slate'],
+            },
+            'inquiry' => $visit->inquiry()?->reference,
+            'notes' => $visit->notes,
+            'owner' => $visit->lead->owner?->name,
+            'assigned' => $visit->assigned_at === null ? null : LocalTime::since($visit->assigned_at),
+            'day' => $canAnswer ? $this->otherVisits($visit, $user) : null,
+            'can_answer' => $canAnswer,
+            'can_mark' => $canMark,
+        ];
+    }
+
+    /**
+     * The site visit of one of the user's inquiries that is open in the modal.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function siteVisit(User $user, SalesWork $work, int $id): ?array
+    {
+        $visit = $work->siteVisits($user)->with(self::SITE)->find($id);
+
+        if ($visit === null) {
+            return null;
+        }
+
+        $needsDate = $work->siteVisitsToMove($user)->whereKey($id)->exists();
+
+        return [
+            ...SalesInquiryPresenter::visit($visit),
+            'can_change' => $needsDate || SiteVisitService::isComing($visit),
+            'needs_date' => $needsDate,
+            'note' => match (true) {
+                $visit->state() !== SiteVisitState::Waiting => null,
+                $visit->inquiry->client->user_id === null => 'This client has no account. Tell them by phone, and the Records Coordinator records their answer.',
+                default => "{$visit->inquiry->client->full_name} confirms this visit in their account. You are told as soon as they answer.",
+            },
+        ];
+    }
+
+    /**
+     * The inquiries a site visit can be booked for, and what stops the others.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function toVisit(User $user, SalesWork $work): array
+    {
+        return array_values($work->openInquiries($user)
+            ->whereIn('status', InquiryStatus::inNegotiation())
+            ->with(['client', 'projects', 'address.barangay.city.province', 'siteVisits.response'])
+            ->get()
+            ->map(fn (Inquiry $inquiry): array => [
+                'reference' => $inquiry->reference,
+                'title' => $inquiry->title(),
+                'client' => $inquiry->client->full_name,
+                'has_account' => $inquiry->client->user_id !== null,
+                'address' => $inquiry->address?->line(),
+                'landmark' => $inquiry->address?->landmark,
+                'pin' => $inquiry->address?->latitude === null ? null : ['lat' => (float) $inquiry->address->latitude, 'lng' => (float) $inquiry->address->longitude],
+                'blocked' => match (true) {
+                    $inquiry->address === null => 'It has no site address yet. Add one to the inquiry first.',
+                    $inquiry->siteVisits->contains(fn (SiteVisit $visit): bool => SiteVisitService::isOpen($visit)) => 'It already has a site visit. Change its date instead.',
+                    default => null,
+                },
+            ])->all());
+    }
+
+    private function when(ShowroomBooking|SiteVisit $visit): string
+    {
+        return LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at);
+    }
+
+    private function otherVisits(ShowroomBooking $visit, User $user): string
     {
         $day = LocalTime::from($visit->starts_at);
         $others = ShowroomBooking::query()
@@ -110,17 +222,8 @@ class VisitController extends Controller
             ->orderBy('starts_at')
             ->get();
 
-        return [
-            'id' => $visit->id,
-            'client' => $visit->lead->client->full_name,
-            'when' => LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at),
-            'inquiry' => $visit->inquiry()?->reference,
-            'notes' => $visit->notes,
-            'owner' => $visit->lead->owner?->name,
-            'assigned' => $visit->assigned_at === null ? null : LocalTime::since($visit->assigned_at),
-            'day' => $others->isEmpty()
-                ? 'No other visits'
-                : 'Also '.$others->map(fn (ShowroomBooking $other): string => LocalTime::clock($other->starts_at))->implode(', '),
-        ];
+        return $others->isEmpty()
+            ? 'No other visits'
+            : 'Also '.$others->map(fn (ShowroomBooking $other): string => LocalTime::clock($other->starts_at))->implode(', ');
     }
 }

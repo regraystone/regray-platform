@@ -32,6 +32,8 @@ export type CalendarVisit = {
 
 export type CalendarData = {
     today: string;
+    /** The day it was opened on, which its links keep. */
+    day: string;
     title: string;
     previous: string;
     next: string;

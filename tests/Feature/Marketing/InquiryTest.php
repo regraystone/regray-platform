@@ -139,6 +139,15 @@ test('the list shows the user’s own open inquiries, by search and status', fun
     $open(['status' => 'quoted'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
 });
 
+test('the list opens one page at a time', function () {
+    $lead = leadOf($this->bea, 'Elena Cruz', phone: '09175550119');
+    $references = collect(range(1, 11))->map(fn () => inquiryOf($lead)->reference);
+
+    $this->actingAs($this->bea)->get(route('marketing.inquiries', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+        ->has('inquiries', 1)->where('inquiries.0.reference', $references->first())
+        ->where('paging', ['page' => 2, 'last' => 2, 'from' => 11, 'to' => 11, 'total' => 11]));
+});
+
 test('an inquiry of another owner does not open', function () {
     $inquiry = inquiryOf(leadOf(staff(Role::Marketing)));
 

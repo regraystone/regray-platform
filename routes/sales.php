@@ -38,7 +38,6 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::post('visits/{booking}/decline', [VisitController::class, 'decline'])->name('visits.decline');
         Route::post('visits/{booking}/attendance', [VisitController::class, 'attendance'])->name('visits.attendance');
 
-        Route::get('site-visits/create', [SiteVisitController::class, 'create'])->name('site-visits.create');
         Route::post('inquiries/{inquiry}/site-visits', [SiteVisitController::class, 'store'])->name('site-visits.store');
         Route::put('site-visits/{siteVisit}', [SiteVisitController::class, 'update'])->name('site-visits.update');
         Route::post('site-visits/{siteVisit}/cancel', [SiteVisitController::class, 'cancel'])->name('site-visits.cancel');
