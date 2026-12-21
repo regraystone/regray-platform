@@ -67,12 +67,32 @@ test('the Leads page shows only the user’s own leads, with the next step', fun
     leadOf($nina, 'Someone Else', phone: '09205550199');
 
     $this->actingAs($bea)->get(route('marketing.leads'))->assertInertia(fn (Assert $page) => $page
-        ->where('total', 2)
+        ->where('paging.total', 2)
         ->has('leads', 2)
         ->where('leads.0.name', 'Grace Uy')
         ->where('leads.0.next.kind', 'create')
         ->where('leads.1.next.kind', 'decide')
         ->where('qualify.reference', $inquiry->reference));
+});
+
+test('the Leads list opens one page at a time, and the last one when the page is gone', function () {
+    $bea = staff(Role::Marketing);
+    foreach (range(1, 12) as $number) {
+        leadOf($bea, "Client {$number}", phone: sprintf('091755501%02d', $number));
+    }
+    leadOf(staff(Role::Marketing), 'Someone Else', phone: '09205550199');
+    $open = fn (array $query) => $this->actingAs($bea)->get(route('marketing.leads', $query))->assertOk();
+
+    $open([])->assertInertia(fn (Assert $page) => $page
+        ->has('leads', 10)->where('leads.0.name', 'Client 12')->where('leads.9.name', 'Client 3')
+        ->where('paging', ['page' => 1, 'last' => 2, 'from' => 1, 'to' => 10, 'total' => 12]));
+    $open(['page' => 2])->assertInertia(fn (Assert $page) => $page
+        ->has('leads', 2)->where('leads.0.name', 'Client 2')->where('leads.1.name', 'Client 1')
+        ->where('paging', ['page' => 2, 'last' => 2, 'from' => 11, 'to' => 12, 'total' => 12]));
+    $open(['page' => 9])->assertInertia(fn (Assert $page) => $page->has('leads', 2)->where('paging.page', 2));
+    $open(['page' => 'x'])->assertInertia(fn (Assert $page) => $page->has('leads', 10)->where('paging.page', 1));
+    $open(['page' => 2, 'q' => 'Client 12'])->assertInertia(fn (Assert $page) => $page->has('leads', 1)->where('paging.page', 1));
+    $open(['q' => 'nobody'])->assertInertia(fn (Assert $page) => $page->has('leads', 0)->where('paging.last', 1));
 });
 
 test('the Leads list filters the user’s own leads by status and search', function () {

@@ -26,6 +26,19 @@ test('Marketing, Sales and the draftsman share the inbox, the calendar and the n
     }
 })->with(['staff.inbox', 'staff.calendar', 'staff.notifications']);
 
+test('the inquiries of a sales person open one page at a time', function () {
+    $paolo = staff(Role::Sales, 'Paolo Santiago');
+    $first = qualifiedFor($paolo);
+    foreach (range(2, 11) as $number) {
+        qualifiedFor($paolo, "Client {$number}");
+    }
+    qualifiedFor(staff(Role::Sales), 'Marco Reyes');
+
+    $this->actingAs($paolo)->get(route('sales.inquiries', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+        ->has('inquiries', 1)->where('inquiries.0.reference', $first->reference)
+        ->where('paging', ['page' => 2, 'last' => 2, 'from' => 11, 'to' => 11, 'total' => 11]));
+});
+
 test('a sales person sees only the inquiries assigned to them', function () {
     $paolo = staff(Role::Sales, 'Paolo Santiago');
     $mine = qualifiedFor($paolo);
