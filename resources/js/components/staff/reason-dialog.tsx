@@ -19,6 +19,7 @@ export function ReasonDialog({
     label,
     confirm,
     action,
+    onDone,
 }: {
     trigger: ReactNode;
     title: string;
@@ -26,6 +27,7 @@ export function ReasonDialog({
     label: string;
     confirm: string;
     action: { url: string; method: 'post' };
+    onDone?: () => void;
 }) {
     const [open, setOpen] = useState(false);
     const form = useForm({ reason: '' });
@@ -47,7 +49,10 @@ export function ReasonDialog({
                         event.stopPropagation();
                         form.submit(action, {
                             preserveScroll: true,
-                            onSuccess: () => setOpen(false),
+                            onSuccess: () => {
+                                setOpen(false);
+                                onDone?.();
+                            },
                         });
                     }}
                     className="flex flex-col gap-4"

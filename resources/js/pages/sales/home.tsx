@@ -15,10 +15,13 @@ import {
     thClass,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { home, inquiries as inquiriesPage } from '@/routes/sales';
+import {
+    home,
+    inquiries as inquiriesPage,
+    visits as calendar,
+} from '@/routes/sales';
 import { show } from '@/routes/sales/inquiries';
 import { create as newQuotation } from '@/routes/sales/quotations';
-import { create as bookSiteVisit } from '@/routes/sales/site-visits';
 import type { SalesInquiryRow } from '@/types/sales';
 
 type Props = {
@@ -71,7 +74,7 @@ export default function Home({
                 action={
                     <div className="flex gap-2">
                         <Link
-                            href={bookSiteVisit()}
+                            href={calendar({ query: { book: 1 } })}
                             className={staffButton({ variant: 'outline' })}
                         >
                             <Calendar aria-hidden={true} className="size-4" />
@@ -328,7 +331,7 @@ export default function Home({
             <ActionBar>
                 <div className="flex gap-2">
                     <Link
-                        href={bookSiteVisit()}
+                        href={calendar({ query: { book: 1 } })}
                         className={staffButton({
                             variant: 'outline',
                             size: 'bar',

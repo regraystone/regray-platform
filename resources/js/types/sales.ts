@@ -55,3 +55,40 @@ export type SiteVisitRow = {
     can_mark: boolean;
     can_change: boolean;
 };
+
+/** A visit that waits for the user, as a bar above the calendar. */
+export type WaitingVisit = {
+    kind: 'answer' | 'attendance' | 'visited' | 'move';
+    id: number;
+    title: string;
+    text: string;
+};
+
+/** A showroom visit given to the user. */
+export type ShowroomVisit = {
+    id: number;
+    client: string;
+    when: string;
+    status: StatusBadge;
+    inquiry: string | null;
+    notes: string | null;
+    owner: string | null;
+    assigned: string | null;
+    /** Their other visits that day, while it waits for an answer. */
+    day: string | null;
+    can_answer: boolean;
+    can_mark: boolean;
+};
+
+/** An inquiry a site visit can be booked for. */
+export type SiteVisitChoice = {
+    reference: string;
+    title: string;
+    client: string;
+    has_account: boolean;
+    address: string | null;
+    landmark: string | null;
+    pin: { lat: number; lng: number } | null;
+    /** Why it cannot be booked now. */
+    blocked: string | null;
+};

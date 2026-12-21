@@ -7,7 +7,7 @@ use Database\Seeders\SalesDemoSeeder;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
-$pages = ['sales.home', 'sales.inquiries', 'sales.quotations.create', 'sales.visits', 'sales.site-visits.create'];
+$pages = ['sales.home', 'sales.inquiries', 'sales.quotations.create', 'sales.visits'];
 
 test('only Sales opens the Sales pages', function (string $page) {
     $this->get(route($page))->assertRedirect(route('login'));
