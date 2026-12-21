@@ -35,6 +35,7 @@ class CalendarPresenter
 
         return [
             'today' => LocalTime::now()->format('Y-m-d'),
+            'day' => $day->format('Y-m-d'),
             'title' => $from->format('F j').' to '.$to->format($from->month === $to->month ? 'j' : 'F j'),
             'previous' => $day->subWeek()->format('Y-m-d'),
             'next' => $day->addWeek()->format('Y-m-d'),

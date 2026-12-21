@@ -36,9 +36,8 @@ import {
     tabClass,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { inquiries } from '@/routes/sales';
+import { inquiries, visits } from '@/routes/sales';
 import { notes as addNote, show } from '@/routes/sales/inquiries';
-import { create as bookSiteVisit } from '@/routes/sales/site-visits';
 import { inbox } from '@/routes/staff';
 import { edit } from '@/routes/staff/inquiries';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
@@ -232,8 +231,8 @@ export default function InquiryPage({
                     <div className="flex flex-wrap gap-2">
                         {sales.can_visit && (
                             <Link
-                                href={bookSiteVisit({
-                                    query: { inquiry: reference },
+                                href={visits({
+                                    query: { book: reference },
                                 })}
                                 className={staffButton({
                                     variant: 'outline',
@@ -425,8 +424,8 @@ export default function InquiryPage({
                         {sales.can_visit && (
                             <div>
                                 <Link
-                                    href={bookSiteVisit({
-                                        query: { inquiry: reference },
+                                    href={visits({
+                                        query: { book: reference },
                                     })}
                                     className={staffButton({ size: 'tap' })}
                                 >

@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
-import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { Check, Undo2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Details } from '@/components/staff/details';
 import { ReasonDialog } from '@/components/staff/reason-dialog';
 import { SiteVisitTimeFields } from '@/components/staff/site-visit-time-fields';
@@ -22,13 +23,11 @@ export function SiteVisitCard({
     visit,
     times,
     durations,
-    showClient = false,
     className,
 }: {
     visit: SiteVisitRow;
     times: Option[];
     durations: Option[];
-    showClient?: boolean;
     className?: string;
 }) {
     return (
@@ -40,15 +39,11 @@ export function SiteVisitCard({
             )}
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">
-                    {showClient ? visit.client : visit.when}
-                </h3>
+                <h3 className="text-base font-semibold">{visit.when}</h3>
                 <Badge {...visit.status} />
             </div>
             <Details
                 rows={[
-                    ['Inquiry', showClient ? visit.reference : null],
-                    ['When', showClient ? visit.when : null],
                     ['Where', visit.address],
                     ['With', visit.draftsman],
                     ['The client said', visit.reason],
@@ -71,6 +66,15 @@ export function SiteVisitCard({
             {visit.can_change && (
                 <div className="flex gap-2">
                     <MoveDialog
+                        trigger={
+                            <StaffButton
+                                variant="outline"
+                                size="tap"
+                                className="flex-1"
+                            >
+                                Change date
+                            </StaffButton>
+                        }
                         visit={visit}
                         times={times}
                         durations={durations}
@@ -97,16 +101,27 @@ export function SiteVisitCard({
     );
 }
 
-function MoveDialog({
+/** Asks for a new date, which the client confirms again. */
+export function MoveDialog({
+    trigger,
     visit,
     times,
     durations,
+    startsOpen = false,
+    onDone,
 }: {
+    trigger: ReactNode;
     visit: SiteVisitRow;
     times: Option[];
     durations: Option[];
+    startsOpen?: boolean;
+    onDone?: () => void;
 }) {
     const [open, setOpen] = useState(false);
+
+    // After the modal it sits in. Opened together, that one would hide it from screen readers.
+    useEffect(() => setOpen(startsOpen), [startsOpen]);
+
     const form = useForm({
         date: visit.date,
         time: visit.time,
@@ -116,11 +131,7 @@ function MoveDialog({
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <StaffButton variant="outline" size="tap" className="flex-1">
-                    Change date
-                </StaffButton>
-            </DialogTrigger>
+            <DialogTrigger asChild>{trigger}</DialogTrigger>
             <DialogContent className="max-h-[90dvh] overflow-y-auto bg-white text-neutral-950 scheme-light">
                 <DialogTitle className="font-display text-xl">
                     Change the date
@@ -129,12 +140,29 @@ function MoveDialog({
                     The client confirms the new date, even if they confirmed the
                     old one.
                 </DialogDescription>
+                {visit.reason && (
+                    <p className="flex gap-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                        <Undo2
+                            aria-hidden={true}
+                            className="mt-px size-[18px] shrink-0"
+                        />
+                        <span>
+                            <strong>
+                                {visit.client} asked for another date.
+                            </strong>{' '}
+                            {visit.reason}
+                        </span>
+                    </p>
+                )}
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
                         form.submit(update(visit.id), {
                             preserveScroll: true,
-                            onSuccess: () => setOpen(false),
+                            onSuccess: () => {
+                                setOpen(false);
+                                onDone?.();
+                            },
                         });
                     }}
                     className="flex flex-col gap-4"
