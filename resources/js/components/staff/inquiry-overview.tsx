@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
 import { Check, Clock, Image, Lock, Minus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Details } from '@/components/staff/details';
@@ -6,9 +7,18 @@ import { historyIcons } from '@/components/staff/inquiry-parts';
 import { LeadNotes } from '@/components/staff/lead-notes';
 import { Avatar, Panel } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { notes as addNote, show } from '@/routes/sales/inquiries';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
 import type { InquiryStep } from '@/types/sales';
+
+export type InquiryTab =
+    | 'overview'
+    | 'projects'
+    | 'quotations'
+    | 'documents'
+    | 'activity';
+
+/** The address of a tab. */
+export type TabHref = (tab: InquiryTab) => InertiaLinkProps['href'];
 
 const LATEST = 4;
 
@@ -17,14 +27,17 @@ export function InquiryOverview({
     inquiry,
     steps,
     history,
-    canNote,
+    tabHref,
+    addNote,
 }: {
     inquiry: InquiryDetail;
     steps: InquiryStep[];
     history: HistoryEntry[];
-    canNote: boolean;
+    tabHref: TabHref;
+    /** Where a new note goes, for who can add one. */
+    addNote?: { url: string; method: 'post' };
 }) {
-    const { reference, client, address } = inquiry;
+    const { client, address } = inquiry;
     const at = steps.findIndex((step) => step.state === 'current');
     const team = [
         ...(inquiry.lead.owner
@@ -53,7 +66,7 @@ export function InquiryOverview({
                     boxed
                     title="Projects"
                     aside={
-                        <TabLink reference={reference} tab="projects">
+                        <TabLink href={tabHref('projects')}>
                             See the details
                         </TabLink>
                     }
@@ -86,7 +99,7 @@ export function InquiryOverview({
                     boxed
                     title="Latest activity"
                     aside={
-                        <TabLink reference={reference} tab="activity">
+                        <TabLink href={tabHref('activity')}>
                             See all {history.length}
                         </TabLink>
                     }
@@ -186,6 +199,11 @@ export function InquiryOverview({
                     className="max-lg:order-1"
                     bodyClassName="px-5 py-2"
                 >
+                    {team.length === 0 && (
+                        <p className="py-2.5 text-quiet">
+                            Nobody claimed this lead yet.
+                        </p>
+                    )}
                     <ul className="divide-y divide-dashed divide-neutral-300">
                         {team.map((person) => (
                             <li
@@ -205,23 +223,23 @@ export function InquiryOverview({
                         ))}
                     </ul>
                 </Panel>
-                {(canNote || inquiry.notes.length > 0) && (
+                {(addNote || inquiry.notes.length > 0) && (
                     <Panel
                         boxed
                         title="Notes"
                         className="max-lg:order-1"
                         bodyClassName="p-5"
                     >
-                        {canNote && (
+                        {addNote && (
                             <p className="mb-3 text-[13px] text-quiet">
                                 This client has no group chat. Write what you
                                 agree on by phone here.
                             </p>
                         )}
                         <LeadNotes
-                            action={addNote(reference)}
+                            action={addNote}
                             notes={inquiry.notes}
-                            canAdd={canNote}
+                            canAdd={!!addNote}
                         />
                     </Panel>
                 )}
@@ -288,17 +306,15 @@ function Step({ step }: { step: InquiryStep }) {
 }
 
 function TabLink({
-    reference,
-    tab,
+    href,
     children,
 }: {
-    reference: string;
-    tab: string;
+    href: InertiaLinkProps['href'];
     children: ReactNode;
 }) {
     return (
         <Link
-            href={show(reference, { query: { tab } })}
+            href={href}
             preserveScroll
             className="inline-flex min-h-11 items-center text-[13px] font-semibold text-neutral-950 underline underline-offset-4"
         >

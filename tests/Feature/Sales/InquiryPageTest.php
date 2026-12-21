@@ -6,6 +6,7 @@ use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
 use App\Enums\SiteVisitDecision;
 use App\Models\InquiryProject;
+use App\Services\ApprovalBackups;
 use App\Services\InquiryService;
 use App\Services\PrivateFiles;
 use App\Services\QuotationService;
@@ -140,4 +141,11 @@ test('a site visit that has started asks Sales to mark it', function () {
 
     $this->travelTo(LocalTime::parse('2027-01-13', '10:00'));
     expect(($this->sales)()['next']['visit'])->toBe(['id' => $visit->id, 'label' => 'Mark the visit']);
+});
+
+test('the page names the backup while the owner is away', function () {
+    submittedFor($this->inquiry, $this->paolo);
+    app(ApprovalBackups::class)->name($this->owner, staff(Role::Marketing, 'Mia Cruz'), LocalTime::parse('2027-01-11'), LocalTime::parse('2027-01-15'));
+
+    expect(($this->sales)()['next']['text'])->toBe('You are told as soon as Mia Cruz approves or returns it.');
 });

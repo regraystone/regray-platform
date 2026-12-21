@@ -11,10 +11,11 @@ use App\Http\Controllers\Staff\PlaceController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
 
 /* What every staff role shares. Each role's own pages are in its own file. */
-Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class])->group(function () {
     // Private files open only for whoever may see them, through a link that expires.
     Route::get('files/{file}', PrivateFileController::class)->middleware('signed')->name('files.show');
 

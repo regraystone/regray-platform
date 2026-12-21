@@ -449,7 +449,7 @@ Sales updates the status up to the client's approval, and sets For refund. The P
 | Fully paid     | The whole total is confirmed                    |
 | Refunded       | The approved refund was paid back to the client |
 
-On the Sales pages the payment status has its own badge beside the inquiry status. While the inquiry is at Awaiting payment, Partially paid or Fully paid, the inquiry badge reads Quoted.
+On the Sales pages, and on the page where the Owner opens an inquiry, the payment status has its own badge beside the inquiry status. While the inquiry is at Awaiting payment, Partially paid or Fully paid, the inquiry badge reads Quoted.
 
 ### Due status
 
@@ -666,6 +666,7 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 | Link a client record to a new account                                                                                    | `clients.link`              | Administrator                                                  |
 | Record a client who has no account                                                                                       | `clients.create`            | Marketing                                                      |
 | Add notes to a lead, and mark it qualified or lost                                                                       | `leads.update`              | Marketing                                                      |
+| Open every inquiry                                                                                                       | `inquiries.view-all`        | Owner                                                          |
 | Create an inquiry                                                                                                        | `inquiries.create`          | Client, Marketing                                              |
 | Save products and manage folders                                                                                         | `saved.manage`              | Client                                                         |
 | Manage saved addresses                                                                                                   | `addresses.manage`          | Client                                                         |

@@ -115,7 +115,11 @@ export default function RecordClient({
             }));
 
     const useRecord = () =>
-        match && router.post(use(match.id), { next: form.data.next });
+        match &&
+        router.post(use(match.id), {
+            next: form.data.next,
+            source: form.data.source,
+        });
 
     return (
         <>

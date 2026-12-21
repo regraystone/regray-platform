@@ -25,9 +25,6 @@ use Inertia\Response;
 /** The inquiries a sales person is assigned to. */
 class InquiryController extends Controller
 {
-    /** The pages of an inquiry, by their name in the address. */
-    private const array TABS = ['overview', 'projects', 'quotations', 'documents', 'activity'];
-
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -62,7 +59,7 @@ class InquiryController extends Controller
         $inquiry->load([...InquiryPresenter::DETAIL, ...SalesWork::STEP, ...SalesInquiryPresenter::MORE]);
 
         return Inertia::render('sales/inquiry', [
-            'tab' => in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : self::TABS[0],
+            'tab' => SalesInquiryPresenter::tab($request->query('tab')),
             'inquiry' => InquiryPresenter::detail($inquiry),
             'sales' => SalesInquiryPresenter::of($inquiry),
             'can' => [

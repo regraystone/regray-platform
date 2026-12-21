@@ -9,12 +9,14 @@ use App\Enums\QuotationSource;
 use App\Enums\QuotationState;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -146,6 +148,21 @@ class Quotation extends Model
     public function response(): HasOne
     {
         return $this->hasOne(QuotationResponse::class)->latestOfMany();
+    }
+
+    /**
+     * Those that wait for the owner, as state() tells one.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWaiting(Builder $query): void
+    {
+        $query->whereNotNull('submitted_at')
+            ->whereNull('withdrawn_at')
+            ->whereNotExists(fn (QueryBuilder $decided) => $decided
+                ->from('quotation_approvals')
+                ->whereColumn('quotation_approvals.quotation_id', 'quotations.id')
+                ->whereColumn('quotation_approvals.decided_at', '>=', 'quotations.submitted_at'));
     }
 
     /** "R2" */

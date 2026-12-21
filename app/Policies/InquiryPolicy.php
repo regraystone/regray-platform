@@ -9,13 +9,15 @@ use App\Models\User;
 
 /**
  * Marketing opens the inquiries of unclaimed leads and of their own. Sales and
- * the draftsman open only those they are assigned to.
+ * the draftsman open only those they are assigned to, and the owner all of them.
  */
 class InquiryPolicy
 {
     public function view(User $user, Inquiry $inquiry): bool
     {
-        return $this->isAssigned($user, $inquiry) || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
+        return $user->can(Permission::InquiriesViewAll->value)
+            || $this->isAssigned($user, $inquiry)
+            || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 
     /** What the lead owner does: follow up, qualify it or mark it as lost. */

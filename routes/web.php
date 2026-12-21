@@ -19,6 +19,7 @@ use App\Http\Controllers\Public\StoneController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -79,7 +80,7 @@ Route::middleware('auth')->group(function () {
     Route::post('password-link', PasswordLinkController::class)->middleware('throttle:6,1,password-link')->name('password.link');
 });
 
-Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 });
 
@@ -87,3 +88,4 @@ require __DIR__.'/settings.php';
 require __DIR__.'/staff.php';
 require __DIR__.'/marketing.php';
 require __DIR__.'/sales.php';
+require __DIR__.'/owner.php';

@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Enums\ConversationType;
 use App\Models\Conversation;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -11,8 +12,9 @@ use Illuminate\Foundation\Events\Dispatchable;
 
 /**
  * A chat has a new message, or someone read it. Goes to each member, and to
- * all Marketing while the client's lead is unclaimed. Only the chat's id is
- * sent; each page then loads what its user may see.
+ * all Marketing while the client's lead is unclaimed. Whoever reads every group
+ * chat hears of those too. Only the chat's id is sent; each page then loads
+ * what its user may see.
  */
 class ConversationUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {
@@ -27,6 +29,10 @@ class ConversationUpdated implements ShouldBroadcastNow, ShouldDispatchAfterComm
 
         foreach ($this->conversation->members()->pluck('user_id') as $userId) {
             $channels[] = new PrivateChannel("App.Models.User.{$userId}");
+        }
+
+        if ($this->conversation->type === ConversationType::Inquiry) {
+            $channels[] = new PrivateChannel('group-chats');
         }
 
         $lead = $this->conversation->client?->lead;

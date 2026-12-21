@@ -15,18 +15,22 @@ use App\Models\User;
 use App\Services\InquiryService;
 use App\Services\LeadService;
 use App\Services\QuotationService;
+use Database\Factories\UserFactory;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\ServiceSeeder;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role as RoleModel;
 
-/** A staff account with a role, and the roles themselves the first time. */
+/** A staff account with a role, and the roles themselves the first time. A role that needs two-factor has it on. */
 function staff(Role $role, string $name = ''): User
 {
     if (RoleModel::query()->doesntExist()) {
         (new RolePermissionSeeder)->run();
     }
 
-    $user = User::factory()->create($name === '' ? [] : ['name' => $name]);
+    $user = User::factory()
+        ->when($role->requiresTwoFactor(), fn (UserFactory $factory): UserFactory => $factory->withTwoFactor())
+        ->create($name === '' ? [] : ['name' => $name]);
     $user->assignRole($role->value);
 
     return $user;
@@ -74,6 +78,18 @@ function qualifiedFor(User $sales, string $name = 'Andrea Villanueva', bool $acc
     $phone = '0917'.fake()->unique()->numerify('#######');
     $inquiry = inquiryOf(leadOf($marketing, $name, $account, $phone));
     app(LeadService::class)->qualify($inquiry, $marketing, $sales, $draftsman ?? staff(Role::Draftsman, 'Lea Gomez'));
+
+    return $inquiry->refresh();
+}
+
+/** Gives the inquiry a site in Pasig, so a visit can be booked. */
+function withAddress(Inquiry $inquiry): Inquiry
+{
+    DB::table('ph_regions')->insertOrIgnore(['code' => '130000000', 'name' => 'National Capital Region', 'designation' => 'NCR', 'search_name' => 'national capital region']);
+    DB::table('ph_cities')->insertOrIgnore(['code' => '137403000', 'name' => 'City of Pasig', 'search_name' => 'pasig', 'region_code' => '130000000', 'province_code' => null, 'is_city' => true]);
+    DB::table('ph_barangays')->insertOrIgnore(['code' => '137403001', 'name' => 'Bagong Ilog', 'search_name' => 'bagong ilog', 'city_code' => '137403000']);
+    $inquiry->update(['delivery_method' => DeliveryMethod::Delivery]);
+    $inquiry->address()->create(['barangay_code' => '137403001', 'street' => 'Mabini Street']);
 
     return $inquiry->refresh();
 }

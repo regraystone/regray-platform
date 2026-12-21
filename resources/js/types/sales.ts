@@ -59,8 +59,8 @@ export type InquiryDocument = PrivateFile & {
     project_id: number | null;
 };
 
-/** What the sales person's page of an inquiry adds. */
-export type SalesInquiry = {
+/** Where an inquiry stands, on the pages of Sales and the Owner. */
+export type InquiryProgress = {
     /** The day it was sent: "Dec 5, 2026". */
     sent: string;
     facts: {
@@ -78,8 +78,8 @@ export type SalesInquiry = {
         visit: { id: number; label: string } | null;
     };
     steps: InquiryStep[];
-    update: StatusUpdate;
-    quote: QuoteAction;
+    /** The inquiry status, and the payment status once there is one. */
+    badges: StatusBadge[];
     /** Every revision, the latest first. */
     quotations: QuotationSummary[];
     /** The lines and costs of the latest one. */
@@ -95,6 +95,12 @@ export type SalesInquiry = {
         costs: { label: string; value: string }[];
     } | null;
     documents: { title: string; files: InquiryDocument[] }[];
+};
+
+/** What the sales person's page of an inquiry adds. */
+export type SalesInquiry = Omit<InquiryProgress, 'badges'> & {
+    update: StatusUpdate;
+    quote: QuoteAction;
     can_visit: boolean;
 };
 

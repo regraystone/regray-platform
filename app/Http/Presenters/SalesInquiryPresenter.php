@@ -17,6 +17,7 @@ use App\Models\InquiryStatusHistory;
 use App\Models\Quotation;
 use App\Models\SiteVisit;
 use App\Models\User;
+use App\Services\ApprovalBackups;
 use App\Services\PrivateFiles;
 use App\Services\QuotationService;
 use App\Services\SiteVisitService;
@@ -30,6 +31,9 @@ use Illuminate\Support\Str;
 /** What the sales person's page of an inquiry adds: how far it is, and what they can do now. */
 class SalesInquiryPresenter
 {
+    /** The pages of an inquiry, by their name in the address. */
+    private const array TABS = ['overview', 'projects', 'quotations', 'documents', 'activity'];
+
     /** What it reads besides InquiryPresenter::DETAIL and SalesWork::STEP. */
     public const array MORE = [
         'quotations.drawings.uploader', 'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
@@ -42,11 +46,20 @@ class SalesInquiryPresenter
     /** The target date is close from this many days before it. */
     private const int DUE_SOON_DAYS = 7;
 
+    /** The page to open, or the first one when the address has no such page. */
+    public static function tab(mixed $asked): string
+    {
+        return in_array($asked, self::TABS, true) ? $asked : self::TABS[0];
+    }
+
     /** @return array<string, mixed> */
     public static function of(Inquiry $inquiry): array
     {
         $latest = $inquiry->latestQuotation();
-        $owners = User::role(Role::Owner->value)->active()->limit(2)->pluck('name');
+        // The owner's backup is told instead, while there is one.
+        $owners = $latest?->state() === QuotationState::Waiting
+            ? app(ApprovalBackups::class)->approversOf($latest)->pluck('name')
+            : User::role(Role::Owner->value)->active()->limit(2)->pluck('name');
         // With more than one owner, any of them can decide.
         $owner = $owners->count() === 1 ? $owners->first() : 'The owner';
 
@@ -149,7 +162,7 @@ class SalesInquiryPresenter
                 ? $fact('Target date', 'Not set', 'The client gave no date')
                 : $fact('Target date', $inquiry->target_date->format('M j, Y'), $due['note'] ?? '', $due === null ? null : ['label' => $due['label'], 'tone' => $due['tone']]),
             match ($visit?->state()) {
-                null => $fact('Site visit', 'None', in_array($status, InquiryStatus::inNegotiation(), true) ? 'If one is needed' : 'Not needed'),
+                null => $fact('Site visit', 'None', in_array($status, [InquiryStatus::Pending, ...InquiryStatus::inNegotiation()], true) ? 'If one is needed' : 'Not needed'),
                 SiteVisitState::Visited => $fact('Site visit', 'Done '.LocalTime::shortDay($visit->starts_at), $with),
                 SiteVisitState::AnotherDate, SiteVisitState::Passed => $fact('Site visit', $visit->state()->label(), "Was {$when}"),
                 default => $fact('Site visit', $when, $visit->state()->label()),

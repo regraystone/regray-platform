@@ -2,13 +2,13 @@ import { FileText, Image } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Panel, staffButton, thClass } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import type { InquiryDocument, SalesInquiry } from '@/types/sales';
+import type { InquiryDocument, InquiryProgress } from '@/types/sales';
 
 /** Every file of an inquiry, to look at or to save. */
 export function InquiryDocuments({
     groups,
 }: {
-    groups: SalesInquiry['documents'];
+    groups: InquiryProgress['documents'];
 }) {
     if (groups.length === 0) {
         return (

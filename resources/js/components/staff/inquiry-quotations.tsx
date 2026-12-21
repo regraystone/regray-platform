@@ -6,19 +6,22 @@ import { Badge, Panel, staffButton, thClass } from '@/components/staff/ui';
 import { WithdrawButton } from '@/components/staff/withdraw-button';
 import { cn } from '@/lib/utils';
 import { edit } from '@/routes/sales/quotations';
-import type { SalesInquiry } from '@/types/sales';
+import type { InquiryProgress, QuoteAction } from '@/types/sales';
 
 const noteClass = 'rounded-md bg-neutral-100 px-4 py-3 break-words';
 
 /** The latest quotation line by line, and every revision before it. */
 export function InquiryQuotations({
     reference,
-    sales,
+    progress,
+    quote,
 }: {
     reference: string;
-    sales: SalesInquiry;
+    progress: Pick<InquiryProgress, 'quotations' | 'breakdown'>;
+    /** For its sales person, who opens and changes them. Anyone else only reads. */
+    quote?: QuoteAction;
 }) {
-    const { quotations, breakdown, quote } = sales;
+    const { quotations, breakdown } = progress;
     const latest = quotations[0];
 
     if (!latest || !breakdown) {
@@ -26,6 +29,7 @@ export function InquiryQuotations({
             <EmptyInquiryTab
                 title="No quotation yet"
                 action={
+                    quote &&
                     !quote.blocked && (
                         <QuoteButton reference={reference} quote={quote} />
                     )
@@ -127,12 +131,14 @@ export function InquiryQuotations({
                 )}
                 <div className="flex flex-wrap justify-between gap-4 px-5 pt-3 pb-4">
                     <div className="order-last flex flex-[1_1_260px] flex-wrap items-end gap-2 lg:order-first">
-                        <Link
-                            href={open(latest.revision)}
-                            className={staffButton({ size: 'tap' })}
-                        >
-                            Open {latest.name}
-                        </Link>
+                        {quote && (
+                            <Link
+                                href={open(latest.revision)}
+                                className={staffButton({ size: 'tap' })}
+                            >
+                                Open {latest.name}
+                            </Link>
+                        )}
                         {latest.letter && (
                             <a
                                 href={latest.letter.url}
@@ -247,16 +253,33 @@ export function InquiryQuotations({
                                         {row.valid_until ?? '—'}
                                     </td>
                                     <td className="py-3 pr-5 pl-3 text-right">
-                                        <Link
-                                            href={open(row.revision)}
-                                            aria-label={`Open ${row.name}`}
-                                            className={staffButton({
-                                                variant: 'outline',
-                                                size: 'tap',
-                                            })}
-                                        >
-                                            Open
-                                        </Link>
+                                        {quote ? (
+                                            <Link
+                                                href={open(row.revision)}
+                                                aria-label={`Open ${row.name}`}
+                                                className={staffButton({
+                                                    variant: 'outline',
+                                                    size: 'tap',
+                                                })}
+                                            >
+                                                Open
+                                            </Link>
+                                        ) : row.letter ? (
+                                            <a
+                                                href={row.letter.url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                aria-label={`Preview ${row.name}`}
+                                                className={staffButton({
+                                                    variant: 'outline',
+                                                    size: 'tap',
+                                                })}
+                                            >
+                                                Preview
+                                            </a>
+                                        ) : (
+                                            '—'
+                                        )}
                                     </td>
                                 </tr>
                             ))}

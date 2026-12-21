@@ -21,13 +21,13 @@ use Illuminate\Database\Eloquent\Builder;
  * Reminds whoever a step has waited on for 24 hours: all Marketing about an
  * unclaimed lead, the lead owner about an inquiry to decide or a visit with
  * no sales person, Sales about a visit to approve or a step of theirs, and the
- * owner about a quotation to decide. Once for each.
+ * owner, or their backup, about a quotation to decide. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -132,10 +132,11 @@ class WaitingWorkReminder
 
             if ($quotation?->state() === QuotationState::Waiting) {
                 if ($quotation->submitted_at?->lte($before)) {
-                    $sent += $this->notifier->remindOnce($this->notifier->owners(), new WorkNotice(
+                    $sent += $this->notifier->remindOnce($this->backups->approversOf($quotation), new WorkNotice(
                         'reminder.quotation',
                         "Quotation {$quotation->name()} for {$inquiry->client->full_name} still needs your decision",
                         "{$inquiry->reference}, {$inquiry->title()}.",
+                        route('owner.approvals.show', $quotation, absolute: false),
                         subject: "quotation:{$quotation->id}:{$quotation->submitted_at->getTimestamp()}",
                     ));
                 }

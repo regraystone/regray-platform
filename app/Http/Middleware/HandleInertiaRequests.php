@@ -5,7 +5,9 @@ namespace App\Http\Middleware;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Presenters\NotificationPresenter;
+use App\Models\Quotation;
 use App\Models\User;
+use App\Queries\ApprovalWork;
 use App\Queries\MarketingWork;
 use App\Queries\SalesWork;
 use App\Queries\UnreadChats;
@@ -65,13 +67,27 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
+        $role = Role::tryFrom((string) $user->getRoleNames()->first())?->label();
+
+        // Nothing of the business shows before two-factor is on, as in EnsureTwoFactorIsOn.
+        if ($user->mustSetUpTwoFactor()) {
+            return ['role' => $role, 'approves' => false, 'counts' => [], 'unread_notices' => 0, 'notices' => []];
+        }
+
+        $approves = $user->can('viewWaiting', Quotation::class);
+
         return [
-            'role' => Role::tryFrom((string) $user->getRoleNames()->first())?->label(),
-            'counts' => match (true) {
-                $user->can(Permission::LeadsClaim->value) => app(MarketingWork::class)->counts($user),
-                $user->can(Permission::QuotationsSubmit->value) => app(SalesWork::class)->counts($user),
-                default => ['inbox' => app(UnreadChats::class)->total($user)],
-            },
+            'role' => $role,
+            // The owner, and whoever is their backup today.
+            'approves' => $approves,
+            'counts' => [
+                ...match (true) {
+                    $user->can(Permission::LeadsClaim->value) => app(MarketingWork::class)->counts($user),
+                    $user->can(Permission::QuotationsSubmit->value) => app(SalesWork::class)->counts($user),
+                    default => ['inbox' => app(UnreadChats::class)->total($user)],
+                },
+                ...($approves ? ['approvals' => app(ApprovalWork::class)->waiting($user)->count()] : []),
+            ],
             'unread_notices' => $user->unreadNotifications()->count(),
             'notices' => $user->notifications()->limit(15)->get()->map(fn (DatabaseNotification $notice): array => NotificationPresenter::bell($notice)),
         ];
