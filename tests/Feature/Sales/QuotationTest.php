@@ -123,6 +123,22 @@ test('the client gets an approved quotation, and their changes start the next re
     expect($quotation->refresh()->unsetRelations()->state())->toBe(QuotationState::Replaced);
 });
 
+test('declining the quotation cancels the inquiry and tells everyone on it', function () {
+    $marketing = $this->inquiry->client->lead->owner;
+    $quotation = submittedFor($this->inquiry, $this->paolo);
+    $quotations = app(QuotationService::class);
+    $quotations->decide($quotation, $this->rafael, QuotationDecision::Approved);
+    $quotations->respond($quotation->refresh(), $this->inquiry->client->user, QuotationResponseDecision::Declined, 'Over our budget');
+
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled);
+
+    foreach ([$marketing, $this->paolo, $this->inquiry->assigned(Role::Draftsman), $this->inquiry->client->user] as $person) {
+        expect($person->notifications()->where('type', 'inquiry.cancelled')->count())->toBe(1);
+    }
+
+    expect($this->paolo->notifications()->where('type', 'quotation.client_declined')->count())->toBe(1);
+});
+
 test('a revision after the client approved needs a reason', function () {
     $quotation = submittedFor($this->inquiry, $this->paolo);
     $this->quotations->decide($quotation, $this->rafael, QuotationDecision::Approved);

@@ -290,6 +290,11 @@ class QuotationService
             }
 
             $this->notifier->quotationAnswered($quotation, $decision, $reason);
+
+            // Declining it cancels the inquiry, which the lead owner and the client hear about too.
+            if ($decision === QuotationResponseDecision::Declined && $inquiry->status === InquiryStatus::Cancelled) {
+                $this->notifier->inquiryCancelled($inquiry, null);
+            }
         });
     }
 

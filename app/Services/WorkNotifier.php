@@ -63,7 +63,8 @@ class WorkNotifier
         ));
     }
 
-    public function inquiryCancelled(Inquiry $inquiry, User $by): void
+    /** @param  User|null  $by  Who cancelled it and needs no notice. None when everyone is told. */
+    public function inquiryCancelled(Inquiry $inquiry, ?User $by): void
     {
         $this->tell([$inquiry->client->lead?->owner, ...$this->team($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}.", $by);
 
