@@ -145,7 +145,9 @@ class InboxController extends Controller
             ->where(fn (Builder $mine) => $mine
                 ->whereHas('members', fn (Builder $member) => $member->where('user_id', $user->id))
                 ->when($user->can(Permission::LeadsClaim->value), fn (Builder $query) => $query
-                    ->orWhereHas('client.lead', fn (Builder $lead) => $lead->whereNull('owner_id'))))
+                    ->orWhereHas('client.lead', fn (Builder $lead) => $lead->whereNull('owner_id')))
+                ->when($user->can(Permission::ChatsReadAll->value), fn (Builder $query) => $query
+                    ->orWhere('type', ConversationType::Inquiry)))
             ->whereHas('messages')
             ->when($filter === 'unread', fn (Builder $query) => $query->whereKey($unread))
             ->when($filter === 'unclaimed', fn (Builder $query) => $query->where('type', ConversationType::Team)->whereDoesntHave('client.lead', $claimed))

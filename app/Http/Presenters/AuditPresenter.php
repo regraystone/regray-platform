@@ -1,0 +1,267 @@
+<?php
+
+namespace App\Http\Presenters;
+
+use App\Enums\BookingStatus;
+use App\Enums\ConversationType;
+use App\Enums\InquiryStatus;
+use App\Enums\LeadStatus;
+use App\Models\AuditLog;
+use App\Models\AuditLogValue;
+use App\Models\Client;
+use App\Models\Conversation;
+use App\Models\Inquiry;
+use App\Models\Lead;
+use App\Models\Quotation;
+use App\Models\ShowroomBooking;
+use App\Models\SiteVisit;
+use App\Support\LocalTime;
+use App\Support\Money;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/** Entries of the audit log in plain words. The histories are those of docs/system-documentation.md. */
+class AuditPresenter
+{
+    /** The histories that can have entries so far. */
+    public const array KINDS = [
+        'status' => 'Status',
+        'approval' => 'Approval',
+        'quotation' => 'Quotation',
+        'schedule' => 'Schedule',
+        'inquiry' => 'Inquiry and lead',
+        'file' => 'File',
+        'chat' => 'Chat',
+        'account' => 'Account',
+    ];
+
+    /** The history of each event. Any other event belongs to "Inquiry and lead". */
+    public const array EVENTS = [
+        'status' => ['inquiry.status_changed'],
+        'approval' => [
+            'quotation.approved', 'quotation.returned', 'quotation.accepted', 'quotation.changes_asked', 'quotation.declined',
+            'site_visit.confirmed', 'site_visit.another_date', 'backup.named', 'backup.ended',
+        ],
+        'quotation' => ['quotation.created', 'quotation.submitted', 'quotation.withdrawn'],
+        'schedule' => [
+            'booking.created', 'booking.assigned', 'booking.approved', 'booking.declined', 'booking.moved', 'booking.cancelled', 'booking.attended', 'booking.missed', 'booking.expired',
+            'site_visit.booked', 'site_visit.moved', 'site_visit.cancelled', 'site_visit.visited',
+        ],
+        'file' => ['file.added', 'file.replaced', 'file.removed'],
+        'chat' => ['chat.member_added', 'chat.member_removed', 'chat.message_edited', 'chat.message_deleted'],
+        'account' => [
+            'account.signed_in', 'account.terms_accepted', 'account.email_switch_changed', 'account.password_changed',
+            'account.updated', 'account.deactivated', 'account.reactivated', 'account.deleted',
+        ],
+    ];
+
+    private const array TONES = [
+        'status' => 'blue',
+        'approval' => 'green',
+        'quotation' => 'violet',
+        'schedule' => 'amber',
+        'inquiry' => 'sky',
+        'file' => 'slate',
+        'chat' => 'yellow',
+        'account' => 'rose',
+    ];
+
+    private const array FIELDS = [
+        'status' => 'Status',
+        'lead_status' => 'Lead',
+        'owner' => 'Lead owner',
+        'sales' => 'Sales person',
+        'starts_at' => 'Date and time',
+        'minutes' => 'Duration',
+        'is_on' => 'Emails',
+        'from' => 'First day',
+        'to' => 'Last day',
+        'property_type' => 'Property type',
+        'delivery_method' => 'How they get it',
+        'target_date' => 'Target date',
+    ];
+
+    public static function kind(string $event): string
+    {
+        foreach (self::EVENTS as $kind => $events) {
+            if (in_array($event, $events, true)) {
+                return $kind;
+            }
+        }
+
+        return 'inquiry';
+    }
+
+    /**
+     * What happened, and the main detail of it. Needs values.
+     *
+     * @return array{0: string, 1: string|null}
+     */
+    public static function describe(AuditLog $log): array
+    {
+        $old = $log->values->pluck('old_value', 'field');
+        $new = $log->values->pluck('new_value', 'field');
+        $revision = $new['revision'] ?? $old['revision'] ?? '';
+        $total = isset($new['total']) ? 'Total '.Money::pesos($new['total']) : null;
+        $starts = $new['starts_at'] ?? $old['starts_at'] ?? null;
+        $at = $starts === null ? null : self::value($log->event, 'starts_at', $starts);
+        $file = $new['file'] ?? $old['file'] ?? '';
+        // The owner's backup, or the Administrator, decides under their own name.
+        $owner = in_array($log->role, [null, 'owner'], true) ? 'by the owner' : 'for the owner';
+
+        return match ($log->event) {
+            'inquiry.created' => ['Inquiry received', null],
+            'inquiry.edited' => ['Details changed', null],
+            'inquiry.note_added' => ['Note added', null],
+            'inquiry.status_changed' => ['Moved to '.self::value($log->event, 'status', $new['status']), 'From '.self::value($log->event, 'status', $old['status'])],
+            'lead.opened' => ['Lead opened', null],
+            'lead.claimed' => ['Lead claimed', null],
+            'lead.qualified' => ['Lead qualified', "Sales {$new['sales']}, draftsman {$new['draftsman']}"],
+            'lead.lost' => ['Lead marked as lost', null],
+            'lead.note_added' => ['Follow-up note added', null],
+            'client.recorded' => ['Client recorded', $new['name'] ?? null],
+            'booking.created' => ['Showroom visit booked', $at],
+            'booking.assigned' => ["Showroom visit given to {$new['sales']}", null],
+            'booking.approved' => ['Showroom visit approved', $at],
+            'booking.declined' => ['Showroom visit declined', $at],
+            'booking.moved' => ['Showroom visit moved', $at],
+            'booking.cancelled' => ['Showroom visit cancelled', null],
+            'booking.attended' => ['Client came to the showroom', null],
+            'booking.missed' => ['Client did not come to the showroom', null],
+            'booking.expired' => ['Showroom visit expired', null],
+            'site_visit.booked' => ['Site visit booked', $at],
+            'site_visit.moved' => ['Site visit moved', $at],
+            'site_visit.cancelled' => ['Site visit cancelled', $at],
+            'site_visit.visited' => ['Site visited', $at],
+            'site_visit.confirmed' => ['Site visit confirmed', $at],
+            'site_visit.another_date' => ['Another site visit date asked', $at],
+            'quotation.created' => ["Quotation {$revision} started", null],
+            'quotation.submitted' => ["Quotation {$revision} submitted to the owner", $total],
+            'quotation.withdrawn' => ["Quotation {$revision} withdrawn", null],
+            'quotation.approved' => ["Quotation {$revision} approved {$owner}", $total],
+            'quotation.returned' => ["Quotation {$revision} returned {$owner}", null],
+            'quotation.accepted' => ["Quotation {$revision} approved by the client", $total],
+            'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
+            'quotation.declined' => ["Client declined {$revision}", null],
+            'backup.named' => ["{$new['backup']} named as the owner’s backup", self::value($log->event, 'from', $new['from']).' to '.self::value($log->event, 'to', $new['to'])],
+            'backup.ended' => ["{$old['backup']} is no longer the owner’s backup", null],
+            'file.added' => ['File added', $file],
+            'file.replaced' => ['File replaced', $file],
+            'file.removed' => ['File removed', $file],
+            'chat.member_added' => ["{$new['member']} joined the chat", null],
+            'chat.member_removed' => ["{$old['member']} left the chat", null],
+            'chat.message_edited' => ['Message edited', null],
+            'chat.message_deleted' => ['Message deleted', null],
+            'account.signed_in' => ['Signed in', null],
+            'account.terms_accepted' => ['Agreed to the Terms', null],
+            'account.email_switch_changed' => ['Emails turned '.lcfirst((string) self::value($log->event, 'is_on', $new['is_on'] ?? null)), null],
+            'account.updated' => ['Account details changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
+            default => [Str::ucfirst(str_replace(['.', '_'], ' ', $log->event)), null],
+        };
+    }
+
+    /**
+     * One entry on the page of the whole system. Needs user, values and
+     * subject with what App\Queries\AuditTrail loads.
+     *
+     * @return array<string, mixed>
+     */
+    public static function row(AuditLog $log): array
+    {
+        $kind = self::kind($log->event);
+        [$title, $detail] = self::describe($log);
+        $values = self::values($log);
+        $local = LocalTime::from($log->created_at);
+        $since = LocalTime::since($log->created_at);
+        $inquiry = self::inquiry($log);
+        // A status reads best as "Quoted → For revision".
+        $status = $log->event === 'inquiry.status_changed' ? ($values[0] ?? null) : null;
+
+        return [
+            'id' => $log->id,
+            'kind' => ['label' => $kind === 'inquiry' && str_starts_with($log->event, 'lead.') ? 'Lead' : ($kind === 'inquiry' ? 'Inquiry' : self::KINDS[$kind]), 'tone' => self::TONES[$kind]],
+            'title' => $status === null ? $title : 'Inquiry status',
+            'detail' => $status === null ? $detail : null,
+            'from' => $status['old'] ?? null,
+            'to' => $status['new'] ?? null,
+            'who' => $log->user_id === null ? 'System' : ($log->user->name ?? 'Deleted account'),
+            'role' => $log->user_id === null ? 'Automatic' : Str::ucfirst($log->role ?? 'client'),
+            'time' => $local->format('g:i A'),
+            'day' => LocalTime::shortDay($log->created_at),
+            'heading' => in_array($since, ['today', 'yesterday'], true) ? ucfirst($since) : $local->format('l'),
+            'date' => $local->format('M j, Y'),
+            'exact' => $local->format('g:i:s A'),
+            'ip' => $log->ip_address,
+            'values' => $values,
+            'reason' => $log->reason,
+            'about' => $inquiry->reference ?? self::client($log)?->full_name,
+            'reference' => $inquiry?->reference,
+        ];
+    }
+
+    /**
+     * Every value it keeps, before and after, as people read them.
+     *
+     * @return list<array{label: string, old: string|null, new: string|null}>
+     */
+    public static function values(AuditLog $log): array
+    {
+        $isHidden = $log->subject instanceof Conversation && $log->subject->type !== ConversationType::Inquiry;
+
+        return array_values($log->values
+            // Only the group chats are open to the Owner, so nothing from another chat shows here.
+            ->reject(fn (AuditLogValue $value): bool => $isHidden && in_array($value->field, ['message', 'files'], true))
+            ->map(fn (AuditLogValue $value): array => [
+                'label' => self::label($value->field),
+                'old' => self::value($log->event, $value->field, $value->old_value),
+                'new' => self::value($log->event, $value->field, $value->new_value),
+            ])->all());
+    }
+
+    public static function label(string $field): string
+    {
+        return self::FIELDS[$field] ?? Str::ucfirst(str_replace(['_', '.', ':'], ' ', $field));
+    }
+
+    private static function value(string $event, string $field, ?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return match ($field) {
+            'status' => match (true) {
+                str_starts_with($event, 'inquiry.') => InquiryStatus::tryFrom($value)?->label(),
+                str_starts_with($event, 'lead.') => LeadStatus::tryFrom($value)?->label(),
+                str_starts_with($event, 'booking.') => BookingStatus::tryFrom($value)?->label(),
+                default => null,
+            } ?? $value,
+            'lead_status' => LeadStatus::tryFrom($value)?->label() ?? $value,
+            'total' => Money::pesos($value),
+            'starts_at' => LocalTime::day(Carbon::parse($value)).', '.LocalTime::clock(Carbon::parse($value)),
+            'from', 'to' => LocalTime::shortDay(LocalTime::parse($value)),
+            'minutes' => "{$value} minutes",
+            'is_on' => $value === '1' ? 'On' : 'Off',
+            default => $value,
+        };
+    }
+
+    private static function inquiry(AuditLog $log): ?Inquiry
+    {
+        return match (true) {
+            $log->subject instanceof Inquiry => $log->subject,
+            $log->subject instanceof Quotation, $log->subject instanceof SiteVisit, $log->subject instanceof Conversation => $log->subject->inquiry,
+            default => null,
+        };
+    }
+
+    private static function client(AuditLog $log): ?Client
+    {
+        return match (true) {
+            $log->subject instanceof Client => $log->subject,
+            $log->subject instanceof Lead, $log->subject instanceof Conversation => $log->subject->client,
+            $log->subject instanceof ShowroomBooking => $log->subject->lead->client,
+            default => null,
+        };
+    }
+}

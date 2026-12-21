@@ -11,6 +11,8 @@ export type Props = {
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
+    /** The person's role needs it, so there is no button to turn it off. */
+    required?: boolean;
 };
 
 export default function ManageTwoFactor(props: Props) {
@@ -53,19 +55,26 @@ export default function ManageTwoFactor(props: Props) {
                         application on your phone.
                     </p>
 
-                    <div className="relative inline">
-                        <Form {...disable.form()}>
-                            {({ processing }) => (
-                                <StaffButton
-                                    variant="danger"
-                                    type="submit"
-                                    disabled={processing}
-                                >
-                                    Disable 2FA
-                                </StaffButton>
-                            )}
-                        </Form>
-                    </div>
+                    {props.required ? (
+                        <p className="text-sm">
+                            Your role needs two-factor authentication, so it
+                            stays on.
+                        </p>
+                    ) : (
+                        <div className="relative inline">
+                            <Form {...disable.form()}>
+                                {({ processing }) => (
+                                    <StaffButton
+                                        variant="danger"
+                                        type="submit"
+                                        disabled={processing}
+                                    >
+                                        Disable 2FA
+                                    </StaffButton>
+                                )}
+                            </Form>
+                        </div>
+                    )}
 
                     <TwoFactorRecoveryCodes
                         recoveryCodesList={recoveryCodesList}

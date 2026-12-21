@@ -17,8 +17,8 @@ export function LeadNotes({
     notes,
     canAdd,
 }: {
-    /** Where a new note goes. */
-    action: { url: string; method: 'post' };
+    /** Where a new note goes. Only needed when one can be added. */
+    action?: { url: string; method: 'post' };
     notes: LeadNote[];
     canAdd: boolean;
 }) {
@@ -26,7 +26,7 @@ export function LeadNotes({
 
     return (
         <div className="flex flex-col gap-4">
-            {canAdd && (
+            {canAdd && action && (
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();

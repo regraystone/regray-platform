@@ -2,18 +2,23 @@ import type { InertiaLinkProps } from '@inertiajs/react';
 import {
     Calendar,
     CalendarDays,
+    ChartColumn,
     FileText,
     House,
     MessageCircleMore,
+    ScrollText,
+    Stamp,
     Target,
     UserRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as marketing from '@/routes/marketing';
+import * as owner from '@/routes/owner';
 import * as sales from '@/routes/sales';
 import { show as profile } from '@/routes/profile';
 import { calendar, inbox } from '@/routes/staff';
+import type { StaffShared } from '@/types/marketing';
 
 export type MenuItem = {
     title: string;
@@ -116,13 +121,57 @@ const salesMenu: MenuItem[] = [
     profileItem,
 ];
 
-/** The menu of a role. One whose own pages are not built yet gets what all staff share. */
-export function menuFor(role: string | null | undefined): MenuItem[] {
+const approvalsItem: MenuItem = {
+    title: 'Approvals',
+    href: owner.approvals(),
+    icon: Stamp,
+    pages: ['owner/approvals'],
+    count: 'approvals',
+};
+
+const ownerMenu: MenuItem[] = [
+    approvalsItem,
+    {
+        title: 'Inquiries',
+        href: owner.inquiries(),
+        icon: FileText,
+        pages: ['owner/inquiries', 'owner/inquiry'],
+    },
+    {
+        title: 'Reports',
+        href: owner.reports(),
+        icon: ChartColumn,
+        pages: ['owner/reports'],
+    },
+    {
+        title: 'Audit log',
+        href: owner.auditLog(),
+        icon: ScrollText,
+        pages: ['owner/audit-log'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
+/** The menu of a person. The owner's backup also gets the approvals, while they are one. */
+export function menuFor(staff: StaffShared | null): MenuItem[] {
+    const menu = menuOf(staff?.role);
+
+    return staff?.approves && !menu.includes(approvalsItem)
+        ? [approvalsItem, ...menu]
+        : menu;
+}
+
+/** One whose own pages are not built yet gets what all staff share. */
+function menuOf(role: string | null | undefined): MenuItem[] {
     switch (role) {
         case 'Marketing':
             return marketingMenu;
         case 'Sales':
             return salesMenu;
+        case 'Owner':
+            return ownerMenu;
         default:
             return [
                 {

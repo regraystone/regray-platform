@@ -10,6 +10,7 @@ use App\Models\Inquiry;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Models\User;
+use App\Services\WorkNotifier;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +19,8 @@ use Illuminate\Support\Collection;
 /** The visits and the target dates a staff member may see, for the calendar. Cancelled ones are left out. */
 class VisitCalendar
 {
+    public function __construct(private readonly WorkNotifier $links) {}
+
     /**
      * @param  string  $shown  The day the calendar is on, which the links keep.
      * @return list<array<string, mixed>>
@@ -27,7 +30,9 @@ class VisitCalendar
         $marketing = $user->can(Permission::LeadsClaim->value);
 
         $showroom = ShowroomBooking::query()
-            ->when($marketing, fn (Builder $query) => $query->visibleTo($user), fn (Builder $query) => $query->where('sales_id', $user->id))
+            ->unless($user->can(Permission::InquiriesViewAll->value), fn (Builder $query) => $marketing
+                ? $query->visibleTo($user)
+                : $query->where('sales_id', $user->id))
             ->whereNotIn('status', [BookingStatus::Cancelled, BookingStatus::Expired])
             ->whereBetween('starts_at', [$from->utc(), $to->utc()])
             ->with(['lead.client', 'lead.inquiries.staff.user', 'sales'])
@@ -44,9 +49,12 @@ class VisitCalendar
                 'client' => $visit->lead->client->full_name,
                 'note' => 'Showroom visit'.($visit->inquiry() === null ? '' : ", {$visit->inquiry()->reference}"),
                 'with' => $visit->sales?->name,
-                'url' => $marketing
-                    ? route('marketing.visits', ['visit' => $visit->id], absolute: false)
-                    : route('sales.visits', ['visit' => $visit->id, 'day' => $shown], absolute: false),
+                'url' => match (true) {
+                    $marketing => route('marketing.visits', ['visit' => $visit->id], absolute: false),
+                    $user->can(Permission::BookingsConfirm->value) => route('sales.visits', ['visit' => $visit->id, 'day' => $shown], absolute: false),
+                    // A client who only booked a visit has no inquiry to open.
+                    default => $visit->inquiry() === null ? null : $this->links->inquiryUrl($user, $visit->inquiry()),
+                },
             ]);
 
         $sites = SiteVisit::query()
@@ -69,7 +77,7 @@ class VisitCalendar
                 'client' => $visit->inquiry->client->full_name,
                 'note' => "Site visit, {$visit->inquiry->reference}",
                 'with' => $visit->inquiry->staff->map(fn ($row): string => $row->user->name)->implode(' and '),
-                'url' => $this->siteUrl($user, $visit, $marketing, $shown),
+                'url' => $this->siteUrl($user, $visit, $shown),
             ]);
 
         // The date the client asked for. It has no time, so it comes first in its day.
@@ -90,11 +98,7 @@ class VisitCalendar
                 'client' => $inquiry->client->full_name,
                 'note' => "{$inquiry->reference}, {$inquiry->title()}",
                 'with' => null,
-                'url' => match (true) {
-                    $marketing => route('marketing.inquiries.show', $inquiry, absolute: false),
-                    $user->can(Permission::QuotationsSubmit->value) => route('sales.inquiries.show', $inquiry, absolute: false),
-                    default => null,
-                },
+                'url' => $this->links->inquiryUrl($user, $inquiry),
             ]);
 
         return array_values(Collection::make([...$showroom, ...$sites, ...$targets])->sortBy([['day', 'asc'], ['start', 'asc']])->all());
@@ -107,16 +111,18 @@ class VisitCalendar
      */
     private function inquiries(User $user, bool $marketing): Builder
     {
-        return $marketing ? Inquiry::query()->visibleTo($user) : Inquiry::query()->assignedTo($user);
+        return match (true) {
+            $user->can(Permission::InquiriesViewAll->value) => Inquiry::query(),
+            $marketing => Inquiry::query()->visibleTo($user),
+            default => Inquiry::query()->assignedTo($user),
+        };
     }
 
-    private function siteUrl(User $user, SiteVisit $visit, bool $marketing, string $shown): ?string
+    private function siteUrl(User $user, SiteVisit $visit, string $shown): ?string
     {
-        return match (true) {
-            $marketing => route('marketing.inquiries.show', $visit->inquiry, absolute: false),
-            $user->can(Permission::SiteVisitsManage->value) => route('sales.visits', ['site' => $visit->id, 'day' => $shown], absolute: false),
-            default => null,
-        };
+        return $user->can(Permission::SiteVisitsManage->value)
+            ? route('sales.visits', ['site' => $visit->id, 'day' => $shown], absolute: false)
+            : $this->links->inquiryUrl($user, $visit->inquiry);
     }
 
     /** @return array{day: string, start: int, minutes: int, time: string, ends: string} */

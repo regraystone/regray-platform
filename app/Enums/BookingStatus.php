@@ -12,6 +12,11 @@ enum BookingStatus: string
     case Cancelled = 'cancelled';
     case Expired = 'expired';
 
+    public function label(): string
+    {
+        return $this === self::AwaitingSales ? 'Waiting for Sales' : ucfirst($this->value);
+    }
+
     /**
      * The visits still to come, which can be changed or cancelled.
      *

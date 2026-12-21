@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Queries;
+
+use App\Enums\InquiryDecisionType;
+use App\Enums\LeadSource;
+use App\Enums\QuotationDecision;
+use App\Enums\QuotationResponseDecision;
+use App\Models\InquiryDecision;
+use App\Models\Lead;
+use App\Models\Quotation;
+use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** The figures of the reports, between two moments. */
+final readonly class Reports
+{
+    /** How many reasons for losing a lead are named. The rest are counted together. */
+    private const int REASONS = 8;
+
+    public function __construct(private CarbonImmutable $from, private CarbonImmutable $to) {}
+
+    /**
+     * What was quoted and what clients approved of it, in centavos. An inquiry
+     * counts once, by the revision the client approved or else the last one
+     * they got, on the day the owner approved it.
+     *
+     * @return array{quoted: int, count: int, approved: int}
+     */
+    public function quotations(): array
+    {
+        $figures = ['quoted' => 0, 'count' => 0, 'approved' => 0];
+
+        $inquiries = Quotation::query()
+            ->whereIn('inquiry_id', Quotation::query()
+                ->join('quotation_approvals', 'quotation_approvals.quotation_id', '=', 'quotations.id')
+                ->where('quotation_approvals.decision', QuotationDecision::Approved)
+                ->whereBetween('quotation_approvals.decided_at', $this->between())
+                ->select('quotations.inquiry_id'))
+            ->with(['approval', 'response'])
+            ->orderByDesc('revision')
+            ->get()
+            ->filter(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner())
+            ->groupBy('inquiry_id');
+
+        foreach ($inquiries as $revisions) {
+            $accepted = $revisions->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
+            $counted = $accepted ?? $revisions->firstOrFail();
+
+            if ($counted->approval?->decided_at->between($this->from, $this->to)) {
+                $figures['count']++;
+                $figures['quoted'] += Money::centavos($counted->total);
+                $figures['approved'] += $accepted === null ? 0 : Money::centavos($accepted->total);
+            }
+        }
+
+        return $figures;
+    }
+
+    /**
+     * How long a quotation waits for the owner on average, in seconds. Each
+     * decision is timed from when that version was submitted, which the audit
+     * log keeps. Null when nothing was decided.
+     */
+    public function approvalTime(): ?int
+    {
+        $seconds = DB::table('quotation_approvals as decided')
+            ->whereBetween('decided.decided_at', $this->between())
+            ->selectRaw(
+                'avg(extract(epoch from decided.decided_at - (select max(sent.created_at) from audit_logs as sent where sent.event = ? and sent.subject_type = ? and sent.subject_id = decided.quotation_id and sent.created_at <= decided.decided_at))) as seconds',
+                ['quotation.submitted', (new Quotation)->getMorphClass()],
+            )
+            ->value('seconds');
+
+        return $seconds === null ? null : (int) round((float) $seconds);
+    }
+
+    /**
+     * The leads that came in: where from, what happened to them, and why they
+     * were lost. A lead goes by the latest decision on its inquiries.
+     *
+     * @return array{total: int, sources: list<array{label: string, count: int}>, outcomes: list<array{label: string, count: int}>, reasons: list<array{label: string, count: int}>}
+     */
+    public function leads(): array
+    {
+        $latest = fn (string $column): Builder => InquiryDecision::query()
+            ->join('inquiries', 'inquiries.id', '=', 'inquiry_decisions.inquiry_id')
+            ->whereColumn('inquiries.client_id', 'leads.client_id')
+            ->latest('inquiry_decisions.decided_at')
+            ->latest('inquiry_decisions.id')
+            ->limit(1)
+            ->select("inquiry_decisions.{$column}");
+
+        $leads = Lead::query()
+            ->whereBetween('created_at', $this->between())
+            ->select('source')
+            ->selectSub($latest('decision'), 'outcome')
+            ->selectSub($latest('reason'), 'lost_reason')
+            ->toBase()
+            ->get();
+        $lost = $leads->where('outcome', InquiryDecisionType::Lost->value);
+
+        return [
+            'total' => $leads->count(),
+            'sources' => $this->ranked(Collection::make(LeadSource::cases())->map(fn (LeadSource $source): array => [
+                'label' => $source->label(),
+                'count' => $leads->where('source', $source->value)->count(),
+            ])),
+            'outcomes' => [
+                ['label' => 'Qualified', 'count' => $leads->where('outcome', InquiryDecisionType::Qualified->value)->count()],
+                ['label' => 'Lost', 'count' => $lost->count()],
+                ['label' => 'Still open', 'count' => $leads->whereNull('outcome')->count()],
+            ],
+            'reasons' => $this->reasons($lost->pluck('lost_reason')->map(fn (mixed $reason): string => trim((string) $reason))),
+        ];
+    }
+
+    /**
+     * Marketing writes the reasons, so the same one in other letters counts as one.
+     *
+     * @param  Collection<int, string>  $written
+     * @return list<array{label: string, count: int}>
+     */
+    private function reasons(Collection $written): array
+    {
+        $reasons = $this->ranked($written
+            ->groupBy(fn (string $reason): string => mb_strtolower(rtrim($reason, '. ')))
+            ->map(fn (Collection $same): array => ['label' => rtrim((string) $same->first(), '. ') ?: 'No reason given', 'count' => $same->count()]));
+
+        if (count($reasons) <= self::REASONS) {
+            return $reasons;
+        }
+
+        return [
+            ...array_slice($reasons, 0, self::REASONS - 1),
+            ['label' => 'Other reasons', 'count' => array_sum(array_column(array_slice($reasons, self::REASONS - 1), 'count'))],
+        ];
+    }
+
+    /**
+     * The most first.
+     *
+     * @param  Collection<array-key, array{label: string, count: int}>  $rows
+     * @return list<array{label: string, count: int}>
+     */
+    private function ranked(Collection $rows): array
+    {
+        return array_values($rows->sortByDesc('count')->all());
+    }
+
+    /** @return array{0: CarbonImmutable, 1: CarbonImmutable} */
+    private function between(): array
+    {
+        return [$this->from->utc(), $this->to->utc()];
+    }
+}

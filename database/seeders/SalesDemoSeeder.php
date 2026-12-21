@@ -12,6 +12,7 @@ use App\Enums\PropertyType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\QuotationSource;
+use App\Enums\Role;
 use App\Enums\SiteVisitDecision;
 use App\Models\Client;
 use App\Models\Inquiry;
@@ -40,7 +41,7 @@ use RuntimeException;
 
 /**
  * Quotations, site visits and group chats for Paolo Santiago (sales@example.com),
- * on top of the Marketing demo data. Everything goes through the real services,
+ * and what waits for the owner (owner@example.com), on top of the Marketing demo data. Everything goes through the real services,
  * on the day it would have happened, so the histories are complete. Only for a
  * local computer, where `--seed` adds it.
  */
@@ -49,6 +50,8 @@ class SalesDemoSeeder extends Seeder
     private User $bea;
 
     private User $paolo;
+
+    private User $kim;
 
     private User $lea;
 
@@ -74,24 +77,70 @@ class SalesDemoSeeder extends Seeder
 
         $this->call([RolePermissionSeeder::class, QuestionSeeder::class, QuotationTermSeeder::class, MarketingDemoSeeder::class]);
 
-        if (Client::query()->where('full_name', 'Hana Cordero')->exists()) {
-            $this->command->info('The Sales demo data is already there.');
-
-            return;
-        }
-
         $staff = User::query()->whereIn('email', array_column(StaffSeeder::STAFF, 1))->get()->keyBy('name');
         $this->bea = $staff['Bea Navarro'];
         $this->paolo = $staff['Paolo Santiago'];
         $this->lea = $staff['Lea Gomez'];
+        $this->kim = $staff['Kim Abad'];
         $this->owner = $staff['Rafael Lim'];
 
         // Not one transaction: each notice is sent when its own step commits, at the time of that step.
-        $this->fromMarketing();
-        $this->negotiations();
-        $this->showroomVisits();
+        if ($this->isNew('Hana Cordero')) {
+            $this->fromMarketing();
+            $this->negotiations();
+            $this->showroomVisits();
+        }
+
+        if ($this->isNew('Lorna Aquino')) {
+            $this->forTheOwner();
+            $this->lostLeads();
+        }
 
         DB::table('notifications')->whereNull('read_at')->where('created_at', '<', now()->subDays(2))->update(['read_at' => now()]);
+    }
+
+    /** Each part is added once, also to a computer that got the others earlier. */
+    private function isNew(string $client): bool
+    {
+        return Client::query()->where('full_name', $client)->doesntExist();
+    }
+
+    /** Quotations of another sales person that wait for the owner, on top of Paolo's. */
+    private function forTheOwner(): void
+    {
+        $lorna = $this->qualified('Lorna Aquino', '09175550301', ['Clinic counter', 'Waiting area wall'], 9, PropertyType::Commercial, sales: $this->kim);
+        $this->quote($lorna, 1, [[0, 'Glacier White', '70 × 300 cm, 20 mm', 'sqm', 2.1, 14900], [1, 'Glacier White', '240 × 300 cm, 12 mm', 'sqm', 7.2, 12600]], ['delivery' => 7500, 'installation' => 38000]);
+
+        $rico = $this->qualified('Rico Valdez', '09185550302', ['Fireplace surround'], 13, sales: $this->kim);
+        $first = $this->quote($rico, 6, [[0, 'Veymont Green', '150 × 240 cm, 20 mm', 'sqm', 3.6, 19800]], ['discount' => 12, 'delivery' => 5500]);
+        $this->decide($first, QuotationDecision::Returned, 5, 'Please lower the discount and add the installation.');
+        $this->quote($rico, 2, [[0, 'Veymont Green', '150 × 240 cm, 20 mm', 'sqm', 3.6, 19800, 30]], ['discount' => 5, 'delivery' => 5500, 'installation' => 18000, 'owner_note' => 'The discount is 5% now, and the installation is in.']);
+    }
+
+    /** Leads that went no further, for the reports. */
+    private function lostLeads(): void
+    {
+        foreach ([
+            ['Tina Go', '09175550311', 'Price', 48, true],
+            ['Noel Ramirez', '09185550312', 'Price', 31, false],
+            ['Carla Bueno', '09195550313', 'Chose another supplier', 27, true],
+            ['Allan Cruz', '09205550314', 'Project postponed', 16, false],
+            ['Mia Tan', '09175550315', 'No reply', 11, true],
+        ] as [$name, $phone, $reason, $daysAgo, $account]) {
+            $client = $this->client($name, $phone, $daysAgo, $account);
+            $inquiry = $this->on($daysAgo, '10:00', fn (): Inquiry => $this->inquiries->create($client, $client->user ?? $this->bea, [
+                'source' => ($account ? LeadSource::Form : LeadSource::Phone)->value,
+                'property_type' => PropertyType::Residential->value,
+                'delivery_method' => DeliveryMethod::Pickup->value,
+                'projects' => [[
+                    'name' => 'Kitchen counter',
+                    'service_id' => Service::query()->where('slug', 'slab-supply-and-installation')->value('id'),
+                    'application_id' => Service::query()->where('slug', 'wall-cladding')->value('id'),
+                    'wants_stone_advice' => true,
+                ]],
+            ]));
+            $this->on($daysAgo - 4, '15:00', fn () => $this->leads->markLost($inquiry, $this->bea, $reason));
+        }
     }
 
     /** The inquiries Marketing's demo data already gave Paolo, now with what led to their status. */
@@ -244,7 +293,7 @@ class SalesDemoSeeder extends Seeder
     }
 
     /** @param  list<string>  $projects */
-    private function qualified(string $name, string $phone, array $projects, int $daysAgo, PropertyType $property = PropertyType::Residential, bool $account = true): Inquiry
+    private function qualified(string $name, string $phone, array $projects, int $daysAgo, PropertyType $property = PropertyType::Residential, bool $account = true, ?User $sales = null): Inquiry
     {
         $client = $this->client($name, $phone, $daysAgo + 1, $account);
         $barangay = PhBarangay::query()->whereHas('city', fn ($city) => $city->where('search_name', 'pasig'))->orderBy('code')->first();
@@ -268,7 +317,7 @@ class SalesDemoSeeder extends Seeder
                 'wants_stone_advice' => true,
             ], $projects),
         ]));
-        $this->on($daysAgo, '09:00', fn () => $this->leads->qualify($inquiry, $this->bea, $this->paolo, $this->lea));
+        $this->on($daysAgo, '09:00', fn () => $this->leads->qualify($inquiry, $this->bea, $sales ?? $this->paolo, $this->lea));
 
         return $inquiry->refresh();
     }
@@ -320,9 +369,10 @@ class SalesDemoSeeder extends Seeder
     private function quote(Inquiry $inquiry, int $daysAgo, array $lines, array $more = []): Quotation
     {
         return $this->on($daysAgo, $daysAgo === 0 ? null : '10:30', function () use ($inquiry, $lines, $more): Quotation {
-            $quotation = $this->quotations->open($inquiry, $this->paolo);
-            $this->quotations->save($quotation, $this->paolo, $this->pricing($quotation, $lines, $more));
-            $this->quotations->submit($quotation, $this->paolo);
+            $sales = $inquiry->assigned(Role::Sales) ?? $this->paolo;
+            $quotation = $this->quotations->open($inquiry->refresh(), $sales);
+            $this->quotations->save($quotation, $sales, $this->pricing($quotation, $lines, $more));
+            $this->quotations->submit($quotation, $sales);
 
             return $quotation->refresh();
         });

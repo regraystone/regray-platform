@@ -4,8 +4,8 @@ namespace App\Enums;
 
 /**
  * The staff roles built so far, as docs/system-documentation.md names them.
- * Draftsman and Owner are here so others can assign and notify them; their own
- * pages and the rest of their permissions come with their features.
+ * Draftsman is here so others can assign and notify them; their own pages and
+ * the rest of their permissions come with their feature.
  */
 enum Role: string
 {
@@ -22,6 +22,12 @@ enum Role: string
             self::Draftsman => 'Draftsman',
             self::Owner => 'Owner',
         };
+    }
+
+    /** Whether the account can be used only with two-factor authentication. */
+    public function requiresTwoFactor(): bool
+    {
+        return $this === self::Owner;
     }
 
     /** @return list<Permission> */
@@ -55,7 +61,15 @@ enum Role: string
                 ...$everyone,
             ],
             self::Draftsman => $everyone,
-            self::Owner => [Permission::QuotationsDecide, ...$everyone],
+            self::Owner => [
+                Permission::InquiriesViewAll,
+                Permission::QuotationsDecide,
+                Permission::ApprovalsNameBackup,
+                Permission::ChatsReadAll,
+                Permission::ReportsView,
+                Permission::AuditView,
+                ...$everyone,
+            ],
         };
     }
 }

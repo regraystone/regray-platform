@@ -40,7 +40,7 @@ function MenuLinks({ phone = false }: { phone?: boolean }) {
 
     return (
         <ul className={cn('flex flex-col', phone ? 'py-2' : 'gap-1 py-5')}>
-            {menuFor(staff?.role).map((item) => {
+            {menuFor(staff).map((item) => {
                 const active = item.pages.includes(component);
                 const count = item.count ? (staff?.counts[item.count] ?? 0) : 0;
 

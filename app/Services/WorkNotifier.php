@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\Notification;
 /** Who hears about what, from the notifications table in docs/system-documentation.md. */
 class WorkNotifier
 {
+    public function __construct(private readonly ApprovalBackups $backups) {}
+
     public function leadOpened(Lead $lead): void
     {
         MarketingWorkChanged::dispatch();
@@ -103,15 +105,16 @@ class WorkNotifier
             : "{$inquiry->client->full_name} asked for another site visit date", trim("{$when}. {$reason}"));
     }
 
-    /** The owner always gets this by email too, since nothing moves until they decide. */
+    /** The owner, or their backup, always gets this by email too, since nothing moves until they decide. */
     public function quotationSubmitted(Quotation $quotation, User $by): void
     {
         $inquiry = $quotation->inquiry;
 
-        Notification::send($this->owners(), new WorkNotice(
+        Notification::send($this->backups->approversOf($quotation), new WorkNotice(
             'quotation.submitted',
             "Quotation {$quotation->name()} for {$inquiry->client->full_name} needs your approval",
             "{$inquiry->reference}, {$inquiry->title()}. Total ".Money::pesos($quotation->total).", from {$by->name}.",
+            route('owner.approvals.show', $quotation, absolute: false),
             subject: "quotation:{$quotation->id}",
             alwaysMail: true,
         ));
@@ -242,18 +245,13 @@ class WorkNotifier
         return $people->count();
     }
 
-    /** @return Collection<int, User> */
-    public function owners(): Collection
-    {
-        return User::role(Role::Owner->value)->active()->get();
-    }
-
     /** The page of an inquiry that this person can open. */
     public function inquiryUrl(User $user, Inquiry $inquiry): ?string
     {
         return match (true) {
             $user->can(Permission::LeadsClaim->value) => route('marketing.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::QuotationsSubmit->value) => route('sales.inquiries.show', $inquiry, absolute: false),
+            $user->can(Permission::InquiriesViewAll->value) => route('owner.inquiries.show', $inquiry, absolute: false),
             default => null,
         };
     }

@@ -2,18 +2,26 @@
 
 namespace App\Policies;
 
+use App\Enums\ConversationType;
 use App\Enums\Permission;
 use App\Models\Conversation;
 use App\Models\ConversationMember;
 use App\Models\User;
 
-/** Members read a chat. Any Marketing user reads the chat of an unclaimed lead, but only its owner replies. */
+/**
+ * Members read a chat. Any Marketing user reads the chat of an unclaimed lead,
+ * but only its owner replies. The Owner reads every group chat.
+ */
 class ConversationPolicy
 {
     public function view(User $user, Conversation $conversation): bool
     {
         if ($this->membership($user, $conversation) !== null) {
             return true;
+        }
+
+        if ($conversation->type === ConversationType::Inquiry) {
+            return $user->can(Permission::ChatsReadAll->value);
         }
 
         $lead = $conversation->client?->lead;

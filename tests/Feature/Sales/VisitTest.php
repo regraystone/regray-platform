@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\BookingStatus;
-use App\Enums\DeliveryMethod;
 use App\Enums\InquiryStatus;
 use App\Enums\Role;
 use App\Enums\SiteVisitDecision;
@@ -15,7 +14,6 @@ use App\Services\SiteVisitService;
 use App\Services\VisitReminder;
 use App\Services\WaitingWorkReminder;
 use App\Support\LocalTime;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -33,14 +31,7 @@ beforeEach(function () {
         return $booking->refresh();
     };
     $this->inquiry = function () {
-        $inquiry = qualifiedFor($this->paolo, draftsman: $this->lea, marketing: $this->bea);
-        DB::table('ph_regions')->insert(['code' => '130000000', 'name' => 'National Capital Region', 'designation' => 'NCR', 'search_name' => 'national capital region']);
-        DB::table('ph_cities')->insert(['code' => '137403000', 'name' => 'City of Pasig', 'search_name' => 'pasig', 'region_code' => '130000000', 'province_code' => null, 'is_city' => true]);
-        DB::table('ph_barangays')->insert(['code' => '137403001', 'name' => 'Bagong Ilog', 'search_name' => 'bagong ilog', 'city_code' => '137403000']);
-        $inquiry->update(['delivery_method' => DeliveryMethod::Delivery]);
-        $inquiry->address()->create(['barangay_code' => '137403001', 'street' => 'Mabini Street']);
-
-        return $inquiry->refresh();
+        return withAddress(qualifiedFor($this->paolo, draftsman: $this->lea, marketing: $this->bea));
     };
     $this->slot = fn (array $changes = []): array => ['date' => '2027-01-13', 'time' => '09:00', 'minutes' => 120, ...$changes];
 });

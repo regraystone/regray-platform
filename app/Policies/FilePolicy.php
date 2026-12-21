@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\QuotationState;
 use App\Models\File;
 use App\Models\InquiryProject;
 use App\Models\Message;
@@ -24,11 +25,13 @@ class FilePolicy
 
         $quotation = Quotation::query()
             ->where(fn (Builder $query) => $query->whereHas('drawings', $has)->orWhereHas('letters', $has))
-            ->with('inquiry.lead')
+            ->with(['inquiry.lead', 'inquiry.staff.user', 'approval'])
             ->first();
 
         if ($quotation !== null) {
-            return $user->can('view', $quotation->inquiry);
+            // The owner's backup reads the letter and drawings of what waits for them.
+            return $user->can('view', $quotation->inquiry)
+                || ($quotation->state() === QuotationState::Waiting && $user->can('decide', $quotation));
         }
 
         $message = Message::query()->whereHas('files', $has)->with('conversation')->first();
