@@ -3,6 +3,7 @@
 use App\Enums\LeadSource;
 use App\Enums\Role;
 use App\Models\Client;
+use App\Models\User;
 
 $form = ['full_name' => 'Ramil Ong', 'phone' => '+63 917 555 0126', 'email' => 'Ramil@Example.com', 'source' => 'phone', 'notes' => 'Office pantry.'];
 
@@ -50,13 +51,27 @@ test('using a record on file claims it, unless someone else owns it', function (
     $free = leadOf();
     $taken = leadOf(staff(Role::Marketing, 'Nina Valdez'), phone: '09175550100');
 
-    $this->actingAs($bea)->post(route('marketing.clients.use', $free->client), ['next' => 'visit'])
+    $this->actingAs($bea)->post(route('marketing.clients.use', $free->client), ['next' => 'visit', 'source' => 'phone'])
         ->assertRedirect(route('marketing.visits.create', ['client' => $free->client_id]));
-    $this->actingAs($bea)->post(route('marketing.clients.use', $taken->client))
+    $this->actingAs($bea)->post(route('marketing.clients.use', $taken->client), ['source' => 'phone'])
         ->assertInertiaFlash('toast.message', 'Nina Valdez owns this lead. Ask them to record it.');
 
     expect($free->refresh()->owner_id)->toBe($bea->id)
         ->and($taken->refresh()->owner_id)->not->toBe($bea->id);
+});
+
+test('recording a client who only made an account keeps how they reached Regray, and tells nobody to claim them', function () {
+    $bea = staff(Role::Marketing);
+    $nina = staff(Role::Marketing);
+    $user = User::factory()->create();
+    $client = Client::create(['user_id' => $user->id, 'full_name' => $user->name]);
+
+    $this->actingAs($bea)->post(route('marketing.clients.use', $client), ['source' => 'chat'])->assertSessionHasErrors('source');
+    $this->actingAs($bea)->post(route('marketing.clients.use', $client), ['source' => 'phone'])
+        ->assertRedirect(route('marketing.inquiries.create', ['client' => $client->id]));
+
+    expect($client->lead()->sole())->owner_id->toBe($bea->id)->source->toBe(LeadSource::Phone)
+        ->and($nina->notifications()->count())->toBe(0);
 });
 
 test('a client needs a name, a real phone number and how they reached Regray', function () {

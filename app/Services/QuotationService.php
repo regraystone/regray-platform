@@ -218,11 +218,22 @@ class QuotationService
         });
     }
 
-    /** The owner's decision. Only an approved quotation reaches the client. */
-    public function decide(Quotation $quotation, User $by, QuotationDecision $decision, ?string $reason = null): void
+    /**
+     * The owner's decision, or their backup's. Only an approved quotation
+     * reaches the client.
+     *
+     * @param  int|null  $seen  When the version they looked at was submitted, as a timestamp.
+     */
+    public function decide(Quotation $quotation, User $by, QuotationDecision $decision, ?string $reason = null, ?int $seen = null): void
     {
-        DB::transaction(function () use ($quotation, $by, $decision, $reason): void {
+        DB::transaction(function () use ($quotation, $by, $decision, $reason, $seen): void {
             $quotation = $this->waiting($quotation);
+
+            // Sales can take it back, change it and submit it again while the page is open.
+            if ($seen !== null && $seen !== $quotation->submitted_at?->getTimestamp()) {
+                throw new ActionBlocked("Sales changed {$quotation->name()} after you opened it. Look at it again before you decide.");
+            }
+
             $inquiry = $quotation->inquiry;
 
             if ($decision === QuotationDecision::Returned && blank($reason)) {
@@ -290,6 +301,11 @@ class QuotationService
             }
 
             $this->notifier->quotationAnswered($quotation, $decision, $reason);
+
+            // Declining it cancels the inquiry, which the lead owner and the client hear about too.
+            if ($decision === QuotationResponseDecision::Declined && $inquiry->status === InquiryStatus::Cancelled) {
+                $this->notifier->inquiryCancelled($inquiry, null);
+            }
         });
     }
 

@@ -12,6 +12,8 @@ import { edit as editSecurity } from '@/routes/security';
 // oxfmt-ignore
 type Props = {
     passwordRules: string;
+    /** The person's role can be used only with two-factor authentication. */
+    twoFactorRequired?: boolean;
 } & ManageTwoFactorProps;
 
 /** The password and two-factor authentication, as in Regray, behind the password confirmation. */
@@ -30,6 +32,18 @@ export default function Security(props: Props) {
                 </BackLink>
 
                 <div className="flex flex-col gap-6">
+                    {props.twoFactorRequired && !props.twoFactorEnabled && (
+                        <p
+                            role="alert"
+                            className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+                        >
+                            <strong>Turn on two-factor authentication.</strong>{' '}
+                            Your role needs it before you can open anything
+                            else. Get an authenticator app on your phone, such
+                            as Google Authenticator, then choose Enable 2FA
+                            below.
+                        </p>
+                    )}
                     <SettingsCard
                         title="Update password"
                         description="Ensure your account is using a long, random password to stay secure"
@@ -136,6 +150,7 @@ export default function Security(props: Props) {
                                     props.requiresConfirmation
                                 }
                                 twoFactorEnabled={props.twoFactorEnabled}
+                                required={props.twoFactorRequired}
                             />
                         </SettingsCard>
                     )}

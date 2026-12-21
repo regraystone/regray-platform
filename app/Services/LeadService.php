@@ -79,6 +79,35 @@ class LeadService
     }
 
     /**
+     * The lead of a client already on file, whom the user is recording. A client
+     * who only made an account has none yet, so theirs starts out as the user's.
+     */
+    public function takeOver(Client $client, User $by, LeadSource $source): Lead
+    {
+        return DB::transaction(function () use ($client, $by, $source): Lead {
+            $lead = Lead::query()->createOrFirst(['client_id' => $client->id], [
+                'owner_id' => $by->id,
+                'source' => $source,
+                'claimed_at' => now(),
+            ]);
+            $client->setRelation('lead', $lead);
+
+            if ($lead->wasRecentlyCreated) {
+                $this->audit->record($by, 'lead.claimed', $lead, [
+                    'status' => [null, LeadStatus::Claimed],
+                    'owner' => [null, $by->name],
+                ]);
+            } elseif ($lead->owner_id === null) {
+                $this->claim($lead, $by);
+            } elseif (! $lead->isOwnedBy($by)) {
+                throw new ActionBlocked("{$lead->owner?->name} owns this lead. Ask them to record it.");
+            }
+
+            return $lead;
+        });
+    }
+
+    /**
      * The client already on file with this phone or email, if there is one.
      * A client with an account is also found by the account's own phone and email.
      */

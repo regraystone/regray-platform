@@ -11,6 +11,7 @@ enum Permission: string
     case LeadsClaim = 'leads.claim';
     case LeadsUpdate = 'leads.update';
     case ClientsCreate = 'clients.create';
+    case InquiriesViewAll = 'inquiries.view-all';
     case InquiriesCreate = 'inquiries.create';
     case InquiriesAssignStaff = 'inquiries.assign-staff';
     case InquiriesEdit = 'inquiries.edit';
@@ -19,6 +20,7 @@ enum Permission: string
     case InquiriesAddNotes = 'inquiries.add-notes';
     case QuotationsSubmit = 'quotations.submit';
     case QuotationsDecide = 'quotations.decide';
+    case ApprovalsNameBackup = 'approvals.name-backup';
     case BookingsCreate = 'bookings.create';
     case BookingsUpdate = 'bookings.update';
     case BookingsAssign = 'bookings.assign';
@@ -28,4 +30,7 @@ enum Permission: string
     case CalendarView = 'calendar.view';
     case ChatsSend = 'chats.send';
     case ChatsDirect = 'chats.direct';
+    case ChatsReadAll = 'chats.read-all';
+    case ReportsView = 'reports.view';
+    case AuditView = 'audit.view';
 }

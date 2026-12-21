@@ -56,7 +56,7 @@ The seeders add a test account: `test@example.com`, password `password`. Emails 
 
 ### Marketing and Sales
 
-Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, `sales@example.com`, `draftsman@example.com`, `owner@example.com` and a few more. Signing in as Marketing opens `/marketing`, and as Sales `/sales`. The draftsman has the inbox and the calendar. The owner has no pages yet, so a submitted quotation waits there.
+Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, `sales@example.com`, `draftsman@example.com`, `owner@example.com` and a few more. Signing in as Marketing opens `/marketing`, and as Sales `/sales`. The draftsman has the inbox and the calendar. Signing in as the owner opens the approvals at `/owner/approvals`. The owner needs an authenticator app, so the first sign-in opens the page that sets it up.
 
 With `APP_ENV=local`, `php artisan migrate --seed` also fills the pages with sample leads, inquiries, quotations, visits and chats. The sample data sends no email. To add it to a database that was seeded without it:
 

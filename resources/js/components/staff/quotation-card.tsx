@@ -37,7 +37,14 @@ export function WithdrawButton({
 }
 
 /** One revision of an inquiry's quotation. */
-export function QuotationCard({ quotation }: { quotation: QuotationSummary }) {
+export function QuotationCard({
+    quotation,
+    readOnly = false,
+}: {
+    quotation: QuotationSummary;
+    /** For who only reads it. Opening and withdrawing are for its sales person. */
+    readOnly?: boolean;
+}) {
     const files = [
         ...(quotation.letter ? [quotation.letter] : []),
         ...quotation.drawings,
@@ -72,23 +79,28 @@ export function QuotationCard({ quotation }: { quotation: QuotationSummary }) {
                 ]}
             />
             {files.length > 0 && <FileLinks files={files} />}
-            <div className="flex flex-wrap gap-2">
-                <Link
-                    href={edit({
-                        inquiry: quotation.reference,
-                        quotation: quotation.revision,
-                    })}
-                    className={staffButton({ variant: 'outline', size: 'tap' })}
-                >
-                    Open {quotation.name}
-                </Link>
-                {quotation.can_withdraw && (
-                    <WithdrawButton
-                        reference={quotation.reference}
-                        revision={quotation.revision}
-                    />
-                )}
-            </div>
+            {!readOnly && (
+                <div className="flex flex-wrap gap-2">
+                    <Link
+                        href={edit({
+                            inquiry: quotation.reference,
+                            quotation: quotation.revision,
+                        })}
+                        className={staffButton({
+                            variant: 'outline',
+                            size: 'tap',
+                        })}
+                    >
+                        Open {quotation.name}
+                    </Link>
+                    {quotation.can_withdraw && (
+                        <WithdrawButton
+                            reference={quotation.reference}
+                            revision={quotation.revision}
+                        />
+                    )}
+                </div>
+            )}
         </section>
     );
 }

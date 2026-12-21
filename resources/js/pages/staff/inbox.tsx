@@ -166,6 +166,9 @@ export default function Inbox({
 }: Props) {
     const isMarketing =
         (usePage().props.staff as StaffShared | null)?.role === 'Marketing';
+    // The Owner reads the group chats of everyone.
+    const isOwner =
+        (usePage().props.staff as StaffShared | null)?.role === 'Owner';
     const [text, setText] = useState(search);
     const [details, setDetails] = useState(false);
     const [opening, setOpening] = useState<ChatRow | null>(null);
@@ -315,12 +318,12 @@ export default function Inbox({
                     </Group>
                 )}
                 {(groups.clients.length > 0 || everything) && (
-                    <Group title="My clients">
+                    <Group title={isOwner ? 'Group chats' : 'My clients'}>
                         {groups.clients.length === 0 ? (
                             <p className="px-4 pb-4 text-[13px] text-quiet lg:px-5">
                                 {isMarketing
                                     ? 'Chats of the leads you own show up here.'
-                                    : 'The group chats of your inquiries show up here.'}
+                                    : `The group chats of ${isOwner ? 'every inquiry' : 'your inquiries'} show up here.`}
                             </p>
                         ) : (
                             list(groups.clients)

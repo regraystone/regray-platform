@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Marketing;
 
 use App\Enums\LeadSource;
-use App\Exceptions\ActionBlocked;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Marketing\StoreClientRequest;
 use App\Models\Client;
@@ -13,6 +12,7 @@ use App\Support\LocalTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,14 +47,9 @@ class ClientController extends Controller
     /** Carries on with the record already on file, claiming it when nobody has. */
     public function useExisting(Request $request, Client $client, LeadService $leads): RedirectResponse
     {
-        $user = $request->user();
-        $lead = $client->lead ?? $leads->openFor($client, LeadSource::WalkIn);
+        $data = $request->validate(['source' => ['required', Rule::in(array_column(LeadSource::outside(), 'value'))]]);
 
-        if ($lead->owner_id === null) {
-            $leads->claim($lead, $user);
-        } elseif (! $lead->isOwnedBy($user)) {
-            throw new ActionBlocked("{$lead->owner?->name} owns this lead. Ask them to record it.");
-        }
+        $leads->takeOver($client, $request->user(), LeadSource::from($data['source']));
 
         return $this->continue($request, $client);
     }

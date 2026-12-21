@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Role;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Laravel\Fortify\Features;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -112,6 +114,19 @@ class User extends Authenticatable implements MustVerifyEmail
     public function scopeActive(Builder $query): void
     {
         $query->whereDoesntHave('profile', fn (Builder $profile) => $profile->whereNotNull('deactivated_at'));
+    }
+
+    /** Whether a role of this user needs two-factor authentication. */
+    public function requiresTwoFactor(): bool
+    {
+        return Features::canManageTwoFactorAuthentication()
+            && $this->getRoleNames()->contains(fn (string $role): bool => Role::tryFrom($role)?->requiresTwoFactor() ?? false);
+    }
+
+    /** Whether they still have to turn it on. */
+    public function mustSetUpTwoFactor(): bool
+    {
+        return $this->requiresTwoFactor() && ! $this->hasEnabledTwoFactorAuthentication();
     }
 
     /** Whether the account still has a temporary password to replace. */

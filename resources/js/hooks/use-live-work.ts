@@ -39,9 +39,15 @@ export function useLiveWork(): void {
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
-    // Only Marketing hears of unclaimed leads. The others listen to their own channel here too.
+    // Marketing hears of unclaimed leads, and the Owner's inbox of every group
+    // chat. The others listen to their own channel here too.
+    const shared =
+        role === 'Owner' && component === 'staff/inbox'
+            ? 'group-chats'
+            : `App.Models.User.${userId}`;
+
     useEcho(
-        role === 'Marketing' ? 'marketing' : `App.Models.User.${userId}`,
+        role === 'Marketing' ? 'marketing' : shared,
         ['.work.changed', '.conversation.updated'],
         refresh,
         [component],

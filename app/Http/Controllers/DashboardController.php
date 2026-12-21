@@ -18,6 +18,7 @@ class DashboardController extends Controller
         return match (true) {
             $user->can(Permission::LeadsClaim->value) => to_route('marketing.home'),
             $user->can(Permission::QuotationsSubmit->value) => to_route('sales.home'),
+            $user->can(Permission::QuotationsDecide->value) => to_route('owner.approvals'),
             default => Inertia::render('dashboard'),
         };
     }
