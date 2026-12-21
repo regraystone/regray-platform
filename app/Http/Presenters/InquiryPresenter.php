@@ -3,6 +3,7 @@
 namespace App\Http\Presenters;
 
 use App\Enums\ContactType;
+use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Models\File;
 use App\Models\Inquiry;
@@ -143,6 +144,8 @@ class InquiryPresenter
             'id' => $project->id,
             'name' => $project->name,
             'service' => $project->service->name.($project->application === null ? '' : ", {$project->application->name}"),
+            'service_name' => $project->service->name,
+            'used_for' => $project->application?->name,
             'wants_stone_advice' => $project->wants_stone_advice,
             'notes' => $project->notes,
             'photo' => QuotationPresenter::photo($project),
@@ -153,6 +156,8 @@ class InquiryPresenter
                 'name' => $item->product->name,
                 'details' => $item->details(),
                 'quantity' => $item->quantity,
+                'photo' => $item->product->images->first()?->file->url(),
+                'is_furniture' => $item->product->type === ProductType::Furniture,
             ])->all()),
             'files' => array_values($project->files->map(fn (File $file): array => PrivateFiles::present($file))->all()),
         ];

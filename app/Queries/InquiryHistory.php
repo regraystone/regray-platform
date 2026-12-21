@@ -10,6 +10,7 @@ use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Support\LocalTime;
 use App\Support\Money;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -69,6 +70,14 @@ class InquiryHistory
             ->get()
             ->map(fn (AuditLog $log): array => $this->entry($log))
             ->all());
+    }
+
+    /** "Today" or "Tuesday, Dec 15" */
+    private function day(CarbonInterface $time): string
+    {
+        $local = LocalTime::from($time);
+
+        return $local->isSameDay(LocalTime::now()) ? 'Today' : $local->format('l').', '.LocalTime::shortDay($time);
     }
 
     /** @return array<string, mixed> */
@@ -133,6 +142,8 @@ class InquiryHistory
             'reason' => $log->reason,
             'by' => $log->user === null ? 'The system' : $log->user->name.($log->role === null ? '' : ', '.Str::ucfirst($log->role)),
             'when' => Str::ucfirst(LocalTime::since($log->created_at)).', '.LocalTime::clock($log->created_at),
+            'day' => $this->day($log->created_at),
+            'time' => LocalTime::clock($log->created_at),
             'changes' => $log->event !== 'inquiry.edited' ? [] : $log->values->map(fn ($value): array => [
                 'label' => self::FIELDS[$value->field] ?? 'Project',
                 'old' => $value->old_value,

@@ -149,7 +149,7 @@ _Diagram: Only an approved quotation crosses to the client (quotation approval Â
 
 - Sales creates the quotation from an AI draft or uploads a finished file. Both need a total amount and the payment terms.
 - One quotation covers every project in the inquiry. Each project has its own section and subtotal, and the client approves them together.
-- The draftsmanâ€™s final drawings are attached to the quotation, and the client approves them together with it.
+- The draftsman sends the final drawings to Sales in the chat. Sales attaches them to the quotation, and the client approves them together with it.
 - The quotation shows the items, discount, delivery and installation fees, 12% VAT, loyalty points used, the total and the payment terms.
 - The payment terms are decided for each quotation. Sales enters the initial payment as a percentage or an amount, up to full payment, and the rest is the balance. The owner and the client approve the terms together with the quotation.
 - No percentage is fixed in the system. The quotation letter prints the terms entered for that quotation under Payment Scheme. Changing the terms after the client approves needs a new revision.
@@ -449,6 +449,18 @@ Sales updates the status up to the client's approval, and sets For refund. The P
 | Fully paid     | The whole total is confirmed                    |
 | Refunded       | The approved refund was paid back to the client |
 
+On the Sales pages the payment status has its own badge beside the inquiry status. While the inquiry is at Awaiting payment, Partially paid or Fully paid, the inquiry badge reads Quoted.
+
+### Due status
+
+An open inquiry with a target date also shows how close that date is. Completed and Cancelled inquiries show none.
+
+| Status   | When                                      |
+| -------- | ----------------------------------------- |
+| On track | The target date is more than 7 days away  |
+| Due soon | The target date is today or within 7 days |
+| Overdue  | The target date has passed                |
+
 ## Feature requirements
 
 These are the modules behind the process. Intake, quotation and payment rules are in their stages above.
@@ -663,7 +675,6 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 | Cancel an unpaid inquiry                                                                                                 | `inquiries.cancel`          | Client until they approve the quotation, Sales after that      |
 | Update the status during negotiation, including On hold                                                                  | `inquiries.status.sales`    | Sales                                                          |
 | Log the negotiation as notes for a client with no account                                                                | `inquiries.add-notes`       | Sales                                                          |
-| Upload drawings and site measurements                                                                                    | `drawings.upload`           | Draftsman                                                      |
 | Create, submit, revise or withdraw a quotation                                                                           | `quotations.submit`         | Sales                                                          |
 | Approve or return a quotation                                                                                            | `quotations.decide`         | Owner, or their named backup                                   |
 | Name a backup approver                                                                                                   | `approvals.name-backup`     | Owner                                                          |

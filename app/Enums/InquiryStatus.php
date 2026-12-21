@@ -95,6 +95,17 @@ enum InquiryStatus: string
         return self::inNegotiation();
     }
 
+    /**
+     * How far the payment is. The staff pages show it beside the inquiry
+     * status, which reads Quoted until the order moves on.
+     *
+     * @return list<self>
+     */
+    public static function payments(): array
+    {
+        return [self::AwaitingPayment, self::PartiallyPaid, self::FullyPaid];
+    }
+
     /** @return list<self> */
     public static function open(): array
     {

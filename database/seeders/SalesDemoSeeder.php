@@ -153,7 +153,11 @@ class SalesDemoSeeder extends Seeder
 
             $lines = array_map(fn (int $index): array => [$index, $stone, null, 'sqm', $area, $price], range(0, $inquiry->projects->count() - 1));
             $this->accepted($inquiry, $quoted, $lines, ['delivery' => 8500]);
-            $this->on($quoted - 4, '11:00', fn () => $this->inquiries->changeStatus($inquiry->refresh(), $status, null));
+            $this->on($quoted - 4, '10:00', fn () => $this->inquiries->changeStatus($inquiry->refresh(), $status === InquiryStatus::Completed ? InquiryStatus::FullyPaid : InquiryStatus::PartiallyPaid, null));
+
+            if ($status !== InquiryStatus::PartiallyPaid) {
+                $this->on($quoted - 4, '11:00', fn () => $this->inquiries->changeStatus($inquiry->refresh(), $status, null));
+            }
         }
 
         $tessa = $this->reopen('Tessa Lim', InquiryStatus::Negotiation, 36);

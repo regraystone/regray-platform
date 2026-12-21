@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -155,6 +156,20 @@ class Inquiry extends Model
             ?? InquiryStatus::Negotiation;
     }
 
+    /** How far the payment is, once the client has approved a quotation. Reads statusHistory. */
+    public function paymentStatus(): ?InquiryStatus
+    {
+        return in_array($this->status, self::withoutPayment(), true)
+            ? null
+            : $this->statusHistory->last(fn (InquiryStatusHistory $row): bool => in_array($row->status, InquiryStatus::payments(), true))?->status;
+    }
+
+    /** @return list<InquiryStatus> */
+    private static function withoutPayment(): array
+    {
+        return [...InquiryStatus::beforeApproval(), InquiryStatus::Cancelled];
+    }
+
     public function latestQuotation(): ?Quotation
     {
         return $this->quotations->first();
@@ -182,6 +197,24 @@ class Inquiry extends Model
     public function scopeAssignedTo(Builder $query, User $user): void
     {
         $query->whereHas('staff', fn (Builder $row) => $row->where('user_id', $user->id));
+    }
+
+    /**
+     * Those whose paymentStatus() is this one.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithPaymentStatus(Builder $query, InquiryStatus $status): void
+    {
+        $query->whereNotIn('status', self::withoutPayment())
+            ->where(fn (QueryBuilder $latest) => $latest
+                ->from('inquiry_status_history')
+                ->select('status')
+                ->whereColumn('inquiry_id', 'inquiries.id')
+                ->whereIn('status', InquiryStatus::payments())
+                ->latest('changed_at')
+                ->latest('id')
+                ->limit(1), '=', $status->value);
     }
 
     /**

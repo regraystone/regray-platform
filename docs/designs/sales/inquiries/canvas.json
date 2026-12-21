@@ -1,0 +1,169 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Activity.dc.html": {
+   "expand": "fill",
+   "h": 2380,
+   "is_interactive": true,
+   "title": "6. Activity",
+   "w": 1440,
+   "x": 1520,
+   "y": 1920
+  },
+  "Documents.dc.html": {
+   "expand": "fill",
+   "h": 1120,
+   "is_interactive": true,
+   "title": "5. Documents",
+   "w": 1440,
+   "x": 0,
+   "y": 1920
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 1300,
+   "is_interactive": true,
+   "title": "1. Inquiries list",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "Overview.dc.html": {
+   "expand": "fill",
+   "h": 1720,
+   "is_interactive": true,
+   "title": "2. Overview",
+   "w": 1440,
+   "x": 1520,
+   "y": 0
+  },
+  "PhoneDocuments.dc.html": {
+   "h": 1440,
+   "is_interactive": true,
+   "title": "Phone: documents",
+   "w": 390,
+   "x": 7180,
+   "y": 0
+  },
+  "PhoneList.dc.html": {
+   "h": 1520,
+   "is_interactive": true,
+   "title": "Phone: list",
+   "w": 390,
+   "x": 6240,
+   "y": 0
+  },
+  "PhoneOverview.dc.html": {
+   "h": 2880,
+   "is_interactive": true,
+   "title": "Phone: overview",
+   "w": 390,
+   "x": 6710,
+   "y": 0
+  },
+  "Projects.dc.html": {
+   "expand": "fill",
+   "h": 1560,
+   "is_interactive": true,
+   "title": "3. Projects",
+   "w": 1440,
+   "x": 3040,
+   "y": 0
+  },
+  "Quotations.dc.html": {
+   "expand": "fill",
+   "h": 1700,
+   "is_interactive": true,
+   "title": "4. Quotations",
+   "w": 1440,
+   "x": 4560,
+   "y": 0
+  },
+  "ModalRevision.dc.html": {
+   "x": 3040,
+   "y": 1920,
+   "w": 720,
+   "h": 720,
+   "title": "Modal: Update status, quoted",
+   "is_interactive": true
+  },
+  "ModalHold.dc.html": {
+   "x": 3840,
+   "y": 1920,
+   "w": 720,
+   "h": 720,
+   "title": "Modal: Update status, one not possible yet",
+   "is_interactive": true
+  },
+  "ModalResume.dc.html": {
+   "x": 4640,
+   "y": 1920,
+   "w": 720,
+   "h": 720,
+   "title": "Modal: Update status, resume from On hold",
+   "is_interactive": true
+  },
+  "ModalCancel.dc.html": {
+   "x": 3040,
+   "y": 2720,
+   "w": 720,
+   "h": 720,
+   "title": "Modal: Update status, cancel before payment",
+   "is_interactive": true
+  },
+  "ModalNone.dc.html": {
+   "x": 3840,
+   "y": 2720,
+   "w": 720,
+   "h": 440,
+   "title": "Modal: Update status, nothing to set",
+   "is_interactive": true
+  },
+  "ModalWithdraw.dc.html": {
+   "x": 4640,
+   "y": 2720,
+   "w": 720,
+   "h": 340,
+   "title": "Modal: Withdraw a quotation",
+   "is_interactive": true
+  },
+  "ModalRefund.dc.html": {
+   "x": 3040,
+   "y": 3520,
+   "w": 720,
+   "h": 1000,
+   "title": "Modal: Update status, refund after payment",
+   "is_interactive": true
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-12-21T04:10:00Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "view": "canvas"
+ },
+ "notes": {},
+ "order": [
+  "Main.dc.html",
+  "Overview.dc.html",
+  "Projects.dc.html",
+  "Quotations.dc.html",
+  "Documents.dc.html",
+  "Activity.dc.html",
+  "PhoneList.dc.html",
+  "PhoneOverview.dc.html",
+  "PhoneDocuments.dc.html",
+  "ModalRevision.dc.html",
+  "ModalHold.dc.html",
+  "ModalResume.dc.html",
+  "ModalCancel.dc.html",
+  "ModalNone.dc.html",
+  "ModalWithdraw.dc.html",
+  "ModalRefund.dc.html"
+ ],
+ "pages": [],
+ "title": "Sales inquiry pages"
+}
