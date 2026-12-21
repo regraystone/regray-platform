@@ -180,11 +180,11 @@ class InquiryService
         $this->changeFrom($inquiry, InquiryStatus::canBeHeld(), InquiryStatus::OnHold, $by, $reason);
     }
 
-    public function resume(Inquiry $inquiry, User $by): void
+    public function resume(Inquiry $inquiry, User $by, ?string $note = null): void
     {
-        DB::transaction(function () use ($inquiry, $by): void {
+        DB::transaction(function () use ($inquiry, $by, $note): void {
             $inquiry = $this->locked($inquiry, [InquiryStatus::OnHold]);
-            $this->changeStatus($inquiry, $inquiry->statusBefore(InquiryStatus::OnHold), $by);
+            $this->changeStatus($inquiry, $inquiry->statusBefore(InquiryStatus::OnHold), $by, $note);
         });
     }
 

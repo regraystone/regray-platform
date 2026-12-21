@@ -1,7 +1,13 @@
 import { useForm } from '@inertiajs/react';
-import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Field, inputClass, StaffButton } from '@/components/staff/ui';
+import {
+    Badge,
+    captionClass,
+    dialogClass,
+    FieldError,
+    inputClass,
+    StaffButton,
+} from '@/components/staff/ui';
 import {
     Dialog,
     DialogContent,
@@ -11,146 +17,198 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { status } from '@/routes/sales/inquiries';
+import type { StatusUpdate } from '@/types/sales';
 
-export type StatusAction = {
-    action: string;
-    label: string;
-    note: string;
-    /** The question to answer first, when it needs a reason. */
-    reason: string | null;
-    /** Why it cannot be picked yet. */
-    blocked: string | null;
-};
+export const statusTitleClass =
+    'pr-9 font-display text-[22px] leading-[1.3] font-bold tracking-[-0.03em]';
 
-/** The statuses Sales can set now. */
+const MAX_NOTE = 500;
+
+const footerClass =
+    'flex flex-col-reverse gap-2 border-t border-neutral-200 pt-5 sm:flex-row sm:justify-end';
+
+/** The status of an inquiry, and where Sales can move it now. */
 export function StatusDialog({
     reference,
-    actions,
+    client,
+    update,
+    open,
+    onOpenChange,
     trigger,
+    onCloseAutoFocus,
 }: {
     reference: string;
-    actions: StatusAction[];
-    trigger: ReactNode;
+    client: string;
+    update: StatusUpdate;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    trigger?: ReactNode;
+    onCloseAutoFocus?: (event: Event) => void;
 }) {
-    const [open, setOpen] = useState(false);
-    const form = useForm({ action: '', reason: '' });
-    const picked = actions.find((row) => row.action === form.data.action);
+    const close = () => onOpenChange(false);
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-                form.reset();
-                form.clearErrors();
-            }}
-        >
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto bg-white text-neutral-950 scheme-light">
-                <DialogTitle className="font-display text-xl">
-                    Update the status
-                </DialogTitle>
-                <DialogDescription className="text-sm text-quiet">
-                    The system sets the other statuses when a step is finished,
-                    such as when the owner approves a quotation.
-                </DialogDescription>
-                {actions.length === 0 ? (
-                    <p>There is no status for you to set at this step.</p>
-                ) : (
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            form.submit(status(reference), {
-                                preserveScroll: true,
-                                onSuccess: () => setOpen(false),
-                            });
-                        }}
-                        className="flex flex-col gap-4"
-                    >
-                        <fieldset className="flex flex-col gap-2">
-                            <legend className="sr-only">New status</legend>
-                            {actions.map((row) => (
-                                <label
-                                    key={row.action}
-                                    className={cn(
-                                        'flex cursor-pointer gap-3 rounded-md border border-neutral-300 p-3.5 has-checked:border-neutral-950 has-checked:ring-1 has-checked:ring-neutral-950 has-focus-visible:ring-2 has-focus-visible:ring-neutral-950',
-                                        row.blocked &&
-                                            'cursor-not-allowed bg-neutral-50',
-                                    )}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="action"
-                                        value={row.action}
-                                        disabled={row.blocked !== null}
-                                        checked={
-                                            form.data.action === row.action
-                                        }
-                                        onChange={() =>
-                                            form.setData({
-                                                action: row.action,
-                                                reason: '',
-                                            })
-                                        }
-                                        className="mt-0.5 size-5 shrink-0 accent-neutral-900"
-                                    />
-                                    <span>
-                                        <span className="block font-semibold">
-                                            {row.label}
-                                        </span>
-                                        <span className="block text-[13px] text-quiet">
-                                            {row.blocked ?? row.note}
-                                        </span>
-                                    </span>
-                                </label>
-                            ))}
-                        </fieldset>
-                        {picked?.reason && (
-                            <Field
-                                id="status-reason"
-                                label={picked.reason}
-                                error={form.errors.reason}
-                            >
-                                <textarea
-                                    id="status-reason"
-                                    rows={3}
-                                    required
-                                    maxLength={1000}
-                                    value={form.data.reason}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'reason',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className={inputClass}
-                                />
-                            </Field>
-                        )}
-                        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                            <StaffButton
-                                variant="outline"
-                                onClick={() => setOpen(false)}
-                            >
-                                Back
-                            </StaffButton>
-                            <StaffButton
-                                type="submit"
-                                variant={
-                                    picked?.action === 'cancel'
-                                        ? 'danger'
-                                        : 'solid'
-                                }
-                                disabled={!picked || form.processing}
-                            >
-                                {picked?.action === 'cancel'
-                                    ? 'Cancel the inquiry'
-                                    : 'Update status'}
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+            <DialogContent
+                onCloseAutoFocus={onCloseAutoFocus}
+                className={cn(
+                    dialogClass,
+                    'grid-cols-[minmax(0,1fr)] gap-5 text-sm sm:max-w-[640px]',
+                )}
+            >
+                <div>
+                    <DialogTitle className={statusTitleClass}>
+                        Update status
+                    </DialogTitle>
+                    <DialogDescription className="mt-1 text-neutral-950">
+                        {reference}, {client}
+                    </DialogDescription>
+                </div>
+                <div>
+                    <p className={cn(captionClass, 'mb-2')}>Current status</p>
+                    <p className="flex flex-wrap gap-1.5">
+                        {update.badges.map((badge) => (
+                            <Badge key={badge.label} {...badge} />
+                        ))}
+                    </p>
+                </div>
+                {update.actions.length === 0 ? (
+                    <>
+                        <p className="rounded-md bg-neutral-100 px-4 py-3">
+                            <strong>
+                                There is no status for you to set at this step.
+                            </strong>{' '}
+                            {update.why}
+                        </p>
+                        <div className={footerClass}>
+                            <StaffButton variant="outline" onClick={close}>
+                                Close
                             </StaffButton>
                         </div>
-                    </form>
+                    </>
+                ) : (
+                    <StatusForm
+                        reference={reference}
+                        actions={update.actions}
+                        onClose={close}
+                    />
                 )}
             </DialogContent>
         </Dialog>
+    );
+}
+
+function StatusForm({
+    reference,
+    actions,
+    onClose,
+}: {
+    reference: string;
+    actions: StatusUpdate['actions'];
+    onClose: () => void;
+}) {
+    const form = useForm({ action: '', reason: '' });
+    const picked = actions.find((row) => row.action === form.data.action);
+    const isCancelling = picked?.action === 'cancel';
+    const isReady =
+        picked !== undefined &&
+        (picked.reason === null || form.data.reason.trim() !== '');
+
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.submit(status(reference), {
+                    preserveScroll: true,
+                    onSuccess: onClose,
+                });
+            }}
+            className="flex flex-col gap-5"
+        >
+            <fieldset className="min-w-0">
+                <legend className={cn(captionClass, 'mb-2')}>Move to</legend>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-2.5">
+                    {actions.map((row) => (
+                        <label
+                            key={row.action}
+                            className={cn(
+                                'flex min-h-11 gap-3 rounded-md border-2 border-neutral-200 px-3.5 py-3 has-checked:border-neutral-900 has-focus-visible:ring-2 has-focus-visible:ring-neutral-950 has-focus-visible:ring-offset-2',
+                                row.blocked
+                                    ? 'cursor-not-allowed bg-neutral-50 text-quiet'
+                                    : 'cursor-pointer',
+                            )}
+                        >
+                            <input
+                                type="radio"
+                                name="action"
+                                value={row.action}
+                                disabled={row.blocked !== null}
+                                checked={form.data.action === row.action}
+                                onChange={() =>
+                                    form.setData({
+                                        action: row.action,
+                                        reason: '',
+                                    })
+                                }
+                                className="mt-px size-5 shrink-0 accent-neutral-900"
+                            />
+                            <span>
+                                <span className="block font-semibold">
+                                    {row.label}
+                                </span>
+                                <span className="block text-[13px] text-quiet">
+                                    {row.blocked ?? row.note}
+                                </span>
+                            </span>
+                        </label>
+                    ))}
+                </div>
+                <FieldError message={form.errors.action} />
+            </fieldset>
+            <div className="border-t border-neutral-200 pt-5">
+                <label htmlFor="status-note" className={captionClass}>
+                    Note
+                </label>
+                <p id="status-note-hint" className="mt-0.5 mb-2">
+                    {picked
+                        ? (picked.reason ??
+                          'Optional. Add anything the team should know.')
+                        : 'Choose where it moves to first.'}
+                </p>
+                <textarea
+                    id="status-note"
+                    rows={4}
+                    maxLength={MAX_NOTE}
+                    required={!!picked?.reason}
+                    aria-describedby="status-note-hint"
+                    aria-invalid={!!form.errors.reason}
+                    value={form.data.reason}
+                    onChange={(event) =>
+                        form.setData('reason', event.target.value)
+                    }
+                    className={cn(inputClass, 'resize-none')}
+                />
+                <p className="mt-1.5 text-[13px] text-quiet">
+                    {form.data.reason.length} / {MAX_NOTE} characters
+                </p>
+                <FieldError message={form.errors.reason} />
+            </div>
+            <div className={footerClass}>
+                <StaffButton variant="outline" onClick={onClose}>
+                    Back
+                </StaffButton>
+                <StaffButton
+                    type="submit"
+                    disabled={!isReady || form.processing}
+                    className={cn(
+                        isCancelling &&
+                            'border-red-700 bg-red-700 hover:bg-red-800',
+                    )}
+                >
+                    {isCancelling ? 'Cancel the inquiry' : 'Confirm update'}
+                </StaffButton>
+            </div>
+        </form>
     );
 }

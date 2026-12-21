@@ -115,9 +115,9 @@ class SiteVisitService
     }
 
     /** The team was there, so the inquiry moves to Site visited. */
-    public function markVisited(SiteVisit $visit, User $by): void
+    public function markVisited(SiteVisit $visit, User $by, ?string $note = null): void
     {
-        DB::transaction(function () use ($visit, $by): void {
+        DB::transaction(function () use ($visit, $by, $note): void {
             $inquiry = $this->lockedInquiry($visit->inquiry, anyStatus: true);
             $visit = $this->open($visit);
 
@@ -129,7 +129,7 @@ class SiteVisitService
             $this->audit->record($by, 'site_visit.visited', $visit, ['starts_at' => [null, $visit->starts_at->toIso8601String()]]);
 
             if ($inquiry->status === InquiryStatus::Negotiation) {
-                $this->inquiries->changeStatus($inquiry, InquiryStatus::SiteVisited, $by);
+                $this->inquiries->changeStatus($inquiry, InquiryStatus::SiteVisited, $by, $note);
             }
         });
     }

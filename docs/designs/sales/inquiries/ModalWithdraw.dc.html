@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Modal: Withdraw a quotation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=Lexend:wght@300;400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0a0a0a}a:hover{opacity:.8}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;text-align:left}
+.t th[scope=col]{padding:12px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #e5e5e5;white-space:nowrap}
+.t td,.t th[scope=row]{padding:12px;font-weight:400;border-bottom:1px solid #e5e5e5;vertical-align:middle}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+.t tr>:first-child{padding-left:20px}.t tr>:last-child{padding-right:20px}
+</style>
+</helmet>
+<div style="box-sizing: border-box; min-height: 100vh; background: #333333; padding: 40px; display: flex; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 14px; line-height: 1.5"><div style="margin: auto; width: 100%; display: flex; justify-content: center"><div role="dialog" aria-modal="true" aria-labelledby="m-wd" style="position: relative; width: 100%; box-sizing: border-box; background: #ffffff; color: #0a0a0a; border-radius: 10px; padding: 24px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); display: flex; flex-direction: column; gap: 20px; max-width: 480px"><button type="button" aria-label="Close" onClick="{{ close }}" style="position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: #525252; cursor: pointer; padding: 0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button><div style="padding-right: 36px"><h2 id="m-wd" style="margin: 0; font-family: Lexend, 'Hanken Grotesk', sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -0.03em">Withdraw quotation R2?</h2><p style="margin: 8px 0 0">The owner can no longer approve it, and INQ-1005 goes back to For revision. The client still sees R1.</p></div><div style="display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px; border-top: 1px solid #e5e5e5; padding-top: 20px"><button type="button" onClick="{{ close }}" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 44px; border-radius: 8px; border: 1px solid #d4d4d4; background: #ffffff; color: #0a0a0a; font-family: inherit; padding: 8px 20px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; white-space: nowrap; cursor: pointer; flex: 0 1 auto">Keep R2</button><button type="button" onClick="{{ withdraw }}" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 44px; border-radius: 8px; border: 1px solid #171717; background: #171717; color: #fafafa; font-family: inherit; padding: 8px 20px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; white-space: nowrap; cursor: pointer; ">Withdraw R2</button></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":340}}'>
+class Component extends DCLogic {
+state = {"st": null, "to": null, "note": "", "wd": true, "toast": "", "open": null, "kind": "all"};
+renderVals() {
+const CASES = {"INQ-1022": {"who": "Gina Robles", "cur": [{"t": "Site visited", "b": "#bedbff", "bg": "#eff6ff", "fg": "#1447e6"}], "to": [{"v": "hold", "label": "On hold", "note": "Pause the work. It comes back to this status when you resume it.", "ask": "Why is it on hold?"}], "why": ""}, "INQ-1020": {"who": "Bianca Salazar", "cur": [{"t": "For approval", "b": "#fee685", "bg": "#fffbeb", "fg": "#973c00"}], "to": [], "why": "The owner returned R1. The status changes when you submit it again."}, "INQ-1023": {"who": "Ernesto Pineda", "cur": [{"t": "Negotiation", "b": "#bedbff", "bg": "#eff6ff", "fg": "#1447e6"}], "to": [{"v": "visited", "label": "Site visited", "blocked": "The client has to confirm a site visit first, and it has to have started."}, {"v": "hold", "label": "On hold", "note": "Pause the work. It comes back to this status when you resume it.", "ask": "Why is it on hold?"}], "why": ""}, "INQ-1018": {"who": "Hana Cordero", "cur": [{"t": "Site visited", "b": "#bedbff", "bg": "#eff6ff", "fg": "#1447e6"}], "to": [{"v": "hold", "label": "On hold", "note": "Pause the work. It comes back to this status when you resume it.", "ask": "Why is it on hold?"}], "why": ""}, "INQ-1005": {"who": "Andrea Villanueva", "cur": [{"t": "For approval", "b": "#fee685", "bg": "#fffbeb", "fg": "#973c00"}], "to": [], "why": "The owner is deciding on R2. Withdraw it first if the work has to pause."}, "INQ-1006": {"who": "Nathan Vera", "cur": [{"t": "Quoted", "b": "#ddd6ff", "bg": "#f5f3ff", "fg": "#7008e7"}], "to": [{"v": "revision", "label": "For revision", "note": "The client asked for changes to the quotation.", "ask": "What do they want changed?"}, {"v": "hold", "label": "On hold", "note": "Pause the work. It comes back to this status when you resume it.", "ask": "Why is it on hold?"}], "why": ""}, "INQ-1019": {"who": "Miguel Torres", "cur": [{"t": "For revision", "b": "#fee685", "bg": "#fffbeb", "fg": "#973c00"}], "to": [{"v": "hold", "label": "On hold", "note": "Pause the work. It comes back to this status when you resume it.", "ask": "Why is it on hold?"}], "why": ""}, "INQ-1007": {"who": "Karen Dizon", "cur": [{"t": "Quoted", "b": "#ddd6ff", "bg": "#f5f3ff", "fg": "#7008e7"}, {"t": "Awaiting payment", "b": "#fee685", "bg": "#fffbeb", "fg": "#973c00"}], "to": [{"v": "cancel", "label": "Cancelled", "note": "The client asked to cancel before paying. This cannot be undone.", "ask": "Why is it cancelled?", "danger": true}], "why": ""}, "INQ-1021": {"who": "Oscar Medina", "cur": [{"t": "On hold", "b": "#e2e8f0", "bg": "#f1f5f9", "fg": "#314158"}], "to": [{"v": "resume", "label": "Negotiation", "note": "Resume the work at the status it had."}], "why": ""}, "INQ-1009": {"who": "Victor Chua", "cur": [{"t": "Production", "b": "#bedbff", "bg": "#eff6ff", "fg": "#1447e6"}, {"t": "Partially paid", "b": "#fff085", "bg": "#fefce8", "fg": "#894b00"}], "to": [], "why": "The Project Coordinator updates the status from Production to Completed."}};
+const s = this.state, set = (x) => this.setState(x), c = CASES[s.st] || { who: '', cur: [], to: [], why: '' };
+const picked = c.to.find((t) => t.v === s.to), ready = !!picked && (!picked.ask || s.note.trim() !== '');
+const modal = {
+close: () => set({ st: null, wd: false, open: null, to: null, note: '' }),
+showStatus: s.st !== null, showWithdraw: s.wd, told: s.toast !== '', toast: s.toast,
+who: s.st + ', ' + c.who, cur: c.cur, why: c.why, stuck: c.to.length === 0, movable: c.to.length > 0,
+targets: c.to.map((t) => ({ label: t.label, sub: t.blocked || t.note, on: s.to === t.v, off: !!t.blocked, fg: t.blocked ? '#6b6b6b' : '#0a0a0a', cur: t.blocked ? 'not-allowed' : 'pointer', bg: t.blocked ? '#fafafa' : '#ffffff', bd: s.to === t.v ? '#171717' : '#e5e5e5', pick: () => set({ to: t.v, note: '' }) })),
+hint: picked ? picked.ask || 'Optional. Add anything the team should know.' : 'Choose where it moves to first.',
+note: s.note, count: s.note.length, write: (e) => set({ note: e.target.value }),
+notReady: !ready, fade: ready ? '1' : '0.45', act: picked && picked.danger ? '#c10007' : '#171717', actLabel: picked && picked.danger ? 'Cancel the inquiry' : 'Confirm update',
+confirm: () => ready && set({ toast: s.st + ' moved to ' + picked.label + '.', st: null, to: null, note: '' }),
+withdraw: () => set({ wd: false, toast: 'Quotation R2 withdrawn.' }),
+openStatus: () => set({ st: 'INQ-1005', to: null, note: '', toast: '', open: null }),
+openWithdraw: () => set({ wd: true, toast: '' }),
+};
+return modal;
+}
+}
+</script>
+</body>
+</html>

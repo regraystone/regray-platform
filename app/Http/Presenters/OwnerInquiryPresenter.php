@@ -45,14 +45,27 @@ class OwnerInquiryPresenter
     public static function progress(Inquiry $inquiry): array
     {
         $sales = SalesInquiryPresenter::of($inquiry);
+        $review = self::review($inquiry);
+        $shown = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
 
         return [
-            'next' => $sales['next']['text'],
+            'sent' => $sales['sent'],
+            'badges' => $sales['update']['badges'],
+            'facts' => $sales['facts'],
+            'next' => $review === null
+                ? [...$sales['next'], 'mine' => false, 'visit' => null]
+                : [
+                    ...$sales['next'],
+                    'title' => "Quotation {$review['name']} waits for your approval.",
+                    'text' => $shown === null ? 'The client sees it once it is approved.' : "The client still sees {$shown->name()} until then.",
+                    'mine' => true,
+                    'visit' => null,
+                ],
             'steps' => $sales['steps'],
-            'banner' => $sales['banner'],
-            'review' => self::review($inquiry),
-            'quotations' => $sales['quotations'],
-            'visits' => array_map(fn (array $visit): array => [...$visit, 'can_mark' => false, 'can_change' => false], $sales['visits']),
+            'review' => $review,
+            'quotations' => array_map(fn (array $quotation): array => [...$quotation, 'withdraw' => null], $sales['quotations']),
+            'breakdown' => $sales['breakdown'],
+            'documents' => $sales['documents'],
         ];
     }
 

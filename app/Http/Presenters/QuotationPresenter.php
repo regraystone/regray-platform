@@ -3,6 +3,7 @@
 namespace App\Http\Presenters;
 
 use App\Enums\InitialPaymentType;
+use App\Enums\InquiryStatus;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationSource;
 use App\Enums\QuotationState;
@@ -17,6 +18,8 @@ use App\Models\QuotationItem;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\Money;
+use App\Support\QuotationTotals;
+use Illuminate\Support\Str;
 
 /** Quotations as the staff pages show them. */
 class QuotationPresenter
@@ -48,12 +51,69 @@ class QuotationPresenter
             'total' => Money::pesos($quotation->total),
             'initial' => self::initial($quotation),
             'valid_until' => $quotation->submitted_at === null ? null : $quotation->valid_until?->format('M j, Y'),
+            'sent' => $quotation->submitted_at === null ? null : ucfirst(LocalTime::since($quotation->submitted_at)),
             'when' => $quotation->submitted_at === null ? 'Saved '.LocalTime::since($quotation->updated_at) : 'Sent '.LocalTime::since($quotation->submitted_at),
             'by' => $quotation->createdBy?->name,
+            'said' => self::said($quotation),
             'reason' => $quotation->response->reason ?? ($quotation->state() === QuotationState::Returned ? $quotation->approval?->reason : null),
             'letter' => $letter === null ? null : PrivateFiles::present($letter),
             'drawings' => self::files($quotation->drawings->all()),
-            'can_withdraw' => $quotation->state() === QuotationState::Waiting,
+            'withdraw' => $quotation->state() === QuotationState::Waiting ? self::withdrawNote($quotation) : null,
+        ];
+    }
+
+    /** Who gave the reason, for the owner's return or the client's answer: "Andrea on R1, Dec 15" */
+    private static function said(Quotation $quotation): ?string
+    {
+        [$name, $at] = match (true) {
+            $quotation->response?->reason !== null => [$quotation->inquiry->client->full_name, $quotation->response->responded_at],
+            $quotation->state() === QuotationState::Returned => [$quotation->approval?->decidedBy->name ?? 'The owner', $quotation->approval?->decided_at],
+            default => [null, null],
+        };
+
+        return $name === null || $at === null ? null : Str::before($name, ' ')." on {$quotation->name()}, ".LocalTime::shortDay($at);
+    }
+
+    /** What happens when a quotation is taken back before the owner decides. */
+    private static function withdrawNote(Quotation $quotation): string
+    {
+        $inquiry = $quotation->inquiry;
+        $shown = $inquiry->quotations->first(fn (Quotation $other): bool => $other->isApprovedByOwner());
+
+        return 'The owner can no longer approve it'
+            .($inquiry->status === InquiryStatus::ForApproval ? ", and {$inquiry->reference} goes back to {$inquiry->statusBefore(InquiryStatus::ForApproval)->label()}." : '.')
+            .($shown === null ? '' : " The client still sees {$shown->name()}.");
+    }
+
+    /**
+     * The lines and costs of one revision, to read. A finished file has only its total.
+     *
+     * @return array{notes: list<array{label: string, text: string}>, items: list<array<string, mixed>>, costs: list<array{label: string, value: string}>}
+     */
+    public static function breakdown(Quotation $quotation): array
+    {
+        $totals = QuotationTotals::of($quotation);
+        $row = fn (string $label, int $centavos): array => ['label' => $label, 'value' => ($centavos < 0 ? '−' : '').Money::pesos(Money::decimal(abs($centavos)))];
+        $isUpload = $quotation->source === QuotationSource::Upload;
+
+        return [
+            'notes' => array_values(array_filter([
+                filled($quotation->revision_reason) ? ['label' => 'Why it was revised', 'text' => $quotation->revision_reason] : null,
+                filled($quotation->owner_note) ? ['label' => $quotation->revision > 1 ? 'What changed' : 'Note for the owner', 'text' => $quotation->owner_note] : null,
+            ])),
+            'items' => $isUpload ? [] : array_values($quotation->items->map(fn (QuotationItem $item): array => [
+                'project' => $item->project_name,
+                'details' => implode(', ', array_filter([$item->name, $item->details, $item->is_preorder ? 'preorder' : null])),
+                'quantity' => self::input($item->quantity)." {$item->unit->value}",
+                'price' => $item->unit_price === null ? null : Money::pesos($item->unit_price),
+                'amount' => Money::pesos(Money::decimal(QuotationTotals::amount($item))),
+            ])->all()),
+            'costs' => $isUpload ? [] : [
+                $row('Items', $totals->subtotal),
+                ...($totals->discount > 0 ? [$row('Discount, '.self::input($quotation->discount).'%', -$totals->discount)] : []),
+                ...$quotation->fees->map(fn (QuotationFee $fee): array => $row($fee->type === QuotationFeeType::Other ? (string) $fee->description : ucfirst($fee->type->value), Money::centavos($fee->amount)))->all(),
+                $row('VAT, '.self::input($quotation->vat_rate).'%', $totals->vat),
+            ],
         ];
     }
 
@@ -121,7 +181,7 @@ class QuotationPresenter
     }
 
     /** "50%" or "₱100,000.00" */
-    private static function initial(Quotation $quotation): ?string
+    public static function initial(Quotation $quotation): ?string
     {
         return match (true) {
             $quotation->initial_payment_value === null => null,
@@ -167,7 +227,7 @@ class QuotationPresenter
     public static function load(Inquiry $inquiry): Inquiry
     {
         return $inquiry->loadMissing([
-            'client', 'projects.service', 'projects.application', 'projects.items.product.images.file', 'projects.items.finish', 'projects.items.edgeProfile',
+            'client', 'statusHistory', 'projects.service', 'projects.application', 'projects.items.product.images.file', 'projects.items.finish', 'projects.items.edgeProfile',
             'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
         ]);
     }

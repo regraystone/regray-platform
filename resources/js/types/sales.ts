@@ -11,6 +11,99 @@ export type SalesInquiryRow = {
     sent: string;
 };
 
+/** Where Sales can move an inquiry. */
+export type StatusAction = {
+    action: string;
+    label: string;
+    note: string;
+    /** The question to answer first, when it needs a reason. */
+    reason: string | null;
+    /** Why it cannot be picked yet. */
+    blocked: string | null;
+};
+
+export type StatusUpdate = {
+    /** The inquiry status, and the payment status once there is one. */
+    badges: StatusBadge[];
+    actions: StatusAction[];
+    /** Why there is nowhere to move it. */
+    why: string;
+};
+
+/** A row of the inquiries list. */
+export type InquiryListRow = {
+    reference: string;
+    title: string;
+    client: string;
+    contact: string | null;
+    date: string;
+    due: StatusBadge | null;
+    update: StatusUpdate;
+    can_edit: boolean;
+    chat_id: number | null;
+};
+
+export type InquiryStep = {
+    label: string;
+    who: string;
+    when: string;
+    state: 'done' | 'current' | 'skipped' | 'locked';
+};
+
+export type InquiryDocument = PrivateFile & {
+    download_url: string;
+    for: string;
+    by: string;
+    added: string;
+    /** The project it was sent for. */
+    project_id: number | null;
+};
+
+/** Where an inquiry stands, on the pages of Sales and the Owner. */
+export type InquiryProgress = {
+    /** The day it was sent: "Dec 5, 2026". */
+    sent: string;
+    facts: {
+        label: string;
+        value: string;
+        note: string;
+        badge: StatusBadge | null;
+    }[];
+    next: {
+        title: string;
+        text: string;
+        tone: 'amber' | 'rose' | 'slate' | 'green';
+        /** It waits for the user. */
+        mine: boolean;
+        visit: { id: number; label: string } | null;
+    };
+    steps: InquiryStep[];
+    /** The inquiry status, and the payment status once there is one. */
+    badges: StatusBadge[];
+    /** Every revision, the latest first. */
+    quotations: QuotationSummary[];
+    /** The lines and costs of the latest one. */
+    breakdown: {
+        notes: { label: string; text: string }[];
+        items: {
+            project: string;
+            details: string;
+            quantity: string;
+            price: string | null;
+            amount: string;
+        }[];
+        costs: { label: string; value: string }[];
+    } | null;
+    documents: { title: string; files: InquiryDocument[] }[];
+};
+
+/** What the sales person's page of an inquiry adds. */
+export type SalesInquiry = Omit<InquiryProgress, 'badges'> & {
+    update: StatusUpdate;
+    quote: QuoteAction;
+    can_visit: boolean;
+};
+
 /** The button that opens the quotation to work on. */
 export type QuoteAction = {
     label: string;
@@ -31,13 +124,17 @@ export type QuotationSummary = {
     total: string;
     initial: string | null;
     valid_until: string | null;
+    sent: string | null;
     when: string;
     by: string | null;
+    /** Who gave the reason: "Andrea on R1, Dec 15". */
+    said: string | null;
     /** Why the owner returned it, or what the client said. */
     reason: string | null;
     letter: PrivateFile | null;
     drawings: PrivateFile[];
-    can_withdraw: boolean;
+    /** What withdrawing it does, while it waits for the owner. */
+    withdraw: string | null;
 };
 
 export type SiteVisitRow = {

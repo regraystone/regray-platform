@@ -1,7 +1,7 @@
 import { Head, Link, setLayoutProps } from '@inertiajs/react';
 import { ChevronLeft } from 'lucide-react';
 import { useEffect } from 'react';
-import { WithdrawButton } from '@/components/staff/quotation-card';
+import { WithdrawButton } from '@/components/staff/withdraw-button';
 import { QuotationForm } from '@/components/staff/quotation-form';
 import { QuotationView } from '@/components/staff/quotation-view';
 import { Badge, PageHead, staffButton } from '@/components/staff/ui';
@@ -71,10 +71,11 @@ export default function QuotationPage({
                                 View letter
                             </a>
                         )}
-                        {quotation.can_withdraw && (
+                        {quotation.withdraw && (
                             <WithdrawButton
                                 reference={reference}
                                 revision={revision}
+                                note={quotation.withdraw}
                                 className="text-sm"
                             />
                         )}
@@ -132,10 +133,11 @@ export default function QuotationPage({
                                 View letter
                             </a>
                         )}
-                        {quotation.can_withdraw && (
+                        {quotation.withdraw && (
                             <WithdrawButton
                                 reference={reference}
                                 revision={revision}
+                                note={quotation.withdraw}
                             />
                         )}
                     </div>

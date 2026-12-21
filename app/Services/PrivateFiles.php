@@ -51,7 +51,13 @@ class PrivateFiles
                 ? round($file->size_bytes / 1_048_576, 1).' MB'
                 : max(1, (int) round($file->size_bytes / 1024)).' KB',
             'is_image' => str_starts_with($file->mime_type, 'image/'),
-            'url' => URL::temporarySignedRoute('files.show', now()->addMinutes(self::LINK_MINUTES), ['file' => $file->id]),
+            'url' => self::link($file),
         ];
+    }
+
+    /** A link that expires. It opens the file in the browser, or saves it. */
+    public static function link(File $file, bool $download = false): string
+    {
+        return URL::temporarySignedRoute('files.show', now()->addMinutes(self::LINK_MINUTES), ['file' => $file->id, ...($download ? ['download' => 1] : [])]);
     }
 }
