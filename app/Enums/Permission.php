@@ -25,6 +25,7 @@ enum Permission: string
     case RefundsDecide = 'refunds.decide';
     case OrdersVerify = 'orders.verify';
     case ApprovalsRecord = 'approvals.record';
+    case JobOrdersCreate = 'job-orders.create';
     case ApprovalsNameBackup = 'approvals.name-backup';
     case BookingsCreate = 'bookings.create';
     case BookingsUpdate = 'bookings.update';

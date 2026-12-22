@@ -44,7 +44,7 @@ class SalesInquiryPresenter
         'quotations.drawings.uploader', 'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
         'projects.files.uploader', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE,
         'paymentRequests.billingFile.uploader', 'paymentRequests.payments.receipt.uploader', 'paymentRequests.payments.invoice.uploader', 'refunds.payments.proof.uploader',
-        'orderVerification.verifiedBy',
+        'orderVerification.verifiedBy', 'jobOrder.createdBy', 'jobOrder.file.uploader',
     ];
 
     /** What row() reads besides SalesWork::STEP. */
@@ -311,7 +311,7 @@ class SalesInquiryPresenter
             ['Client approval', $inquiry->client->full_name, $accepted?->response?->responded_at],
             ['Payment', 'Accounting', $paid],
             ['Order check', ($inquiry->orderVerification === null ? '' : "{$inquiry->orderVerification->verifiedBy->name}, ").'Records Coordinator', $inquiry->orderVerification?->verified_at],
-            ['Operations', 'Operations', null],
+            ['Operations', $inquiry->jobOrder?->issued_at === null ? 'Operations' : "Job order {$inquiry->jobOrder->number}, {$inquiry->jobOrder->createdBy->name}", null],
             ['Completed', 'Project Coordinator', null],
         ];
 
@@ -370,7 +370,12 @@ class SalesInquiryPresenter
         ])))->map(fn (File $paper): array => $file($paper, 'Payments', null))
             ->concat($inquiry->refunds->flatMap(fn (Refund $refund): array => array_values(array_filter($refund->payments->map(fn (RefundPayment $part): ?File => $part->proof)->all())))->map(fn (File $proof): array => $file($proof, 'Refund', null)));
 
+        // Internal, and only once it is out.
+        $jobOrder = $inquiry->jobOrder;
+        $jobOrderFiles = $jobOrder?->issued_at === null || $jobOrder->file === null ? [] : [$file($jobOrder->file, "Job order {$jobOrder->number}", $jobOrder->createdBy->name)];
+
         return array_values(array_filter([
+            ['title' => 'Job order', 'files' => $jobOrderFiles],
             ['title' => 'Quotations', 'files' => array_values($quotations->all())],
             ['title' => 'From the client', 'files' => array_values($client->all())],
             ['title' => 'Payments', 'files' => array_values($payments->all())],

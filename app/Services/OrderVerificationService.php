@@ -29,6 +29,7 @@ class OrderVerificationService
         private readonly AuditLogger $audit,
         private readonly InquiryService $inquiries,
         private readonly ConversationService $chats,
+        private readonly WorkNotifier $notifier,
     ) {}
 
     /** Why the order cannot be approved now, or null when it can. Needs LOAD. */
@@ -84,7 +85,7 @@ class OrderVerificationService
             $this->inquiries->changeStatus($inquiry, InquiryStatus::ForJobOrder, $by);
             // Whoever approves the order check joins the group chat.
             $this->chats->join($inquiry->conversation, $by, 'Records');
-            // The Operations Coordinator is told here once their side is built.
+            $this->notifier->orderVerified($inquiry, $by, $note);
         });
     }
 }

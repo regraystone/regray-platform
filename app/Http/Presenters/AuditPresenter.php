@@ -97,6 +97,7 @@ class AuditPresenter
         'step' => 'Step',
         'answered_at' => 'Client said yes',
         'note' => 'Note for operations',
+        'number' => 'Job order',
     ];
 
     public static function kind(string $event): string
@@ -124,6 +125,7 @@ class AuditPresenter
         $starts = $new['starts_at'] ?? $old['starts_at'] ?? null;
         $at = $starts === null ? null : self::value($log->event, 'starts_at', $starts);
         $file = $new['file'] ?? $old['file'] ?? '';
+        $number = $new['number'] ?? '';
         // The owner's backup, or the Administrator, decides under their own name.
         $owner = in_array($log->role, [null, 'owner'], true) ? 'by the owner' : 'for the owner';
 
@@ -167,6 +169,9 @@ class AuditPresenter
             'quotation.returned' => ["Quotation {$revision} returned {$owner}", null],
             'quotation.accepted' => ["Quotation {$revision} approved by the client", collect([$total, $given])->filter()->join('. ') ?: null],
             'order.verified' => ['Order checked', 'It goes on to the job order'],
+            'job_order.created' => ["Job order {$number} started", null],
+            'job_order.issued' => ["Job order {$number} submitted", null],
+            'job_order.updated' => ["Job order {$number} updated for {$revision}", null],
             'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
             'quotation.declined' => ["Client declined {$revision}", null],
             'payment.requested' => [isset($new['step']) ? "Billing statement sent, {$new['step']}" : ($type ?? 'Payment').' requested', $amount],

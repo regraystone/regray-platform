@@ -52,6 +52,7 @@ class QuotationService
         private readonly QuotationLetter $letter,
         private readonly PaymentService $payments,
         private readonly RefundService $refunds,
+        private readonly JobOrderService $jobOrders,
     ) {}
 
     /**
@@ -337,6 +338,7 @@ class QuotationService
             if ($decision === QuotationResponseDecision::Approved) {
                 $this->payments->quotationAccepted($inquiry, $before);
                 $this->refunds->quotationAccepted($inquiry, $quotation);
+                $this->jobOrders->revisionAccepted($inquiry, $quotation);
             }
 
             // Declining it cancels the inquiry, which the lead owner and the client hear about too.

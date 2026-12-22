@@ -22,6 +22,7 @@ class InquiryPolicy
             || $this->isAssigned($user, $inquiry)
             || ($user->can(Permission::PaymentsManage->value) && $inquiry->acceptedQuotation() !== null)
             || ($user->can(Permission::OrdersVerify->value) && self::reachedOrderCheck($inquiry))
+            || ($user->can(Permission::JobOrdersCreate->value) && self::reachedJobOrder($inquiry))
             || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 
@@ -29,6 +30,12 @@ class InquiryPolicy
     public static function reachedOrderCheck(Inquiry $inquiry): bool
     {
         return $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, InquiryStatus::paidAndWaiting(), true));
+    }
+
+    /** The Records Coordinator approved its order at some point. Reads statusHistory. */
+    public static function reachedJobOrder(Inquiry $inquiry): bool
+    {
+        return $inquiry->statusHistory->contains(fn ($row): bool => $row->status === InquiryStatus::ForJobOrder);
     }
 
     /** Recording an answer the client gave outside the app, which only a client with no account needs. */
