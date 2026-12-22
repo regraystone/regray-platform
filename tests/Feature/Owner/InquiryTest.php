@@ -54,7 +54,7 @@ test('the Owner sees every inquiry, and what needs them comes first', function (
         ->where('steps.0.count', 1)
         ->where('steps.1.count', 2)
         ->where('inquiries.0.total', '₱39,782.40')
-        ->where('inquiries.0.review.name', 'R1')
+        ->where('inquiries.0.review.button', 'Review R1')
         ->where('inquiries.1.sales', null)
         ->where('inquiries.1.total', null)
         ->where('inquiries.2.why', 'The client is away.'));
@@ -70,7 +70,7 @@ test('an inquiry opens with its history, and without the buttons of Sales', func
     $this->actingAs($this->rafael)->get(route('owner.inquiries.show', $inquiry))->assertInertia(fn (Assert $page) => $page
         ->component('owner/inquiry')
         ->where('inquiry.lead.owner', 'Bea Navarro')
-        ->where('progress.review.id', $quotation->id)
+        ->where('progress.review.url', route('owner.approvals.show', $quotation, absolute: false))
         ->has('progress.quotations', 1)
         ->where('progress.next.title', 'Quotation R1 waits for your approval.')
         ->where('progress.next.visit', null)

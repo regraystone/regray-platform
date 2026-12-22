@@ -165,6 +165,18 @@ class Quotation extends Model
                 ->whereColumn('quotation_approvals.decided_at', '>=', 'quotations.submitted_at'));
     }
 
+    /** @return HasMany<PaymentRequest, $this> */
+    public function paymentRequests(): HasMany
+    {
+        return $this->hasMany(PaymentRequest::class);
+    }
+
+    /** @return HasMany<Refund, $this> */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
+    }
+
     /** "R2" */
     public function name(): string
     {

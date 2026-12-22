@@ -21,6 +21,7 @@ use App\Models\QuotationTermTemplate;
 use App\Models\User;
 use App\Support\LocalTime;
 use App\Support\Money;
+use App\Support\PaymentLedger;
 use App\Support\QuotationTotals;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,8 @@ class QuotationService
         private readonly ConversationService $chats,
         private readonly PrivateFiles $files,
         private readonly QuotationLetter $letter,
+        private readonly PaymentService $payments,
+        private readonly RefundService $refunds,
     ) {}
 
     /**
@@ -278,6 +281,12 @@ class QuotationService
                     : "{$quotation->name()} is no longer waiting for an answer.");
             }
 
+            if (in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled], true)) {
+                throw new ActionBlocked("{$inquiry->reference} is at {$inquiry->status->clientLabel()}, so its quotation can no longer be answered.");
+            }
+
+            $before = PaymentLedger::of($inquiry->load(PaymentLedger::LOAD))->status();
+
             $quotation->response()->create([
                 'decision' => $decision,
                 'reason' => $reason,
@@ -302,6 +311,11 @@ class QuotationService
 
             $this->notifier->quotationAnswered($quotation, $decision, $reason);
 
+            if ($decision === QuotationResponseDecision::Approved) {
+                $this->payments->quotationAccepted($inquiry, $before);
+                $this->refunds->quotationAccepted($inquiry, $quotation);
+            }
+
             // Declining it cancels the inquiry, which the lead owner and the client hear about too.
             if ($decision === QuotationResponseDecision::Declined && $inquiry->status === InquiryStatus::Cancelled) {
                 $this->notifier->inquiryCancelled($inquiry, null);
@@ -316,7 +330,8 @@ class QuotationService
             InquiryStatus::Pending => 'Marketing has not qualified this inquiry yet.',
             InquiryStatus::OnHold => 'This inquiry is on hold. Resume it first.',
             InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund => "This inquiry is at {$inquiry->status->label()}, so it cannot get a quotation.",
-            default => null,
+            // Two refunds at once could give back the same money.
+            default => PaymentLedger::of($inquiry)->toRefund > 0 ? 'Accounting has not paid back the refund of the last revision yet.' : null,
         };
     }
 

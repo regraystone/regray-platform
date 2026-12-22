@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -44,6 +45,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, InquiryStatusHistory> $statusHistory
  * @property-read Collection<int, SiteVisit> $siteVisits
  * @property-read Collection<int, Quotation> $quotations
+ * @property-read Collection<int, PaymentRequest> $paymentRequests
+ * @property-read Collection<int, Refund> $refunds
  */
 #[Fillable(['reference', 'client_id', 'source', 'property_type', 'delivery_method', 'target_date', 'status', 'created_by'])]
 class Inquiry extends Model
@@ -142,6 +145,22 @@ class Inquiry extends Model
         return $this->hasMany(Quotation::class)->orderByDesc('revision')->chaperone();
     }
 
+    /**
+     * What the client was asked to pay, on any revision.
+     *
+     * @return HasManyThrough<PaymentRequest, Quotation, $this>
+     */
+    public function paymentRequests(): HasManyThrough
+    {
+        return $this->hasManyThrough(PaymentRequest::class, Quotation::class)->orderBy('payment_requests.id');
+    }
+
+    /** @return HasManyThrough<Refund, Quotation, $this> */
+    public function refunds(): HasManyThrough
+    {
+        return $this->hasManyThrough(Refund::class, Quotation::class)->orderBy('refunds.id');
+    }
+
     /** The name of the first project, and how many more there are: "Staircase and 1 more". */
     public function title(): string
     {
@@ -181,11 +200,17 @@ class Inquiry extends Model
         return $this->quotations->first();
     }
 
+    /** The revision in force: the last one the client approved. Reads quotations.response. */
+    public function acceptedQuotation(): ?Quotation
+    {
+        return $this->quotations->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
+    }
+
     /** Once the client approves a quotation, its details are locked. Reads quotations.response. */
     public function isLocked(): bool
     {
         return in_array($this->status, [InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund], true)
-            || $this->quotations->contains(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved)
+            || $this->acceptedQuotation() !== null
             || ! in_array($this->status, InquiryStatus::beforeApproval(), true);
     }
 
@@ -203,6 +228,16 @@ class Inquiry extends Model
     public function scopeAssignedTo(Builder $query, User $user): void
     {
         $query->whereHas('staff', fn (Builder $row) => $row->where('user_id', $user->id));
+    }
+
+    /**
+     * The inquiries whose client approved a quotation, which is when Accounting gets them.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAccepted(Builder $query): void
+    {
+        $query->whereHas('quotations.response', fn (Builder $response) => $response->where('decision', QuotationResponseDecision::Approved));
     }
 
     /**

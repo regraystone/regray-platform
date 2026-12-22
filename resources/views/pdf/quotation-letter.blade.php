@@ -144,6 +144,18 @@
                     </tr>
                 @endunless
             </table>
+            @if ($change)
+                <p style="margin-top: 8pt">
+                    We have received {{ Money::signed($change['paid']) }} from you.
+                    @if ($change['back'] > 0)
+                        This revision costs less, so you get {{ Money::signed($change['back']) }} back after you approve it.
+                    @elseif ($change['add'] > 0)
+                        This revision adds {{ Money::signed($change['add']) }} to the initial payment, and leaves a balance of {{ Money::signed($change['balance']) }}.
+                    @else
+                        There is nothing to add now, and the balance becomes {{ Money::signed($change['balance']) }}.
+                    @endif
+                </p>
+            @endif
         @endif
     </div>
 

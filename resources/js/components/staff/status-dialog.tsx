@@ -108,12 +108,13 @@ function StatusForm({
     actions: StatusUpdate['actions'];
     onClose: () => void;
 }) {
-    const form = useForm({ action: '', reason: '' });
+    const form = useForm({ action: '', reason: '', amount: '' });
     const picked = actions.find((row) => row.action === form.data.action);
     const isCancelling = picked?.action === 'cancel';
     const isReady =
         picked !== undefined &&
-        (picked.reason === null || form.data.reason.trim() !== '');
+        (picked.reason === null || form.data.reason.trim() !== '') &&
+        (picked.amount === null || form.data.amount !== '');
 
     return (
         <form
@@ -149,6 +150,7 @@ function StatusForm({
                                     form.setData({
                                         action: row.action,
                                         reason: '',
+                                        amount: '',
                                     })
                                 }
                                 className="mt-px size-5 shrink-0 accent-neutral-900"
@@ -166,6 +168,34 @@ function StatusForm({
                 </div>
                 <FieldError message={form.errors.action} />
             </fieldset>
+            {picked?.amount && (
+                <div className="border-t border-neutral-200 pt-5">
+                    <label htmlFor="status-amount" className={captionClass}>
+                        Refund to propose (₱)
+                    </label>
+                    <p id="status-amount-hint" className="mt-0.5 mb-2">
+                        The client paid {picked.amount.paid}. Take off the cost
+                        of work done. Write 0 when nothing goes back.
+                    </p>
+                    <input
+                        id="status-amount"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        max={picked.amount.most}
+                        required
+                        aria-describedby="status-amount-hint"
+                        aria-invalid={!!form.errors.amount}
+                        value={form.data.amount}
+                        onChange={(event) =>
+                            form.setData('amount', event.target.value)
+                        }
+                        className={cn(inputClass, 'sm:max-w-[240px]')}
+                    />
+                    <FieldError message={form.errors.amount} />
+                </div>
+            )}
             <div className="border-t border-neutral-200 pt-5">
                 <label htmlFor="status-note" className={captionClass}>
                     Note
@@ -206,7 +236,11 @@ function StatusForm({
                             'border-red-700 bg-red-700 hover:bg-red-800',
                     )}
                 >
-                    {isCancelling ? 'Cancel the inquiry' : 'Confirm update'}
+                    {isCancelling
+                        ? 'Cancel the inquiry'
+                        : picked?.action === 'refund'
+                          ? 'Send to the owner'
+                          : 'Confirm update'}
                 </StaffButton>
             </div>
         </form>

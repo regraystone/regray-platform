@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Collection;
 
 /** The pages of a staff list. */
 final class Paging
@@ -29,7 +30,23 @@ final class Paging
     }
 
     /**
-     * @param  LengthAwarePaginator<int, covariant Model>  $rows
+     * The same for a list that is already loaded.
+     *
+     * @template TRow
+     *
+     * @param  Collection<int, TRow>  $rows
+     * @return LengthAwarePaginator<int, TRow>
+     */
+    public static function slice(Collection $rows): LengthAwarePaginator
+    {
+        $last = max(1, (int) ceil($rows->count() / self::SIZE));
+        $page = min(Paginator::resolveCurrentPage(), $last);
+
+        return new LengthAwarePaginator($rows->forPage($page, self::SIZE)->values(), $rows->count(), self::SIZE, $page);
+    }
+
+    /**
+     * @param  LengthAwarePaginator<int, covariant mixed>  $rows
      * @return array{page: int, last: int, from: int|null, to: int|null, total: int}
      */
     public static function present(LengthAwarePaginator $rows): array

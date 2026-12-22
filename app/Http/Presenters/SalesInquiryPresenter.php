@@ -14,15 +14,21 @@ use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
 use App\Models\InquiryStatusHistory;
+use App\Models\Payment;
+use App\Models\PaymentRequest;
 use App\Models\Quotation;
+use App\Models\Refund;
+use App\Models\RefundPayment;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Services\ApprovalBackups;
 use App\Services\PrivateFiles;
 use App\Services\QuotationService;
+use App\Services\RefundService;
 use App\Services\SiteVisitService;
 use App\Support\LocalTime;
 use App\Support\Money;
+use App\Support\PaymentLedger;
 use App\Support\PhoneNumber;
 use App\Support\QuotationTotals;
 use App\Support\SalesStep;
@@ -32,16 +38,17 @@ use Illuminate\Support\Str;
 class SalesInquiryPresenter
 {
     /** The pages of an inquiry, by their name in the address. */
-    private const array TABS = ['overview', 'projects', 'quotations', 'documents', 'activity'];
+    private const array TABS = ['overview', 'projects', 'quotations', 'payments', 'documents', 'activity'];
 
     /** What it reads besides InquiryPresenter::DETAIL and SalesWork::STEP. */
     public const array MORE = [
         'quotations.drawings.uploader', 'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
-        'projects.files.uploader', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType',
+        'projects.files.uploader', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE,
+        'paymentRequests.billingFile.uploader', 'paymentRequests.payments.receipt.uploader', 'paymentRequests.payments.invoice.uploader', 'refunds.payments.proof.uploader',
     ];
 
     /** What row() reads besides SalesWork::STEP. */
-    public const array ROW = ['client.contacts', 'conversation'];
+    public const array ROW = ['client.contacts', 'conversation', ...PaymentLedger::LOAD];
 
     /** The target date is close from this many days before it. */
     private const int DUE_SOON_DAYS = 7;
@@ -70,6 +77,7 @@ class SalesInquiryPresenter
             'steps' => self::steps($inquiry, $owner),
             'update' => self::update($inquiry),
             'quote' => self::quote($inquiry, $latest),
+            'payments' => PaymentPresenter::money($inquiry),
             'quotations' => array_values($inquiry->quotations->map(fn (Quotation $quotation): array => QuotationPresenter::summary($quotation))->all()),
             'breakdown' => $latest === null ? null : QuotationPresenter::breakdown($latest),
             'documents' => self::documents($inquiry),
@@ -192,7 +200,10 @@ class SalesInquiryPresenter
         $closed = match ($inquiry->status) {
             InquiryStatus::OnHold => $make('On hold.', $reason(InquiryStatus::OnHold), 'slate'),
             InquiryStatus::Cancelled => $make('Cancelled.', $reason(InquiryStatus::Cancelled), 'rose'),
-            InquiryStatus::Completed => $make('Completed.', 'Nothing left to do.', 'green'),
+            InquiryStatus::ForRefund => $make(...self::refund($inquiry)),
+            InquiryStatus::Completed => ($balance = PaymentLedger::of($inquiry)->balance()) > 0
+                ? $make('Completed.', 'The balance of '.Money::pesos(Money::decimal($balance)).' is still to be paid.')
+                : $make('Completed.', 'Nothing left to do.', 'green'),
             default => null,
         };
 
@@ -223,6 +234,17 @@ class SalesInquiryPresenter
         };
     }
 
+    /** @return array{title: string, text: string} */
+    private static function refund(Inquiry $inquiry): array
+    {
+        $refund = $inquiry->refunds->last();
+        $amount = $refund === null ? '' : Money::pesos($refund->amount);
+
+        return $refund?->decision === null
+            ? ['title' => "Waiting for the owner to approve a refund of {$amount}.", 'text' => (string) $refund?->reason]
+            : ['title' => "The refund of {$amount} is approved.", 'text' => 'Accounting pays it, and then the inquiry is cancelled.'];
+    }
+
     /**
      * The eight steps from a qualified lead to a completed order, with who
      * does each one and when it was done.
@@ -237,6 +259,11 @@ class SalesInquiryPresenter
         $approved = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
         $accepted = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
         $visit = $inquiry->siteVisits->first();
+        // The first money that counted.
+        $paid = $inquiry->paymentRequests
+            ->flatMap(fn (PaymentRequest $request) => $request->payments)
+            ->filter(fn (Payment $payment): bool => $payment->confirmed_at !== null && (float) $payment->amount > 0)
+            ->min('confirmed_at');
 
         $current = match ($status) {
             InquiryStatus::Pending => 0,
@@ -265,7 +292,7 @@ class SalesInquiryPresenter
                 default => $owner,
             }, $approved?->approval?->decided_at],
             ['Client approval', $inquiry->client->full_name, $accepted?->response?->responded_at],
-            ['Payment', 'Accounting', null],
+            ['Payment', 'Accounting', $paid],
             ['Order check', 'Records Coordinator', null],
             ['Operations', 'Operations', null],
             ['Completed', 'Project Coordinator', null],
@@ -297,8 +324,8 @@ class SalesInquiryPresenter
     }
 
     /**
-     * Every file of the inquiry: the quotations with their drawings, and what
-     * the client sent.
+     * Every file of the inquiry: the quotations with their drawings, what the
+     * client sent, and the papers of each payment and refund.
      *
      * @return list<array{title: string, files: list<array<string, mixed>>}>
      */
@@ -320,9 +347,16 @@ class SalesInquiryPresenter
         ]);
         $client = $inquiry->projects->flatMap(fn (InquiryProject $project): array => $project->files->map(fn (File $sent): array => $file($sent, $project->name, $inquiry->client->full_name, $project->id))->all());
 
+        $payments = $inquiry->paymentRequests->flatMap(fn (PaymentRequest $request): array => array_values(array_filter([
+            $request->cancelled_at === null ? $request->billingFile : null,
+            ...$request->payments->flatMap(fn (Payment $payment): array => [$payment->receipt, $payment->invoice])->all(),
+        ])))->map(fn (File $paper): array => $file($paper, 'Payments', null))
+            ->concat($inquiry->refunds->flatMap(fn (Refund $refund): array => array_values(array_filter($refund->payments->map(fn (RefundPayment $part): ?File => $part->proof)->all())))->map(fn (File $proof): array => $file($proof, 'Refund', null)));
+
         return array_values(array_filter([
             ['title' => 'Quotations', 'files' => array_values($quotations->all())],
             ['title' => 'From the client', 'files' => array_values($client->all())],
+            ['title' => 'Payments', 'files' => array_values($payments->all())],
         ], fn (array $group): bool => $group['files'] !== []));
     }
 
@@ -357,8 +391,8 @@ class SalesInquiryPresenter
     private static function actions(Inquiry $inquiry): array
     {
         $actions = [];
-        $add = function (string $action, string $label, string $note, ?string $reason = null, ?string $blocked = null) use (&$actions): void {
-            $actions[] = ['action' => $action, 'label' => $label, 'note' => $note, 'reason' => $reason, 'blocked' => $blocked];
+        $add = function (string $action, string $label, string $note, ?string $reason = null, ?string $blocked = null, ?array $amount = null) use (&$actions): void {
+            $actions[] = ['action' => $action, 'label' => $label, 'note' => $note, 'reason' => $reason, 'blocked' => $blocked, 'amount' => $amount];
         };
 
         if ($inquiry->status === InquiryStatus::Negotiation) {
@@ -378,8 +412,15 @@ class SalesInquiryPresenter
             $add('resume', $inquiry->statusBefore(InquiryStatus::OnHold)->label(), 'Resume the work at the status it had.');
         }
 
-        if ($inquiry->status === InquiryStatus::AwaitingPayment) {
-            $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?');
+        $ledger = PaymentLedger::of($inquiry);
+
+        if ($inquiry->status === InquiryStatus::AwaitingPayment && $ledger->net() === 0) {
+            $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?', $ledger->clearing === null ? null : 'The client gave a check that is still clearing. Accounting confirms or corrects it first.');
+        } elseif ($ledger->refundable() > 0 && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Completed], true)) {
+            $add('refund', 'For refund', 'The client asked to cancel after paying. The owner decides on the refund.', 'Why does the client want it?', RefundService::blockedBecause($inquiry, $ledger), [
+                'most' => Money::decimal($ledger->refundable()),
+                'paid' => Money::signed($ledger->refundable()),
+            ]);
         }
 
         return $actions;

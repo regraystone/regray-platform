@@ -6,6 +6,7 @@ import {
     PenLine,
     RefreshCw,
     Stamp,
+    Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Details } from '@/components/staff/details';
@@ -104,6 +105,7 @@ export const historyIcons: Record<string, typeof Check> = {
     status: RefreshCw,
     approval: Check,
     quotation: Stamp,
+    payment: Wallet,
     schedule: Calendar,
     inquiry: PenLine,
     file: FileText,

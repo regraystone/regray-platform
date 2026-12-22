@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PenLine } from 'lucide-react';
 import { HistoryChanges, historyIcons } from '@/components/staff/inquiry-parts';
 import { cn } from '@/lib/utils';
 import type { HistoryEntry } from '@/types/inquiry';
@@ -62,7 +63,7 @@ export function InquiryActivity({
 }
 
 function Entry({ entry }: { entry: HistoryEntry }) {
-    const Icon = historyIcons[entry.kind];
+    const Icon = historyIcons[entry.kind] ?? PenLine;
 
     return (
         <li className="flex gap-3.5 py-3.5">

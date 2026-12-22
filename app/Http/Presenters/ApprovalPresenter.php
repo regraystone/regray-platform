@@ -3,16 +3,20 @@
 namespace App\Http\Presenters;
 
 use App\Enums\InitialPaymentType;
+use App\Enums\InquiryStatus;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationSource;
 use App\Models\File;
 use App\Models\InquiryProject;
+use App\Models\Payment;
 use App\Models\Quotation;
 use App\Models\QuotationFee;
 use App\Models\QuotationItem;
+use App\Models\Refund;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\Money;
+use App\Support\PaymentLedger;
 use App\Support\QuotationTotals;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -29,13 +33,70 @@ class ApprovalPresenter
     {
         return [
             'id' => $quotation->id,
+            'url' => route('owner.approvals.show', $quotation, absolute: false),
             'kind' => $quotation->revision > 1 ? 'Revision' : 'Quotation',
             'waiting' => $quotation->submitted_at?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE),
             'reference' => $quotation->inquiry->reference,
             'name' => $quotation->name(),
+            'heading' => "{$quotation->inquiry->reference}, quotation {$quotation->name()}",
             'client' => $quotation->inquiry->client->full_name,
             'by' => $quotation->createdBy?->name,
             'total' => Money::pesos($quotation->total),
+        ];
+    }
+
+    /**
+     * A refund in the same list. Needs quotation.inquiry.client and requestedBy.
+     *
+     * @return array<string, mixed>
+     */
+    public static function refundCard(Refund $refund): array
+    {
+        $inquiry = $refund->quotation->inquiry;
+
+        return [
+            'id' => $refund->id,
+            'url' => route('owner.refunds.show', $refund, absolute: false),
+            'kind' => 'Refund',
+            'waiting' => $refund->created_at->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE),
+            'reference' => $inquiry->reference,
+            'name' => null,
+            'heading' => "{$inquiry->reference}, refund",
+            'client' => $inquiry->client->full_name,
+            'by' => $refund->requestedBy?->name,
+            'total' => Money::pesos($refund->amount),
+        ];
+    }
+
+    /**
+     * A refund as the owner reads it before deciding. Needs
+     * PaymentLedger::LOAD, projects and statusHistory on the inquiry.
+     *
+     * @return array<string, mixed>
+     */
+    public static function refund(Refund $refund): array
+    {
+        $inquiry = $refund->quotation->inquiry;
+        $ledger = PaymentLedger::of($inquiry);
+        $amount = Money::centavos($refund->amount);
+
+        return [
+            ...self::refundCard($refund),
+            'title' => $inquiry->title(),
+            'status' => InquiryPresenter::status($inquiry),
+            'requested' => LocalTime::since($refund->created_at).' at '.LocalTime::clock($refund->created_at),
+            'reason' => $refund->reason,
+            'is_zero' => $amount === 0,
+            'quotation' => $refund->quotation->name(),
+            'quotation_total' => Money::pesos($refund->quotation->total),
+            'paid' => Money::signed($ledger->net()),
+            'kept' => Money::signed($ledger->net() - $amount),
+            'payments' => array_values($ledger->payments->map(fn (Payment $payment): array => [
+                'how' => $payment->howPaid(),
+                'when' => $payment->received_at === null ? '' : LocalTime::shortDay($payment->received_at),
+                'amount' => Money::pesos($payment->amount),
+            ])->all()),
+            'back_to' => $inquiry->status === InquiryStatus::ForRefund ? $inquiry->statusBefore(InquiryStatus::ForRefund)->label() : null,
         ];
     }
 
@@ -66,6 +127,7 @@ class ApprovalPresenter
                 'amount' => Money::signed($totals->initial),
             ],
             'balance' => Money::signed($totals->balance),
+            'effect' => QuotationPresenter::effect($quotation),
             'valid_days' => $quotation->valid_days,
             'note' => $quotation->owner_note,
             'revision_reason' => $quotation->revision_reason,

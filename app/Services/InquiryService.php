@@ -14,6 +14,7 @@ use App\Models\InquiryNote;
 use App\Models\InquiryProject;
 use App\Models\SiteVisit;
 use App\Models\User;
+use App\Support\PaymentLedger;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +32,7 @@ class InquiryService
         private readonly WorkNotifier $notifier,
         private readonly PrivateFiles $files,
         private readonly ConversationService $chats,
+        private readonly OpenRequests $openRequests,
     ) {}
 
     /**
@@ -161,6 +163,11 @@ class InquiryService
 
             if ($status === InquiryStatus::Cancelled) {
                 $this->cancelSiteVisits($inquiry, $by, $reason);
+                $this->openRequests->cancel($inquiry, $by);
+            }
+
+            if ($status === InquiryStatus::Completed) {
+                $this->notifier->inquiryCompleted($inquiry, $by);
             }
         });
     }
@@ -202,7 +209,16 @@ class InquiryService
     public function cancelUnpaid(Inquiry $inquiry, User $by, string $reason): void
     {
         DB::transaction(function () use ($inquiry, $by, $reason): void {
-            $inquiry = $this->changeFrom($inquiry, [InquiryStatus::AwaitingPayment], InquiryStatus::Cancelled, $by, $reason);
+            $inquiry = $this->locked($inquiry, [InquiryStatus::AwaitingPayment]);
+            $ledger = PaymentLedger::of($inquiry->load(PaymentLedger::LOAD));
+
+            if ($ledger->net() > 0 || $ledger->clearing !== null) {
+                throw new ActionBlocked($ledger->clearing === null
+                    ? 'The client already paid. Request a refund instead.'
+                    : 'The client gave a check that is still clearing. Accounting confirms or corrects it first.');
+            }
+
+            $this->changeStatus($inquiry, InquiryStatus::Cancelled, $by, $reason);
             $this->notifier->inquiryCancelled($inquiry, $by);
         });
     }

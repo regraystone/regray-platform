@@ -1,7 +1,15 @@
-import { Head, router } from '@inertiajs/react';
-import { Calendar, CircleCheck, Clock, FileText } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    Calendar,
+    CircleAlert,
+    CircleCheck,
+    Clock,
+    FileText,
+    Hourglass,
+    Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
+import { Figure } from '@/components/staff/figure';
 import {
     dialogClass,
     dialogTitleClass,
@@ -33,6 +41,26 @@ type Props = {
     /** "5 hours", or null when nothing was decided. */
     approval_time: string | null;
     leads: { total: number; sources: Bar[]; outcomes: Bar[]; reasons: Bar[] };
+    collected: {
+        short: string;
+        full: string;
+        count: number;
+        refunded: string | null;
+        methods: { label: string; amount: string; percent: number }[];
+    };
+    /** What clients owe now, whatever the dates. */
+    outstanding: { short: string; full: string; count: number };
+    overdue: {
+        total: string;
+        rows: {
+            reference: string;
+            client: string;
+            sales: string | null;
+            late: string;
+            amount: string;
+            url: string;
+        }[];
+    };
 };
 
 export default function Reports({
@@ -44,6 +72,9 @@ export default function Reports({
     approved,
     approval_time,
     leads,
+    collected,
+    outstanding,
+    overdue,
 }: Props) {
     const lost = leads.reasons.reduce((sum, reason) => sum + reason.count, 0);
     const dates = (className?: string) => (
@@ -61,7 +92,7 @@ export default function Reports({
         <>
             <Head title="Reports" />
             <PageHead title="Reports" action={dates()}>
-                Leads, quotations and approval time.
+                Leads, quotations, payments and approval time.
             </PageHead>
             <div className="lg:hidden">{dates('w-full')}</div>
 
@@ -89,12 +120,94 @@ export default function Reports({
                     title="Owner approval time"
                     icon={Clock}
                     value={approval_time ?? 'None yet'}
-                    className="max-lg:col-span-2"
                 >
                     {approval_time
                         ? 'Average per quotation'
                         : 'No quotation was decided on these dates'}
                 </Figure>
+                <Figure
+                    title="Collected"
+                    icon={Wallet}
+                    value={collected.short}
+                    full={collected.full}
+                >
+                    {collected.count}{' '}
+                    {collected.count === 1 ? 'payment' : 'payments'}
+                    {collected.refunded && `, ${collected.refunded} refunded`}
+                </Figure>
+                <Figure
+                    title="Outstanding now"
+                    icon={Hourglass}
+                    value={outstanding.short}
+                    full={outstanding.full}
+                >
+                    {outstanding.count}{' '}
+                    {outstanding.count === 1 ? 'inquiry' : 'inquiries'} not
+                    fully paid
+                </Figure>
+                <Figure
+                    title="Overdue now"
+                    icon={CircleAlert}
+                    value={overdue.total}
+                >
+                    {overdue.rows.length}{' '}
+                    {overdue.rows.length === 1 ? 'balance' : 'balances'}
+                </Figure>
+            </div>
+
+            <div className="grid gap-6 lg:mt-6 lg:grid-cols-2 lg:items-start">
+                <Panel title="Collected by" aside={collected.full}>
+                    {collected.methods.length === 0 ? (
+                        <EmptyRow>No payments on these dates.</EmptyRow>
+                    ) : (
+                        <ul className="flex flex-col gap-4 p-4 lg:p-5">
+                            {collected.methods.map((method) => (
+                                <li key={method.label}>
+                                    <p className="flex justify-between gap-3 text-sm">
+                                        <span>{method.label}</span>
+                                        <span className="font-semibold">
+                                            {method.amount}
+                                        </span>
+                                    </p>
+                                    <span
+                                        aria-hidden={true}
+                                        className="mt-1.5 block h-2.5 min-w-1 rounded-r bg-neutral-900"
+                                        style={{ width: `${method.percent}%` }}
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+                <Panel title="Overdue balances" aside="Now, whatever the dates">
+                    {overdue.rows.length === 0 ? (
+                        <EmptyRow>No balance is late.</EmptyRow>
+                    ) : (
+                        <ul className="divide-y divide-neutral-200">
+                            {overdue.rows.map((row) => (
+                                <li key={row.reference}>
+                                    <Link
+                                        href={row.url}
+                                        className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-neutral-50 lg:px-5"
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block font-semibold">
+                                                {row.reference}, {row.client}
+                                            </span>
+                                            <span className="block text-[13px] text-quiet">
+                                                {row.late} late
+                                                {row.sales && `, ${row.sales}`}
+                                            </span>
+                                        </span>
+                                        <span className="shrink-0 font-semibold">
+                                            {row.amount}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
             </div>
 
             <div className="grid gap-6 lg:mt-6 lg:grid-cols-2 lg:items-start">
@@ -142,46 +255,6 @@ export default function Reports({
                 </Panel>
             </div>
         </>
-    );
-}
-
-function Figure({
-    title,
-    icon: Icon,
-    value,
-    full,
-    children,
-    className = '',
-}: {
-    title: string;
-    icon: LucideIcon;
-    value: string;
-    /** The exact amount, on hover. */
-    full?: string;
-    children: React.ReactNode;
-    className?: string;
-}) {
-    return (
-        <section
-            className={`rounded-md border border-neutral-200 p-3.5 lg:p-5 ${className}`}
-        >
-            <div className="flex items-start justify-between gap-2">
-                <h2 className="text-[13px] font-semibold lg:text-xs lg:font-bold lg:tracking-[0.05em] lg:uppercase">
-                    {title}
-                </h2>
-                <Icon
-                    aria-hidden={true}
-                    className="hidden size-[18px] text-quiet lg:block"
-                />
-            </div>
-            <p
-                title={full}
-                className="mt-1 font-display text-[22px] leading-8 font-semibold tracking-[-0.03em] lg:mt-2 lg:text-[26px]"
-            >
-                {value}
-            </p>
-            <p className="mt-1 text-[13px] text-quiet">{children}</p>
-        </section>
     );
 }
 
@@ -241,8 +314,9 @@ function RangeDialog({
                     Choose the dates
                 </DialogTitle>
                 <DialogDescription className="text-sm text-quiet">
-                    Leads count on the day they came in, and quotations on the
-                    day you approved them.
+                    Leads count on the day they came in, quotations on the day
+                    the owner approved them, and payments on the day they were
+                    confirmed.
                 </DialogDescription>
                 <form
                     onSubmit={(event) => {

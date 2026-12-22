@@ -1,4 +1,5 @@
 import type { PrivateFile, StatusBadge } from '@/types/marketing';
+import type { Money } from '@/types/payments';
 
 export type SalesInquiryRow = {
     reference: string;
@@ -11,6 +12,15 @@ export type SalesInquiryRow = {
     sent: string;
 };
 
+/** What a revision means for a client who already paid. */
+export type RevisionEffect = {
+    /** "Client adds now" or "Client gets back" */
+    label: string;
+    amount: string;
+    paid: string;
+    balance: string;
+};
+
 /** Where Sales can move an inquiry. */
 export type StatusAction = {
     action: string;
@@ -20,6 +30,8 @@ export type StatusAction = {
     reason: string | null;
     /** Why it cannot be picked yet. */
     blocked: string | null;
+    /** For a refund: the most that can go back. */
+    amount: { most: string; paid: string } | null;
 };
 
 export type StatusUpdate = {
@@ -95,6 +107,8 @@ export type InquiryProgress = {
         costs: { label: string; value: string }[];
     } | null;
     documents: { title: string; files: InquiryDocument[] }[];
+    /** What was asked and paid, once the client approved a quotation. */
+    payments: Money | null;
 };
 
 /** What the sales person's page of an inquiry adds. */
@@ -135,6 +149,7 @@ export type QuotationSummary = {
     drawings: PrivateFile[];
     /** What withdrawing it does, while it waits for the owner. */
     withdraw: string | null;
+    effect: RevisionEffect | null;
 };
 
 export type SiteVisitRow = {

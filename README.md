@@ -56,13 +56,23 @@ The seeders add a test account: `test@example.com`, password `password`. Emails 
 
 ### Marketing and Sales
 
-Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, `sales@example.com`, `draftsman@example.com`, `owner@example.com` and a few more. Signing in as Marketing opens `/marketing`, and as Sales `/sales`. The draftsman has the inbox and the calendar. Signing in as the owner opens the approvals at `/owner/approvals`. The owner needs an authenticator app, so the first sign-in opens the page that sets it up.
+Outside production the seeders also add staff accounts, all with the password `password`: `marketing@example.com`, `marketing2@example.com`, `sales@example.com`, `draftsman@example.com`, `accounting@example.com`, `owner@example.com` and a few more. Signing in as Marketing opens `/marketing`, and as Sales `/sales`. The draftsman has the inbox and the calendar. Signing in as the owner opens the approvals at `/owner/approvals`. Accounting opens `/accounting/payments`. The owner and Accounting need an authenticator app, so their first sign-in opens the page that sets it up.
 
-With `APP_ENV=local`, `php artisan migrate --seed` also fills the pages with sample leads, inquiries, quotations, visits and chats. The sample data sends no email. To add it to a database that was seeded without it:
+With `APP_ENV=local`, `php artisan migrate --seed` also fills the pages with sample leads, inquiries, quotations, visits, chats, payments and refunds. The sample data sends no email. To add it to a database that was seeded without it:
 
 ```
-docker compose exec laravel.test php artisan db:seed --class=SalesDemoSeeder
+docker compose exec laravel.test php artisan db:seed --class=AccountingDemoSeeder
 ```
+
+### Online payments
+
+Card, GCash, Maya and QR Ph go through PayMongo. Put the test keys of the PayMongo account in `.env` as `PAYMONGO_SECRET_KEY`. PayMongo then has to tell this site about each payment, which needs an address it can reach from the internet:
+
+```
+docker compose exec laravel.test php artisan paymongo:webhook https://your-address/webhooks/paymongo
+```
+
+Put the secret it prints in `.env` as `PAYMONGO_WEBHOOK_SECRET`. A payment counts only when a message signed with that secret arrives. Without the keys, everything but online payments and refunds works.
 
 Open the site at `http://localhost:8000`, the address in `APP_URL`.
 

@@ -2,7 +2,7 @@ import type { PrivateFile, StatusBadge } from '@/types/marketing';
 import type { QuoteAction } from '@/types/sales';
 
 export type ChatCard = {
-    kind: 'quotation' | 'visit';
+    kind: 'quotation' | 'visit' | 'payment';
     title: string;
     text: string;
     badges: StatusBadge[];

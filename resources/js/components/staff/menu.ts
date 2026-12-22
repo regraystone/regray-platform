@@ -9,10 +9,13 @@ import {
     ScrollText,
     Stamp,
     Target,
+    Undo2,
     UserRound,
+    Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
+import * as accounting from '@/routes/accounting';
 import * as marketing from '@/routes/marketing';
 import * as owner from '@/routes/owner';
 import * as sales from '@/routes/sales';
@@ -121,6 +124,40 @@ const salesMenu: MenuItem[] = [
     profileItem,
 ];
 
+const reportsItem: MenuItem = {
+    title: 'Reports',
+    href: owner.reports(),
+    icon: ChartColumn,
+    pages: ['owner/reports'],
+};
+
+const accountingMenu: MenuItem[] = [
+    {
+        title: 'Payments',
+        href: accounting.payments(),
+        icon: Wallet,
+        pages: ['accounting/payments'],
+        count: 'payments',
+    },
+    {
+        title: 'Refunds',
+        href: accounting.refunds(),
+        icon: Undo2,
+        pages: ['accounting/refunds'],
+        count: 'refunds',
+    },
+    {
+        title: 'Inquiries',
+        href: accounting.inquiries(),
+        icon: FileText,
+        pages: ['accounting/inquiries', 'accounting/inquiry'],
+    },
+    reportsItem,
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -137,12 +174,7 @@ const ownerMenu: MenuItem[] = [
         icon: FileText,
         pages: ['owner/inquiries', 'owner/inquiry'],
     },
-    {
-        title: 'Reports',
-        href: owner.reports(),
-        icon: ChartColumn,
-        pages: ['owner/reports'],
-    },
+    reportsItem,
     {
         title: 'Audit log',
         href: owner.auditLog(),
@@ -172,6 +204,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return salesMenu;
         case 'Owner':
             return ownerMenu;
+        case 'Accounting':
+            return accountingMenu;
         default:
             return [
                 {

@@ -4,18 +4,18 @@ import type { InquiryTab } from '@/components/staff/inquiry-overview';
 import { InquiryPage } from '@/components/staff/inquiry-page';
 import { staffButton } from '@/components/staff/ui';
 import { inquiries } from '@/routes/owner';
-import { show as review } from '@/routes/owner/approvals';
 import { show } from '@/routes/owner/inquiries';
 import { inbox } from '@/routes/staff';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
+import type { Review } from '@/types/owner';
 import type { InquiryProgress } from '@/types/sales';
 
 type Props = {
     tab: InquiryTab;
     inquiry: InquiryDetail;
     progress: InquiryProgress & {
-        /** The quotation that waits for the Owner. */
-        review: { id: number; name: string } | null;
+        /** The quotation or refund that waits for the Owner. */
+        review: Review | null;
     };
     history: HistoryEntry[];
     histories: Record<string, string>;
@@ -61,10 +61,10 @@ export default function OwnerInquiryPage({
             nextActions={
                 progress.review && (
                     <Link
-                        href={review(progress.review.id)}
+                        href={progress.review.url}
                         className={staffButton({ size: 'tap' })}
                     >
-                        Review {progress.review.name}
+                        {progress.review.button}
                     </Link>
                 )
             }

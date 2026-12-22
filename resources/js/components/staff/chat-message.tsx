@@ -6,6 +6,7 @@ import {
     PenLine,
     Reply,
     Trash2,
+    Wallet,
 } from 'lucide-react';
 import { Avatar, Badge, staffButton } from '@/components/staff/ui';
 import {
@@ -185,9 +186,14 @@ function FileMessage({ file }: { file: PrivateFile }) {
 }
 
 /** A quotation or a site visit the system posted. It always shows how it stands now. */
+const cardIcons = {
+    quotation: FileText,
+    visit: CalendarDays,
+    payment: Wallet,
+};
+
 function Card({ card, label }: { card: ChatCard; label: string }) {
-    const isPdf = card.kind === 'quotation';
-    const Icon = isPdf ? FileText : CalendarDays;
+    const Icon = cardIcons[card.kind];
 
     return (
         <section
@@ -201,7 +207,7 @@ function Card({ card, label }: { card: ChatCard; label: string }) {
                 <div className="grid w-24 shrink-0 place-items-center bg-neutral-200 lg:w-40">
                     <span className="flex flex-col items-center gap-1.5 text-[11px] font-bold uppercase">
                         <Icon aria-hidden={true} className="size-9" />
-                        {isPdf && 'PDF'}
+                        {card.kind === 'quotation' && 'PDF'}
                     </span>
                 </div>
                 <div className="flex min-w-0 flex-col items-start gap-2 p-4">
@@ -226,7 +232,9 @@ function Card({ card, label }: { card: ChatCard; label: string }) {
                                     className: 'max-lg:min-h-11',
                                 })}
                             >
-                                View PDF
+                                {card.kind === 'payment'
+                                    ? 'View file'
+                                    : 'View PDF'}
                             </a>
                             <a
                                 href={card.file.url}
