@@ -13,7 +13,9 @@ use App\Models\SiteVisit;
 use App\Queries\InquiryHistory;
 use App\Queries\SalesWork;
 use App\Services\InquiryService;
+use App\Services\RefundService;
 use App\Services\SiteVisitService;
+use App\Support\Money;
 use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -67,18 +69,23 @@ class InquiryController extends Controller
     }
 
     /** The statuses Sales sets. The system sets the others when a step is finished. */
-    public function status(Request $request, Inquiry $inquiry, InquiryService $inquiries, SiteVisitService $visits): RedirectResponse
+    public function status(Request $request, Inquiry $inquiry, InquiryService $inquiries, SiteVisitService $visits, RefundService $refunds): RedirectResponse
     {
         Gate::authorize('setStatus', $inquiry);
 
         $data = $request->validate([
-            'action' => ['required', Rule::in(['visited', 'revision', 'hold', 'resume', 'cancel'])],
-            'reason' => ['nullable', Rule::requiredIf(in_array($request->input('action'), ['revision', 'hold', 'cancel'], true)), 'string', 'max:1000'],
-        ]);
+            'action' => ['required', Rule::in(['visited', 'revision', 'hold', 'resume', 'cancel', 'refund'])],
+            'reason' => ['nullable', Rule::requiredIf(in_array($request->input('action'), ['revision', 'hold', 'cancel', 'refund'], true)), 'string', 'max:1000'],
+            'amount' => ['nullable', 'required_if:action,refund', 'numeric', 'min:0', 'decimal:0,2', 'max:999999999'],
+        ], ['amount.required_if' => 'Enter the amount to give back, or 0.']);
         $user = $request->user();
 
         if ($data['action'] === 'cancel') {
             Gate::authorize('cancel', $inquiry);
+        }
+
+        if ($data['action'] === 'refund') {
+            Gate::authorize('requestRefund', $inquiry);
         }
 
         match ($data['action']) {
@@ -86,6 +93,7 @@ class InquiryController extends Controller
             'revision' => $inquiries->askForRevision($inquiry, $user, $data['reason']),
             'hold' => $inquiries->hold($inquiry, $user, $data['reason']),
             'resume' => $inquiries->resume($inquiry, $user),
+            'refund' => $refunds->request($inquiry, $user, Money::centavos($data['amount']), $data['reason']),
             default => $inquiries->cancelUnpaid($inquiry, $user, $data['reason']),
         };
 

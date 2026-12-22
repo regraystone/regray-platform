@@ -5,6 +5,7 @@ import { BackupDialog, BackupNotice } from '@/components/staff/backup-dialog';
 import { Details } from '@/components/staff/details';
 import { FileLinks } from '@/components/staff/file-links';
 import { ProjectPhoto } from '@/components/staff/project-photo';
+import { RefundDecision } from '@/components/staff/refund-decision';
 import {
     ActionBar,
     Badge,
@@ -19,13 +20,20 @@ import {
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import { approvals } from '@/routes/owner';
-import { decide, show } from '@/routes/owner/approvals';
+import { decide } from '@/routes/owner/approvals';
 import type { Option } from '@/types/marketing';
-import type { ApprovalCard, ApprovalDetail, Backup } from '@/types/owner';
+import type {
+    ApprovalCard,
+    ApprovalDetail,
+    Backup,
+    RefundDetail,
+} from '@/types/owner';
 
 type Props = {
     waiting: ApprovalCard[];
+    /** The one that is open: a quotation, or a refund. */
     quotation: ApprovalDetail | null;
+    refund: RefundDetail | null;
     names_backup: boolean;
     backup: Backup | null;
     today: string;
@@ -35,25 +43,25 @@ type Props = {
 export default function Approvals({
     waiting,
     quotation,
+    refund,
     names_backup,
     backup,
     today,
     colleagues,
 }: Props) {
-    const reference = quotation?.reference;
-    const id = quotation?.id;
-    const others = waiting.filter((card) => card.id !== id);
+    const open = quotation ?? refund;
+    const url = open?.url;
+    const title = open && `${open.reference}${refund ? ' refund' : ''}`;
+    const others = waiting.filter((card) => card.url !== url);
 
     useEffect(() => {
         setLayoutProps({
             breadcrumbs: [
                 { title: 'Approvals', href: approvals() },
-                ...(reference && id
-                    ? [{ title: reference, href: show(id) }]
-                    : []),
+                ...(title && url ? [{ title, href: url }] : []),
             ],
         });
-    }, [reference, id]);
+    }, [title, url]);
 
     const nameBackup = (className?: string) =>
         names_backup && (
@@ -84,18 +92,18 @@ export default function Approvals({
                 }
                 action={nameBackup()}
             >
-                A quotation reaches the client only after you,{' '}
+                Quotations and refunds go on only after you,{' '}
                 {names_backup ? 'your backup' : 'the owner'} or the
-                Administrator approves it.
+                Administrator approves them.
             </PageHead>
 
             {backup && <BackupNotice backup={backup} className="lg:mb-8" />}
 
-            {quotation === null ? (
+            {open === null ? (
                 <div className="rounded-md border border-neutral-200">
                     <EmptyRow>
-                        Nothing waits for you. New quotations from Sales show
-                        here.
+                        Nothing waits for you. New quotations and refund
+                        requests from Sales show here.
                     </EmptyRow>
                 </div>
             ) : (
@@ -106,17 +114,22 @@ export default function Approvals({
                     >
                         {waiting.map((card) => (
                             <WaitingCard
-                                key={card.id}
+                                key={card.url}
                                 card={card}
-                                active={card.id === id}
+                                active={card.url === url}
                             />
                         ))}
                     </nav>
-                    <Decision
-                        // A version Sales sends again starts with an empty reason.
-                        key={`${quotation.id}-${quotation.version}`}
-                        quotation={quotation}
-                    />
+                    {quotation && (
+                        <Decision
+                            // A version Sales sends again starts with an empty reason.
+                            key={`${quotation.id}-${quotation.version}`}
+                            quotation={quotation}
+                        />
+                    )}
+                    {refund && (
+                        <RefundDecision key={refund.url} refund={refund} />
+                    )}
                 </div>
             )}
 
@@ -124,15 +137,14 @@ export default function Approvals({
                 <Panel title="Next in line" className="lg:hidden">
                     <ul className="divide-y divide-neutral-200">
                         {others.map((card) => (
-                            <li key={card.id}>
+                            <li key={card.url}>
                                 <Link
-                                    href={show(card.id)}
+                                    href={card.url}
                                     className="flex items-center justify-between gap-3 px-4 py-3"
                                 >
                                     <span className="min-w-0">
                                         <span className="block font-semibold">
-                                            {card.reference}, quotation{' '}
-                                            {card.name}
+                                            {card.heading}
                                         </span>
                                         <span className="block text-[13px] text-quiet">
                                             {card.client}, waiting{' '}
@@ -164,7 +176,7 @@ function WaitingCard({
 }) {
     return (
         <Link
-            href={show(card.id)}
+            href={card.url}
             aria-current={active ? 'true' : undefined}
             className={cn(
                 'block shrink-0 rounded-md border p-4 outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 lg:max-xl:w-60',
@@ -174,12 +186,13 @@ function WaitingCard({
             )}
         >
             <span className="flex items-center justify-between gap-2">
-                <Badge label={card.kind} tone="violet" />
+                <Badge
+                    label={card.kind}
+                    tone={card.kind === 'Refund' ? 'amber' : 'violet'}
+                />
                 <span className="text-[13px] text-quiet">{card.waiting}</span>
             </span>
-            <span className="mt-2 block font-semibold">
-                {card.reference}, quotation {card.name}
-            </span>
+            <span className="mt-2 block font-semibold">{card.heading}</span>
             <span className="block text-[13px] text-quiet">
                 {[card.client, card.by && `by ${card.by}`]
                     .filter(Boolean)
@@ -246,7 +259,7 @@ function Decision({ quotation }: { quotation: ApprovalDetail }) {
                         </p>
                     </div>
                     <h2 className="mt-2 text-xl font-semibold">
-                        {quotation.reference}, quotation {name}
+                        {quotation.heading}
                     </h2>
                     <p>
                         For {quotation.client}
@@ -386,6 +399,23 @@ function Decision({ quotation }: { quotation: ApprovalDetail }) {
                         ]}
                     />
                 </div>
+                {quotation.effect && (
+                    <div className="rounded-md border border-neutral-200 p-4">
+                        <h3 className="mb-3 text-sm font-semibold">
+                            The client already paid
+                        </h3>
+                        <Details
+                            rows={[
+                                ['Paid so far', quotation.effect.paid],
+                                [
+                                    quotation.effect.label,
+                                    quotation.effect.amount,
+                                ],
+                                ['New balance', quotation.effect.balance],
+                            ]}
+                        />
+                    </div>
+                )}
                 {viewLetter('lg:hidden')}
                 <StaffButton
                     disabled={form.processing}

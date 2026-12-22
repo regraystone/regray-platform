@@ -45,12 +45,19 @@ final readonly class QuotationTotals
         return (int) round((float) $item->quantity * Money::centavos($item->unit_price));
     }
 
-    private static function with(Quotation $quotation, int $subtotal, int $discount, int $fees, int $vat, int $total): self
+    /** The initial payment of a total, by the terms of the quotation. */
+    public static function initialOf(Quotation $quotation, int $total): int
     {
         $value = $quotation->initial_payment_value;
-        $initial = min($total, $quotation->initial_payment_type === InitialPaymentType::Percent
+
+        return min($total, $quotation->initial_payment_type === InitialPaymentType::Percent
             ? (int) round($total * (float) $value / 100)
             : Money::centavos($value));
+    }
+
+    private static function with(Quotation $quotation, int $subtotal, int $discount, int $fees, int $vat, int $total): self
+    {
+        $initial = self::initialOf($quotation, $total);
 
         return new self($subtotal, $discount, $fees, $vat, $total, $initial, $total - $initial);
     }

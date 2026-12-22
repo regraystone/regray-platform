@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * The quotation or site visit a chat card shows.
+ * The quotation, site visit, payment request or payment a chat card shows.
  *
  * @property int $id
  * @property int $message_id

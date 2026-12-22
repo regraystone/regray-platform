@@ -13,6 +13,7 @@ enum Role: string
     case Sales = 'sales';
     case Draftsman = 'draftsman';
     case Owner = 'owner';
+    case Accounting = 'accounting';
 
     public function label(): string
     {
@@ -21,13 +22,14 @@ enum Role: string
             self::Sales => 'Sales',
             self::Draftsman => 'Draftsman',
             self::Owner => 'Owner',
+            self::Accounting => 'Accounting',
         };
     }
 
     /** Whether the account can be used only with two-factor authentication. */
     public function requiresTwoFactor(): bool
     {
-        return $this === self::Owner;
+        return in_array($this, [self::Owner, self::Accounting], true);
     }
 
     /** @return list<Permission> */
@@ -55,6 +57,7 @@ enum Role: string
                 Permission::InquiriesStatusSales,
                 Permission::InquiriesAddNotes,
                 Permission::QuotationsSubmit,
+                Permission::RefundsRequest,
                 Permission::BookingsConfirm,
                 Permission::BookingsAttend,
                 Permission::SiteVisitsManage,
@@ -64,10 +67,16 @@ enum Role: string
             self::Owner => [
                 Permission::InquiriesViewAll,
                 Permission::QuotationsDecide,
+                Permission::RefundsDecide,
                 Permission::ApprovalsNameBackup,
                 Permission::ChatsReadAll,
                 Permission::ReportsView,
                 Permission::AuditView,
+                ...$everyone,
+            ],
+            self::Accounting => [
+                Permission::PaymentsManage,
+                Permission::ReportsView,
                 ...$everyone,
             ],
         };

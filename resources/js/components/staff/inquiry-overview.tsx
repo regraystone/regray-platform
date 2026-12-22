@@ -12,9 +12,10 @@ import {
 import { cn } from '@/lib/utils';
 import type { InquiryDetail } from '@/types/inquiry';
 import type { PrivateFile } from '@/types/marketing';
+import type { Money } from '@/types/payments';
 import type { QuotationSummary } from '@/types/sales';
 
-/* What the inquiry pages of Sales and the Owner share. */
+/* What the inquiry pages of the staff share. */
 
 /** The tabs of an inquiry. The panel under them has the id "tab-panel". */
 export function InquiryTabs<Tab extends string>({
@@ -66,6 +67,7 @@ type FileGroup = { key: string; title: string; files: PrivateFile[] };
 export function fileGroups(
     inquiry: InquiryDetail,
     quotations: QuotationSummary[],
+    money: Money | null,
 ): FileGroup[] {
     return [
         ...inquiry.projects.map((project) => ({
@@ -81,6 +83,22 @@ export function fileGroups(
                 ...quotation.drawings,
             ],
         })),
+        {
+            key: 'payments',
+            title: 'Payments',
+            files: money
+                ? [
+                      money.due?.statement,
+                      ...money.payments.flatMap((payment) => [
+                          payment.receipt,
+                          payment.invoice,
+                      ]),
+                      ...money.refunds.flatMap((refund) =>
+                          refund.parts.map((part) => part.proof),
+                      ),
+                  ].filter((file) => !!file)
+                : [],
+        },
     ].filter((group) => group.files.length > 0);
 }
 

@@ -31,7 +31,7 @@ test('the Owner can do what the documentation lists, and none of the work of Mar
     $can = array_values(array_filter(Permission::cases(), fn (Permission $permission): bool => $rafael->can($permission->value)));
 
     expect($can)->toEqualCanonicalizing([
-        Permission::InquiriesViewAll, Permission::QuotationsDecide, Permission::ApprovalsNameBackup, Permission::ChatsReadAll,
+        Permission::InquiriesViewAll, Permission::QuotationsDecide, Permission::RefundsDecide, Permission::ApprovalsNameBackup, Permission::ChatsReadAll,
         Permission::ReportsView, Permission::AuditView, Permission::CalendarView, Permission::ChatsSend, Permission::ChatsDirect,
     ]);
 });

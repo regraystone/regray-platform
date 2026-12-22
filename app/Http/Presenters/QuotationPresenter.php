@@ -17,6 +17,7 @@ use App\Models\QuotationItem;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\Money;
+use App\Support\PaymentLedger;
 
 /** Quotations as the staff pages show them. */
 class QuotationPresenter
@@ -48,6 +49,7 @@ class QuotationPresenter
             'total' => Money::pesos($quotation->total),
             'initial' => self::initial($quotation),
             'valid_until' => $quotation->submitted_at === null ? null : $quotation->valid_until?->format('M j, Y'),
+            'effect' => self::effect($quotation),
             'when' => $quotation->submitted_at === null ? 'Saved '.LocalTime::since($quotation->updated_at) : 'Sent '.LocalTime::since($quotation->submitted_at),
             'by' => $quotation->createdBy?->name,
             'reason' => $quotation->response->reason ?? ($quotation->state() === QuotationState::Returned ? $quotation->approval?->reason : null),
@@ -55,6 +57,29 @@ class QuotationPresenter
             'drawings' => self::files($quotation->drawings->all()),
             'can_withdraw' => $quotation->state() === QuotationState::Waiting,
         ];
+    }
+
+    /**
+     * What a revision means for a client who already paid, while nobody has
+     * answered it yet.
+     *
+     * @return array{label: string, amount: string, paid: string, balance: string}|null
+     */
+    public static function effect(Quotation $quotation): ?array
+    {
+        $change = $quotation->response === null && $quotation->inquiry->latestQuotation()?->is($quotation) ? PaymentLedger::of($quotation->inquiry)->changeTo($quotation) : null;
+
+        if ($change === null) {
+            return null;
+        }
+
+        [$label, $amount] = match (true) {
+            $change['back'] > 0 => ['Client gets back', $change['back']],
+            $change['add'] > 0 => ['Client adds now', $change['add']],
+            default => ['Client adds now', 0],
+        };
+
+        return ['label' => $label, 'amount' => Money::signed($amount), 'paid' => Money::signed($change['paid']), 'balance' => Money::signed($change['balance'])];
     }
 
     /**
@@ -168,7 +193,7 @@ class QuotationPresenter
     {
         return $inquiry->loadMissing([
             'client', 'projects.service', 'projects.application', 'projects.items.product.images.file', 'projects.items.finish', 'projects.items.edgeProfile',
-            'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
+            ...PaymentLedger::LOAD, 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
         ]);
     }
 }

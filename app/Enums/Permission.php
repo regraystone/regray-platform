@@ -20,6 +20,9 @@ enum Permission: string
     case InquiriesAddNotes = 'inquiries.add-notes';
     case QuotationsSubmit = 'quotations.submit';
     case QuotationsDecide = 'quotations.decide';
+    case PaymentsManage = 'payments.manage';
+    case RefundsRequest = 'refunds.request';
+    case RefundsDecide = 'refunds.decide';
     case ApprovalsNameBackup = 'approvals.name-backup';
     case BookingsCreate = 'bookings.create';
     case BookingsUpdate = 'bookings.update';

@@ -78,6 +78,17 @@ export function QuotationCard({
                     ['Valid until', quotation.valid_until],
                 ]}
             />
+            {quotation.effect && (
+                <div className="rounded-md bg-neutral-100 p-4">
+                    <Details
+                        rows={[
+                            ['Paid so far', quotation.effect.paid],
+                            [quotation.effect.label, quotation.effect.amount],
+                            ['New balance', quotation.effect.balance],
+                        ]}
+                    />
+                </div>
+            )}
             {files.length > 0 && <FileLinks files={files} />}
             {!readOnly && (
                 <div className="flex flex-wrap gap-2">

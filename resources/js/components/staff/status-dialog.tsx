@@ -20,6 +20,14 @@ export type StatusAction = {
     reason: string | null;
     /** Why it cannot be picked yet. */
     blocked: string | null;
+    /** How much the client gets back, for a refund. */
+    amount: { most: string; paid: string } | null;
+};
+
+/** What the button says when it does more than change the status. */
+const submits: Record<string, string> = {
+    cancel: 'Cancel the inquiry',
+    refund: 'Send to the owner',
 };
 
 /** The statuses Sales can set now. */
@@ -33,7 +41,7 @@ export function StatusDialog({
     trigger: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
-    const form = useForm({ action: '', reason: '' });
+    const form = useForm({ action: '', reason: '', amount: '' });
     const picked = actions.find((row) => row.action === form.data.action);
 
     return (
@@ -90,6 +98,7 @@ export function StatusDialog({
                                             form.setData({
                                                 action: row.action,
                                                 reason: '',
+                                                amount: '',
                                             })
                                         }
                                         className="mt-0.5 size-5 shrink-0 accent-neutral-900"
@@ -105,6 +114,33 @@ export function StatusDialog({
                                 </label>
                             ))}
                         </fieldset>
+                        {picked?.amount && (
+                            <Field
+                                id="status-amount"
+                                label="Refund to propose (₱)"
+                                error={form.errors.amount}
+                                hint={`The client paid ${picked.amount.paid}. Take off the cost of work done. Write 0 when nothing goes back.`}
+                            >
+                                <input
+                                    id="status-amount"
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.01"
+                                    min="0"
+                                    max={picked.amount.most}
+                                    required
+                                    value={form.data.amount}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'amount',
+                                            event.target.value,
+                                        )
+                                    }
+                                    aria-invalid={!!form.errors.amount}
+                                    className={inputClass}
+                                />
+                            </Field>
+                        )}
                         {picked?.reason && (
                             <Field
                                 id="status-reason"
@@ -143,9 +179,8 @@ export function StatusDialog({
                                 }
                                 disabled={!picked || form.processing}
                             >
-                                {picked?.action === 'cancel'
-                                    ? 'Cancel the inquiry'
-                                    : 'Update status'}
+                                {(picked && submits[picked.action]) ??
+                                    'Update status'}
                             </StaffButton>
                         </div>
                     </form>

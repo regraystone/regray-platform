@@ -12,6 +12,13 @@ const forms = [
     'sales/quotation',
 ];
 
+/**
+ * Pages that are never reloaded on their own. Reloading the security page
+ * while two-factor is being set up makes Fortify throw the new secret away,
+ * so the code from the app would no longer match.
+ */
+const still = ['settings/security'];
+
 /** Tells the server nobody is looking, so an open chat is not marked as read. */
 function headers(): Record<string, string> {
     return document.hidden ? { 'X-Background-Refresh': '1' } : {};
@@ -27,15 +34,24 @@ export function useLiveWork(): void {
     const role = (props.staff as StaffShared | null)?.role;
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const only = forms.includes(component) ? ['staff'] : undefined;
+    const isStill = useRef(still.includes(component));
 
     const refresh = () => {
         clearTimeout(timer.current);
+
+        if (isStill.current) {
+            return;
+        }
 
         // Several changes at once, such as a new lead and its first message, load the page once.
         timer.current = setTimeout(() => {
             router.reload({ only, headers: headers() });
         }, 250);
     };
+
+    useEffect(() => {
+        isStill.current = still.includes(component);
+    }, [component]);
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -64,5 +80,9 @@ export function useLiveWork(): void {
         'private',
     );
 
-    usePoll(60_000, () => ({ only, headers: headers() }));
+    usePoll(60_000, () => ({
+        only,
+        headers: headers(),
+        onBefore: () => !isStill.current,
+    }));
 }

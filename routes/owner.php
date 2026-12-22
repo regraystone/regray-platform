@@ -5,6 +5,7 @@ use App\Http\Controllers\Owner\ApprovalController;
 use App\Http\Controllers\Owner\AuditLogController;
 use App\Http\Controllers\Owner\BackupController;
 use App\Http\Controllers\Owner\InquiryController;
+use App\Http\Controllers\Owner\RefundController;
 use App\Http\Controllers\Owner\ReportController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
@@ -20,6 +21,8 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
             Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals');
             Route::get('approvals/{quotation}', [ApprovalController::class, 'show'])->name('approvals.show');
             Route::post('approvals/{quotation}', [ApprovalController::class, 'decide'])->name('approvals.decide');
+            Route::get('approvals/refunds/{refund}', [RefundController::class, 'show'])->name('refunds.show');
+            Route::post('approvals/refunds/{refund}', [RefundController::class, 'decide'])->name('refunds.decide');
         });
 
         Route::middleware('can:'.Permission::ApprovalsNameBackup->value)->group(function () {

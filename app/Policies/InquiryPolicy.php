@@ -10,6 +10,7 @@ use App\Models\User;
 /**
  * Marketing opens the inquiries of unclaimed leads and of their own. Sales and
  * the draftsman open only those they are assigned to, and the owner all of them.
+ * Accounting opens one once the client approves its quotation.
  */
 class InquiryPolicy
 {
@@ -17,6 +18,7 @@ class InquiryPolicy
     {
         return $user->can(Permission::InquiriesViewAll->value)
             || $this->isAssigned($user, $inquiry)
+            || ($user->can(Permission::PaymentsManage->value) && $inquiry->acceptedQuotation() !== null)
             || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 
@@ -47,6 +49,12 @@ class InquiryPolicy
     public function cancel(User $user, Inquiry $inquiry): bool
     {
         return $user->can(Permission::InquiriesCancel->value) && $this->isSales($user, $inquiry);
+    }
+
+    /** Cancelling an inquiry the client has paid for, which the owner decides on. */
+    public function requestRefund(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::RefundsRequest->value) && $this->isSales($user, $inquiry);
     }
 
     /** Sales writes down the negotiation only where there is no group chat to keep it. */

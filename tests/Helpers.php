@@ -3,21 +3,30 @@
 use App\Enums\ContactType;
 use App\Enums\DeliveryMethod;
 use App\Enums\LeadSource;
+use App\Enums\PaymentMethod;
 use App\Enums\PropertyType;
+use App\Enums\QuotationDecision;
+use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Inquiry;
 use App\Models\Lead;
+use App\Models\Payment;
 use App\Models\Quotation;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\InquiryService;
 use App\Services\LeadService;
+use App\Services\PaymentService;
 use App\Services\QuotationService;
+use App\Support\LocalTime;
+use App\Support\Money;
+use App\Support\PaymentLedger;
 use Database\Factories\UserFactory;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\ServiceSeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role as RoleModel;
 
@@ -129,6 +138,61 @@ function submittedFor(Inquiry $inquiry, User $sales): Quotation
     $quotations->submit($quotation, $sales);
 
     return $quotation->refresh();
+}
+
+/**
+ * A quotation that the owner and the client approved: ₱39,782.40, with half of
+ * it as the initial payment. Changes make the next revision.
+ *
+ * @param  array<string, mixed>  $changes
+ */
+function acceptedFor(Inquiry $inquiry, User $sales, array $changes = []): Quotation
+{
+    $quotations = app(QuotationService::class);
+    $quotation = offeredFor($inquiry, $sales, $changes);
+    $quotations->respond($quotation, $inquiry->client->user ?? $sales, QuotationResponseDecision::Approved);
+    $inquiry->refresh();
+
+    return $quotation->refresh();
+}
+
+/**
+ * One that the owner approved and the client has not answered.
+ *
+ * @param  array<string, mixed>  $changes
+ */
+function offeredFor(Inquiry $inquiry, User $sales, array $changes = []): Quotation
+{
+    $quotations = app(QuotationService::class);
+    $quotation = $quotations->open($inquiry, $sales, 'The client changed the design.');
+    $quotations->save($quotation, $sales, pricingOf($inquiry, $changes));
+    $quotations->submit($quotation, $sales);
+    $quotations->decide($quotation, User::role(Role::Owner->value)->first() ?? staff(Role::Owner), QuotationDecision::Approved);
+    $inquiry->refresh();
+
+    return $quotation->refresh();
+}
+
+/** One line at this price, before VAT. */
+function lineAt(Inquiry $inquiry, string $price): array
+{
+    return [['inquiry_project_id' => $inquiry->projects->first()->id, 'name' => 'Imperial Gold', 'unit' => 'lot', 'quantity' => '1', 'unit_price' => $price]];
+}
+
+/** Money the client paid in person for what they were asked for. */
+function paidBy(Inquiry $inquiry, User $accounting, ?int $amount = null, PaymentMethod $method = PaymentMethod::BankTransfer): Payment
+{
+    $payments = app(PaymentService::class);
+    $ledger = PaymentLedger::of($inquiry->refresh());
+    $request = $ledger->request ?? $payments->request($inquiry, $accounting);
+
+    return $payments->record($request, $accounting, [
+        'method' => $method,
+        'amount' => $amount ?? Money::centavos($request->amount),
+        'reference_number' => 'TRF-88213',
+        'received_on' => LocalTime::now()->format('Y-m-d'),
+        'receipt' => UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf'),
+    ]);
 }
 
 /**

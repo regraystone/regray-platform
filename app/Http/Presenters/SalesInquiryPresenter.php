@@ -11,15 +11,18 @@ use App\Models\InquiryStatusHistory;
 use App\Models\Quotation;
 use App\Models\SiteVisit;
 use App\Services\QuotationService;
+use App\Services\RefundService;
 use App\Services\SiteVisitService;
 use App\Support\LocalTime;
+use App\Support\Money;
+use App\Support\PaymentLedger;
 use App\Support\SalesStep;
 
 /** What the sales person's page of an inquiry adds: how far it is, and what they can do now. */
 class SalesInquiryPresenter
 {
     /** What it reads besides InquiryPresenter::DETAIL and SalesWork::STEP. */
-    public const array MORE = ['quotations.drawings', 'quotations.letters', 'quotations.createdBy', 'quotations.approval.decidedBy', 'siteVisits.bookedBy', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType'];
+    public const array MORE = ['quotations.drawings', 'quotations.letters', 'quotations.createdBy', 'quotations.approval.decidedBy', 'siteVisits.bookedBy', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE];
 
     /** @return array<string, mixed> */
     public static function of(Inquiry $inquiry): array
@@ -33,6 +36,7 @@ class SalesInquiryPresenter
             'banner' => self::banner($inquiry, $latest),
             'actions' => self::actions($inquiry),
             'quote' => self::quote($inquiry, $latest),
+            'payments' => PaymentPresenter::money($inquiry),
             'quotations' => array_values($inquiry->quotations->map(fn (Quotation $quotation): array => QuotationPresenter::summary($quotation))->all()),
             'visits' => array_values($inquiry->siteVisits->map(fn (SiteVisit $visit): array => self::visit($visit))->all()),
             'can_visit' => in_array($inquiry->status, InquiryStatus::inNegotiation(), true) && ! $inquiry->siteVisits->contains(fn (SiteVisit $visit): bool => SiteVisitService::isOpen($visit)),
@@ -110,6 +114,7 @@ class SalesInquiryPresenter
         return match (true) {
             $inquiry->status === InquiryStatus::OnHold => $make('On hold.', (string) $inquiry->statusHistory->firstWhere('status', InquiryStatus::OnHold)?->reason, 'slate'),
             $inquiry->status === InquiryStatus::Cancelled => $make('Cancelled.', (string) $inquiry->statusHistory->firstWhere('status', InquiryStatus::Cancelled)?->reason, 'rose'),
+            $inquiry->status === InquiryStatus::ForRefund => $make(...self::refund($inquiry)),
             $latest === null => null,
             $latest->state() === QuotationState::Waiting => $make(
                 "Waiting for the owner to approve quotation {$latest->name()}.",
@@ -123,6 +128,17 @@ class SalesInquiryPresenter
         };
     }
 
+    /** @return array{title: string, text: string} */
+    private static function refund(Inquiry $inquiry): array
+    {
+        $refund = $inquiry->refunds->last();
+        $amount = $refund === null ? '' : Money::pesos($refund->amount);
+
+        return $refund?->decision === null
+            ? ['title' => "Waiting for the owner to approve a refund of {$amount}.", 'text' => (string) $refund?->reason]
+            : ['title' => "The refund of {$amount} is approved.", 'text' => 'Accounting pays it, and then the inquiry is cancelled.'];
+    }
+
     /**
      * What "Update status" offers. One that is not possible yet says why.
      *
@@ -131,8 +147,8 @@ class SalesInquiryPresenter
     private static function actions(Inquiry $inquiry): array
     {
         $actions = [];
-        $add = function (string $action, string $label, string $note, ?string $reason = null, ?string $blocked = null) use (&$actions): void {
-            $actions[] = ['action' => $action, 'label' => $label, 'note' => $note, 'reason' => $reason, 'blocked' => $blocked];
+        $add = function (string $action, string $label, string $note, ?string $reason = null, ?string $blocked = null, ?array $amount = null) use (&$actions): void {
+            $actions[] = ['action' => $action, 'label' => $label, 'note' => $note, 'reason' => $reason, 'blocked' => $blocked, 'amount' => $amount];
         };
 
         if ($inquiry->status === InquiryStatus::Negotiation) {
@@ -152,8 +168,15 @@ class SalesInquiryPresenter
             $add('resume', $inquiry->statusBefore(InquiryStatus::OnHold)->label(), 'Resume the work at the status it had.');
         }
 
-        if ($inquiry->status === InquiryStatus::AwaitingPayment) {
-            $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?');
+        $ledger = PaymentLedger::of($inquiry);
+
+        if ($inquiry->status === InquiryStatus::AwaitingPayment && $ledger->net() === 0) {
+            $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?', $ledger->clearing === null ? null : 'The client gave a check that is still clearing. Accounting confirms or corrects it first.');
+        } elseif ($ledger->refundable() > 0 && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Completed], true)) {
+            $add('refund', 'For refund', 'The client asked to cancel after paying. The owner decides on the refund.', 'Why does the client want it?', RefundService::blockedBecause($inquiry, $ledger), [
+                'most' => Money::decimal($ledger->refundable()),
+                'paid' => Money::signed($ledger->refundable()),
+            ]);
         }
 
         return $actions;

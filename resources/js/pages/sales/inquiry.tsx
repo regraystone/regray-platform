@@ -18,6 +18,7 @@ import {
 } from '@/components/staff/inquiry-overview';
 import { HistoryPanel, siteRows } from '@/components/staff/inquiry-parts';
 import { LeadNotes } from '@/components/staff/lead-notes';
+import { MoneyPanel, PaymentsTab } from '@/components/staff/money-parts';
 import { ProgressSteps } from '@/components/staff/progress-steps';
 import type { ProgressStep } from '@/components/staff/progress-steps';
 import {
@@ -43,6 +44,7 @@ import { inbox } from '@/routes/staff';
 import { edit } from '@/routes/staff/inquiries';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
 import type { Option } from '@/types/marketing';
+import type { Money } from '@/types/payments';
 import type {
     QuotationSummary,
     QuoteAction,
@@ -63,6 +65,7 @@ type Props = {
         actions: StatusAction[];
         quote: QuoteAction;
         quotations: QuotationSummary[];
+        payments: Money | null;
         visits: SiteVisitRow[];
         can_visit: boolean;
     };
@@ -73,7 +76,13 @@ type Props = {
     durations: Option[];
 };
 
-type Tab = 'overview' | 'quotations' | 'files' | 'schedule' | 'history';
+type Tab =
+    | 'overview'
+    | 'quotations'
+    | 'payments'
+    | 'files'
+    | 'schedule'
+    | 'history';
 
 const banners = {
     amber: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -93,10 +102,11 @@ export default function InquiryPage({
     const { reference, client } = inquiry;
     const [tab, setTab] = useState<Tab>('overview');
     const latest = sales.quotations[0];
-    const files = fileGroups(inquiry, sales.quotations);
+    const files = fileGroups(inquiry, sales.quotations, sales.payments);
     const tabs: [Tab, string, number | null][] = [
         ['overview', 'Overview', null],
         ['quotations', 'Quotations', sales.quotations.length],
+        ['payments', 'Payments', sales.payments?.payments.length ?? null],
         [
             'files',
             'Files',
@@ -259,6 +269,9 @@ export default function InquiryPage({
                             />
                         </div>
                         <div className="flex flex-col gap-6 lg:w-[320px] lg:shrink-0">
+                            {sales.payments && (
+                                <MoneyPanel money={sales.payments} />
+                            )}
                             {latest && (
                                 <Panel
                                     title="Latest quotation"
@@ -335,6 +348,10 @@ export default function InquiryPage({
                             />
                         ))}
                     </>
+                )}
+
+                {tab === 'payments' && (
+                    <PaymentsTab money={sales.payments} readOnly />
                 )}
 
                 {tab === 'files' && <FilePanels groups={files} />}

@@ -49,18 +49,18 @@ class SalesDemoSeeder extends Seeder
 {
     private User $bea;
 
-    private User $paolo;
+    protected User $paolo;
 
-    private User $kim;
+    protected User $kim;
 
     private User $lea;
 
-    private User $owner;
+    protected User $owner;
 
     public function __construct(
         private readonly LeadService $leads,
-        private readonly InquiryService $inquiries,
-        private readonly QuotationService $quotations,
+        protected readonly InquiryService $inquiries,
+        protected readonly QuotationService $quotations,
         private readonly SiteVisitService $siteVisits,
         private readonly ShowroomBookingService $showroom,
         private readonly ConversationService $chats,
@@ -100,7 +100,7 @@ class SalesDemoSeeder extends Seeder
     }
 
     /** Each part is added once, also to a computer that got the others earlier. */
-    private function isNew(string $client): bool
+    protected function isNew(string $client): bool
     {
         return Client::query()->where('full_name', $client)->doesntExist();
     }
@@ -293,7 +293,7 @@ class SalesDemoSeeder extends Seeder
     }
 
     /** @param  list<string>  $projects */
-    private function qualified(string $name, string $phone, array $projects, int $daysAgo, PropertyType $property = PropertyType::Residential, bool $account = true, ?User $sales = null): Inquiry
+    protected function qualified(string $name, string $phone, array $projects, int $daysAgo, PropertyType $property = PropertyType::Residential, bool $account = true, ?User $sales = null): Inquiry
     {
         $client = $this->client($name, $phone, $daysAgo + 1, $account);
         $barangay = PhBarangay::query()->whereHas('city', fn ($city) => $city->where('search_name', 'pasig'))->orderBy('code')->first();
@@ -366,7 +366,7 @@ class SalesDemoSeeder extends Seeder
      * @param  list<array{0: int, 1: string, 2: string|null, 3: string, 4: int|float, 5: int, 6?: int}>  $lines
      * @param  array<string, mixed>  $more
      */
-    private function quote(Inquiry $inquiry, int $daysAgo, array $lines, array $more = []): Quotation
+    protected function quote(Inquiry $inquiry, int $daysAgo, array $lines, array $more = []): Quotation
     {
         return $this->on($daysAgo, $daysAgo === 0 ? null : '10:30', function () use ($inquiry, $lines, $more): Quotation {
             $sales = $inquiry->assigned(Role::Sales) ?? $this->paolo;
@@ -386,7 +386,7 @@ class SalesDemoSeeder extends Seeder
      * @param  array<string, mixed>  $more
      * @return array<string, mixed>
      */
-    private function pricing(Quotation $quotation, array $lines, array $more = []): array
+    protected function pricing(Quotation $quotation, array $lines, array $more = []): array
     {
         $projects = $quotation->inquiry->projects->values();
 
@@ -413,7 +413,7 @@ class SalesDemoSeeder extends Seeder
         ];
     }
 
-    private function decide(Quotation $quotation, QuotationDecision $decision, int $daysAgo, ?string $reason = null): void
+    protected function decide(Quotation $quotation, QuotationDecision $decision, int $daysAgo, ?string $reason = null): void
     {
         $this->on($daysAgo, '09:40', fn () => $this->quotations->decide($quotation, $this->owner, $decision, $reason));
     }
@@ -427,7 +427,7 @@ class SalesDemoSeeder extends Seeder
      * @param  list<array{0: int, 1: string, 2: string|null, 3: string, 4: int|float, 5: int, 6?: int}>  $lines
      * @param  array<string, mixed>  $more
      */
-    private function accepted(Inquiry $inquiry, int $daysAgo, array $lines, array $more): void
+    protected function accepted(Inquiry $inquiry, int $daysAgo, array $lines, array $more): void
     {
         $quotation = $this->quote($inquiry, $daysAgo, $lines, $more);
         $this->decide($quotation, QuotationDecision::Approved, $daysAgo - 1);
@@ -443,7 +443,7 @@ class SalesDemoSeeder extends Seeder
             : $this->on($daysAgo, $time, fn (): Message => $this->chats->send($chat, $sender, $body, replyTo: $replyTo?->id));
     }
 
-    private function time(int $daysAgo, string $time): CarbonImmutable
+    protected function time(int $daysAgo, string $time): CarbonImmutable
     {
         return LocalTime::parse(LocalTime::now()->subDays($daysAgo)->format('Y-m-d'), $time);
     }
@@ -456,7 +456,7 @@ class SalesDemoSeeder extends Seeder
      * @param  Closure(): T  $do
      * @return T
      */
-    private function on(int $daysAgo, ?string $time, Closure $do): mixed
+    protected function on(int $daysAgo, ?string $time, Closure $do): mixed
     {
         $then = $time === null ? now()->subHour() : $this->time($daysAgo, $time);
         // Today's hour may not have come yet.

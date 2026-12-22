@@ -11,6 +11,15 @@ export type SalesInquiryRow = {
     sent: string;
 };
 
+/** What a revision means for a client who already paid. */
+export type RevisionEffect = {
+    /** "Client adds now" or "Client gets back" */
+    label: string;
+    amount: string;
+    paid: string;
+    balance: string;
+};
+
 /** The button that opens the quotation to work on. */
 export type QuoteAction = {
     label: string;
@@ -38,6 +47,7 @@ export type QuotationSummary = {
     letter: PrivateFile | null;
     drawings: PrivateFile[];
     can_withdraw: boolean;
+    effect: RevisionEffect | null;
 };
 
 export type SiteVisitRow = {

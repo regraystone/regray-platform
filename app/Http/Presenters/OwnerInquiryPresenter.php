@@ -51,20 +51,27 @@ class OwnerInquiryPresenter
             'steps' => $sales['steps'],
             'banner' => $sales['banner'],
             'review' => self::review($inquiry),
+            'payments' => $sales['payments'],
             'quotations' => $sales['quotations'],
             'visits' => array_map(fn (array $visit): array => [...$visit, 'can_mark' => false, 'can_change' => false], $sales['visits']),
         ];
     }
 
     /**
-     * The quotation that waits for the Owner.
+     * The quotation or refund that waits for the Owner.
      *
-     * @return array{id: int, name: string}|null
+     * @return array{url: string, title: string, button: string}|null
      */
     private static function review(Inquiry $inquiry): ?array
     {
         $latest = $inquiry->latestQuotation();
 
-        return $latest?->state() === QuotationState::Waiting ? ['id' => $latest->id, 'name' => $latest->name()] : null;
+        $refund = $inquiry->refunds->firstWhere('decision', null);
+
+        return match (true) {
+            $refund !== null => ['url' => route('owner.refunds.show', $refund, absolute: false), 'title' => 'A refund of '.Money::pesos($refund->amount).' waits for your approval.', 'button' => 'Review refund'],
+            $latest?->state() === QuotationState::Waiting => ['url' => route('owner.approvals.show', $latest, absolute: false), 'title' => "Quotation {$latest->name()} waits for your approval.", 'button' => "Review {$latest->name()}"],
+            default => null,
+        };
     }
 }

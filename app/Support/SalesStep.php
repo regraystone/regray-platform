@@ -29,8 +29,10 @@ final readonly class SalesStep
             InquiryStatus::Quoted => $quotation?->state() === QuotationState::Expired
                 ? new self("{$quotation->name()} expired, send a new revision", true)
                 : new self('The client decides'),
-            InquiryStatus::AwaitingPayment => self::revision($quotation) ?? new self('Accounting requests the payment'),
-            InquiryStatus::PartiallyPaid, InquiryStatus::FullyPaid => self::revision($quotation) ?? new self('Records checks the order'),
+            InquiryStatus::AwaitingPayment => self::revision($quotation) ?? self::payment($inquiry),
+            InquiryStatus::PartiallyPaid, InquiryStatus::FullyPaid => self::revision($quotation) ?? (PaymentLedger::of($inquiry)->due() === null
+                ? new self('Records checks the order')
+                : self::payment($inquiry)),
             InquiryStatus::OnHold => new self('On hold until you resume it', true),
             InquiryStatus::ForJobOrder => new self('Operations creates the job order'),
             InquiryStatus::AssigningInstallers => new self('Installers are being assigned'),
@@ -38,7 +40,7 @@ final readonly class SalesStep
             InquiryStatus::Sourcing => new self('Waiting for a preorder to arrive'),
             InquiryStatus::NotStarted => new self('The client approves the schedule'),
             InquiryStatus::Production, InquiryStatus::ForDelivery, InquiryStatus::ForInstallation, InquiryStatus::Ongoing, InquiryStatus::Delayed => new self('The Project Coordinator updates it'),
-            InquiryStatus::ForRefund => new self('The owner decides on the refund'),
+            InquiryStatus::ForRefund => new self($inquiry->refunds->last()?->decision === null ? 'The owner decides on the refund' : 'Accounting pays the refund'),
             InquiryStatus::Completed, InquiryStatus::Cancelled => new self('Nothing left to do'),
         };
     }
@@ -59,6 +61,18 @@ final readonly class SalesStep
         return $step ?? self::revision($quotation) ?? ($quotation === null
             ? new self($inquiry->status === InquiryStatus::SiteVisited ? 'Prepare the quotation' : 'Book the site visit or send a quotation', true)
             : new self('Send a new revision', true));
+    }
+
+    private static function payment(Inquiry $inquiry): self
+    {
+        $ledger = PaymentLedger::of($inquiry);
+
+        return match (true) {
+            $ledger->clearing !== null => new self('The bank clears the check'),
+            $inquiry->status === InquiryStatus::AwaitingPayment && $ledger->net() === 0 && $ledger->quotation?->isPastValidity() => new self("{$ledger->quotation->name()} expired before it was paid. Cancel it, or send a new revision", true),
+            $ledger->request === null => new self('Accounting requests the payment'),
+            default => new self('The client pays the '.lcfirst($ledger->request->type->label())),
+        };
     }
 
     /** The revision being worked on, if there is one. */
