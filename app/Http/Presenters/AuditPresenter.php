@@ -9,6 +9,7 @@ use App\Enums\LeadStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentRequestType;
 use App\Enums\PaymentStatus;
+use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\AuditLogValue;
 use App\Models\Client;
@@ -45,7 +46,7 @@ class AuditPresenter
         'approval' => [
             'quotation.approved', 'quotation.returned', 'quotation.accepted', 'quotation.changes_asked', 'quotation.declined',
             'site_visit.confirmed', 'site_visit.another_date', 'backup.named', 'backup.ended',
-            'refund.approved', 'refund.declined',
+            'refund.approved', 'refund.declined', 'order.verified',
         ],
         'quotation' => ['quotation.created', 'quotation.submitted', 'quotation.withdrawn'],
         'payment' => [
@@ -93,6 +94,8 @@ class AuditPresenter
         'received' => 'Date received',
         'received_total' => 'Kept by Regray',
         'type' => 'For',
+        'answered_at' => 'Client said yes',
+        'note' => 'Note for operations',
     ];
 
     public static function kind(string $event): string
@@ -127,6 +130,8 @@ class AuditPresenter
         $balance = isset($new['balance']) ? 'Balance '.Money::pesos($new['balance']) : '';
         $method = self::value($log->event, 'method', $new['method'] ?? null) ?? '';
         $type = self::value($log->event, 'type', $new['type'] ?? $old['type'] ?? null);
+        // An answer the Records Coordinator recorded for a client with no account.
+        $given = isset($new['answered_at']) ? 'Given outside the app on '.self::value($log->event, 'answered_at', $new['answered_at']).', with proof' : null;
 
         return match ($log->event) {
             'inquiry.created' => ['Inquiry received', null],
@@ -152,14 +157,15 @@ class AuditPresenter
             'site_visit.moved' => ['Site visit moved', $at],
             'site_visit.cancelled' => ['Site visit cancelled', $at],
             'site_visit.visited' => ['Site visited', $at],
-            'site_visit.confirmed' => ['Site visit confirmed', $at],
+            'site_visit.confirmed' => ['Site visit confirmed', collect([$at, $given])->filter()->join('. ') ?: null],
             'site_visit.another_date' => ['Another site visit date asked', $at],
             'quotation.created' => ["Quotation {$revision} started", null],
             'quotation.submitted' => ["Quotation {$revision} submitted to the owner", $total],
             'quotation.withdrawn' => ["Quotation {$revision} withdrawn", null],
             'quotation.approved' => ["Quotation {$revision} approved {$owner}", $total],
             'quotation.returned' => ["Quotation {$revision} returned {$owner}", null],
-            'quotation.accepted' => ["Quotation {$revision} approved by the client", $total],
+            'quotation.accepted' => ["Quotation {$revision} approved by the client", collect([$total, $given])->filter()->join('. ') ?: null],
+            'order.verified' => ['Order checked', 'It goes on to the job order'],
             'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
             'quotation.declined' => ["Client declined {$revision}", null],
             'payment.requested' => [($type ?? 'Payment').' requested', $amount],
@@ -215,7 +221,7 @@ class AuditPresenter
             'from' => $status['old'] ?? null,
             'to' => $status['new'] ?? null,
             'who' => $log->user_id === null ? 'System' : ($log->user->name ?? 'Deleted account'),
-            'role' => $log->user_id === null ? 'Automatic' : Str::ucfirst($log->role ?? 'client'),
+            'role' => $log->user_id === null ? 'Automatic' : self::role($log->role),
             'time' => $local->format('g:i A'),
             'day' => LocalTime::shortDay($log->created_at),
             'heading' => in_array($since, ['today', 'yesterday'], true) ? ucfirst($since) : $local->format('l'),
@@ -248,6 +254,12 @@ class AuditPresenter
             ])->all());
     }
 
+    /** "Records Coordinator", or "Client" for someone with no staff role. */
+    public static function role(?string $role): string
+    {
+        return $role === null ? 'Client' : (Role::tryFrom($role)?->label() ?? Str::ucfirst($role));
+    }
+
     public static function label(string $field): string
     {
         return self::FIELDS[$field] ?? Str::ucfirst(str_replace(['_', '.', ':'], ' ', $field));
@@ -272,7 +284,7 @@ class AuditPresenter
             'type' => PaymentRequestType::tryFrom($value)?->label() ?? $value,
             'payment_status' => PaymentStatus::tryFrom($value)?->label() ?? $value,
             'received' => LocalTime::shortDay(LocalTime::parse($value)),
-            'starts_at' => LocalTime::day(Carbon::parse($value)).', '.LocalTime::clock(Carbon::parse($value)),
+            'starts_at', 'answered_at' => LocalTime::day(Carbon::parse($value)).', '.LocalTime::clock(Carbon::parse($value)),
             'from', 'to' => LocalTime::shortDay(LocalTime::parse($value)),
             'minutes' => "{$value} minutes",
             'is_on' => $value === '1' ? 'On' : 'Off',

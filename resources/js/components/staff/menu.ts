@@ -2,11 +2,13 @@ import type { InertiaLinkProps } from '@inertiajs/react';
 import {
     Calendar,
     CalendarDays,
+    ClipboardCheck,
     ChartColumn,
     FileText,
     House,
     MessageCircleMore,
     ScrollText,
+    Signature,
     Stamp,
     Target,
     Undo2,
@@ -18,6 +20,7 @@ import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
 import * as marketing from '@/routes/marketing';
 import * as owner from '@/routes/owner';
+import * as records from '@/routes/records';
 import * as sales from '@/routes/sales';
 import { show as profile } from '@/routes/profile';
 import { calendar, inbox } from '@/routes/staff';
@@ -158,6 +161,32 @@ const accountingMenu: MenuItem[] = [
     profileItem,
 ];
 
+const recordsMenu: MenuItem[] = [
+    {
+        title: 'Order checks',
+        href: records.checks(),
+        icon: ClipboardCheck,
+        pages: ['records/check'],
+        count: 'checks',
+    },
+    {
+        title: 'Record approval',
+        href: records.approvals(),
+        icon: Signature,
+        pages: ['records/approvals'],
+        count: 'answers',
+    },
+    {
+        title: 'Inquiries',
+        href: records.inquiries(),
+        icon: FileText,
+        pages: ['records/inquiries', 'records/inquiry'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -206,6 +235,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return ownerMenu;
         case 'Accounting':
             return accountingMenu;
+        case 'Records Coordinator':
+            return recordsMenu;
         default:
             return [
                 {

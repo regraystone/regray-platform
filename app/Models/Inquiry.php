@@ -39,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property-read InquiryAddress|null $address
  * @property-read InquiryDecision|null $decision
  * @property-read Conversation|null $conversation
+ * @property-read OrderVerification|null $orderVerification
  * @property-read Collection<int, InquiryProject> $projects
  * @property-read Collection<int, InquiryStaff> $staff
  * @property-read Collection<int, InquiryNote> $notes
@@ -127,6 +128,12 @@ class Inquiry extends Model
     public function conversation(): HasOne
     {
         return $this->hasOne(Conversation::class);
+    }
+
+    /** @return HasOne<OrderVerification, $this> */
+    public function orderVerification(): HasOne
+    {
+        return $this->hasOne(OrderVerification::class);
     }
 
     /** @return HasMany<SiteVisit, $this> */

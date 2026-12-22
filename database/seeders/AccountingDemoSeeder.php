@@ -218,7 +218,7 @@ class AccountingDemoSeeder extends SalesDemoSeeder
     }
 
     /** A sample PDF to stand in for a photo or scan. */
-    private function paper(string $title, string $amount): UploadedFile
+    protected function paper(string $title, string $amount): UploadedFile
     {
         $path = (string) tempnam(sys_get_temp_dir(), 'demo');
         file_put_contents($path, app(PdfRenderer::class)->render('pdf.demo-paper', ['title' => $title, 'amount' => Money::pesos($amount)]));

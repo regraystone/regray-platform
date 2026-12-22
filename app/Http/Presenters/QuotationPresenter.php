@@ -243,7 +243,7 @@ class QuotationPresenter
     }
 
     /** "28500.00" as a field shows it: "28500". */
-    private static function input(?string $value): string
+    public static function input(?string $value): string
     {
         return $value === null ? '' : rtrim(rtrim($value, '0'), '.');
     }

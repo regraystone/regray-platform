@@ -11,6 +11,7 @@ use App\Models\Inquiry;
 use App\Models\SiteVisit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /** Books visits to the client's site. Each goes ahead only once the client confirms it. */
@@ -90,10 +91,14 @@ class SiteVisitService
         });
     }
 
-    /** The client's answer: their own, or one the Records Coordinator records with proof. */
-    public function respond(SiteVisit $visit, User $by, SiteVisitDecision $decision, ?string $reason = null, ?File $proof = null): void
+    /**
+     * The client's answer: their own, or one the Records Coordinator records with proof.
+     *
+     * @param  CarbonInterface|null  $at  When the client gave an answer that is recorded for them.
+     */
+    public function respond(SiteVisit $visit, User $by, SiteVisitDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null): void
     {
-        DB::transaction(function () use ($visit, $by, $decision, $reason, $proof): void {
+        DB::transaction(function () use ($visit, $by, $decision, $reason, $proof, $at): void {
             $this->lockedInquiry($visit->inquiry, anyStatus: true);
             $visit = $this->open($visit);
 
@@ -105,11 +110,14 @@ class SiteVisitService
                 'decision' => $decision,
                 'reason' => $reason,
                 'recorded_by' => $by->isStaff() ? $by->id : null,
-                'responded_at' => now(),
+                'responded_at' => $at === null ? now() : CarbonImmutable::instance($at)->utc(),
                 'proof_file_id' => $proof?->id,
             ]);
 
-            $this->audit->record($by, $decision === SiteVisitDecision::Confirmed ? 'site_visit.confirmed' : 'site_visit.another_date', $visit, ['starts_at' => [null, $visit->starts_at->toIso8601String()]], $reason);
+            $this->audit->record($by, $decision === SiteVisitDecision::Confirmed ? 'site_visit.confirmed' : 'site_visit.another_date', $visit, [
+                'starts_at' => [null, $visit->starts_at->toIso8601String()],
+                ...($at === null ? [] : ['answered_at' => [null, $at->toIso8601String()]]),
+            ], $reason);
             $this->notifier->siteVisitAnswered($visit, $decision, $reason);
         });
     }

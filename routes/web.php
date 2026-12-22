@@ -90,3 +90,4 @@ require __DIR__.'/marketing.php';
 require __DIR__.'/sales.php';
 require __DIR__.'/owner.php';
 require __DIR__.'/accounting.php';
+require __DIR__.'/records.php';

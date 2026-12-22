@@ -20,6 +20,7 @@ class DashboardController extends Controller
             $user->can(Permission::QuotationsSubmit->value) => to_route('sales.home'),
             $user->can(Permission::QuotationsDecide->value) => to_route('owner.approvals'),
             $user->can(Permission::PaymentsManage->value) => to_route('accounting.payments'),
+            $user->can(Permission::OrdersVerify->value) => to_route('records.checks'),
             default => Inertia::render('dashboard'),
         };
     }

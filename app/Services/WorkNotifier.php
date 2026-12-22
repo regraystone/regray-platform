@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InquiryStatus;
 use App\Enums\PaymentRequestType;
 use App\Enums\Permission;
 use App\Enums\QuotationDecision;
@@ -167,13 +168,20 @@ class WorkNotifier
         $this->tellClient($inquiry, $by, 'payment.requested', "{$request->type->label()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. The billing statement shows how to pay.", alwaysMail: true, fileId: $request->billing_file_id);
     }
 
-    /** @param  User|null  $by  None when PayMongo confirmed it. */
-    public function paymentConfirmed(Payment $payment, Inquiry $inquiry, PaymentLedger $ledger, ?User $by): void
+    /**
+     * @param  User|null  $by  None when PayMongo confirmed it.
+     * @param  bool  $completesInitial  It completed the initial payment, so the order waits for its check.
+     */
+    public function paymentConfirmed(Payment $payment, Inquiry $inquiry, PaymentLedger $ledger, ?User $by, bool $completesInitial = false): void
     {
         $amount = Money::pesos($payment->amount);
         $rest = $ledger->balance() === 0 ? 'Fully paid.' : 'Still to pay: '.Money::signed($ledger->balance()).'.';
 
         $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'payment.confirmed', "{$inquiry->client->full_name} paid {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}", $by);
+
+        if ($completesInitial) {
+            $this->tell($this->records(), $inquiry, 'payment.confirmed', "{$inquiry->reference} is ready for its order check", "{$inquiry->client->full_name} paid the initial payment. {$inquiry->title()}.", $by);
+        }
         $this->tellClient($inquiry, $by, 'payment.confirmed', "We received your payment of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}", alwaysMail: true);
     }
 
@@ -370,6 +378,12 @@ class WorkNotifier
         return $people->count();
     }
 
+    /** @return Collection<int, User> */
+    public function records(): Collection
+    {
+        return User::role(Role::RecordsCoordinator->value)->active()->get();
+    }
+
     /** The page of an inquiry that this person can open. */
     public function inquiryUrl(User $user, Inquiry $inquiry): ?string
     {
@@ -378,6 +392,10 @@ class WorkNotifier
             $user->can(Permission::QuotationsSubmit->value) => route('sales.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::InquiriesViewAll->value) => route('owner.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::PaymentsManage->value) => route('accounting.inquiries.show', $inquiry, absolute: false),
+            // An order waiting for its check opens on the checklist.
+            $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()
+                ? route('records.checks.show', $inquiry, absolute: false)
+                : route('records.inquiries.show', $inquiry, absolute: false),
             default => null,
         };
     }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\SiteVisitDecision;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -17,6 +18,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $recorded_by
  * @property Carbon $responded_at
  * @property int|null $proof_file_id
+ * @property-read SiteVisit $visit
+ * @property-read User|null $recordedBy Who recorded it for a client with no account
+ * @property-read File|null $proof
  */
 #[Fillable(['site_visit_id', 'decision', 'reason', 'recorded_by', 'responded_at', 'proof_file_id'])]
 class SiteVisitResponse extends Model
@@ -26,5 +30,23 @@ class SiteVisitResponse extends Model
     protected function casts(): array
     {
         return ['decision' => SiteVisitDecision::class, 'responded_at' => 'datetime'];
+    }
+
+    /** @return BelongsTo<SiteVisit, $this> */
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(SiteVisit::class, 'site_visit_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    /** @return BelongsTo<File, $this> */
+    public function proof(): BelongsTo
+    {
+        return $this->belongsTo(File::class, 'proof_file_id');
     }
 }
