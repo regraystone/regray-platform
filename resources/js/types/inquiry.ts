@@ -36,6 +36,7 @@ export type InquiryDetail = {
         name: string;
         service: string;
         service_name: string;
+        service_type: string;
         used_for: string | null;
         wants_stone_advice: boolean;
         notes: string | null;
@@ -46,7 +47,9 @@ export type InquiryDetail = {
             id: number;
             name: string;
             details: string;
-            quantity: number;
+            answers: string[];
+            /** Null when the service does not ask how many pieces. */
+            quantity: number | null;
             photo: string | null;
             is_furniture: boolean;
         }[];

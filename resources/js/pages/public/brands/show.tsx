@@ -1,6 +1,6 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, InfiniteScroll, Link, router } from '@inertiajs/react';
 import { Globe, Search } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/public/brand-logo';
 import { ProductCard } from '@/components/public/product-card';
 import { socialIcon } from '@/components/public/social-links';
@@ -11,6 +11,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import brands from '@/routes/brands';
 import type {
     BrandCard,
@@ -25,8 +26,31 @@ type BrandDetails = BrandCard & {
     facts: { label: string; value: string }[];
 };
 
-const PAGE_SIZE = 24;
 const ALL = 'all';
+
+const GRID = 'grid grid-cols-2 gap-3.5 md:grid-cols-3 md:gap-4 lg:gap-5';
+
+type Collection = 'all' | 'stones' | 'furniture';
+
+/** The collection's filters, as the address has them. */
+type Filters = {
+    collection: Collection;
+    category: string | null;
+    search: string | null;
+};
+
+/** The first filter, as Regray's brand page has it. */
+const COLLECTIONS: { value: Collection; label: string }[] = [
+    { value: 'all', label: 'All Categories' },
+    { value: 'stones', label: 'Natural Stones' },
+    { value: 'furniture', label: 'Furnitures' },
+];
+
+const WORDS: Record<Collection, { search: string; more: string }> = {
+    all: { search: 'Search products', more: 'Show more products' },
+    stones: { search: 'Search stones', more: 'Show more stones' },
+    furniture: { search: 'Search furnitures', more: 'Show more furnitures' },
+};
 
 const heroButton =
     'flex h-12.5 items-center justify-center gap-2.5 border border-white text-[0.8125rem] font-semibold tracking-[0.08em] text-white uppercase transition-colors hover:bg-white hover:text-foreground';
@@ -34,19 +58,25 @@ const heroButton =
 export default function BrandShow({
     brand,
     products,
-    categories,
+    hasProducts,
+    filters,
+    stoneTypes,
+    furnitureTypes,
     projects,
     otherBrands,
 }: {
     brand: BrandDetails;
-    products: Product[];
-    categories: string[];
+    products: { data: Product[] };
+    hasProducts: boolean;
+    filters: Filters;
+    stoneTypes: string[];
+    furnitureTypes: string[];
     projects: Project[];
     otherBrands: BrandCard[];
 }) {
     const sections = [
         { id: 'overview', label: 'Overview' },
-        ...(products.length ? [{ id: 'collection', label: 'Collection' }] : []),
+        ...(hasProducts ? [{ id: 'collection', label: 'Collection' }] : []),
         ...(projects.length ? [{ id: 'projects', label: 'Projects' }] : []),
     ];
     const current = useCurrentSection(sections.map((section) => section.id));
@@ -206,10 +236,12 @@ export default function BrandShow({
                         </dl>
                     </section>
 
-                    {products.length > 0 && (
+                    {hasProducts && (
                         <Collection
                             products={products}
-                            categories={categories}
+                            filters={filters}
+                            stoneTypes={stoneTypes}
+                            furnitureTypes={furnitureTypes}
                         />
                     )}
 
@@ -300,36 +332,77 @@ export default function BrandShow({
     );
 }
 
-/** The brand's stones and furniture, searchable and filtered by type. */
+/**
+ * The brand's stones and furniture, filtered as on Regray's brand page: a
+ * category, then, for stones or furniture, its type. Each change asks the
+ * server for the first page again, and "Show more" fetches the next one.
+ */
 function Collection({
     products,
-    categories,
+    filters,
+    stoneTypes,
+    furnitureTypes,
 }: {
-    products: Product[];
-    categories: string[];
+    products: { data: Product[] };
+    filters: Filters;
+    stoneTypes: string[];
+    furnitureTypes: string[];
 }) {
-    // A stone page's "Marble" link opens the collection on that category.
-    const { url } = usePage();
-    const asked = new URLSearchParams(
-        url.split('?')[1]?.split('#')[0] ?? '',
-    ).get('category');
-    const [search, setSearch] = useState('');
-    const [category, setCategory] = useState(
-        asked && categories.includes(asked) ? asked : ALL,
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [collection, setCollection] = useState<Collection>(
+        filters.collection,
     );
-    const [shown, setShown] = useState(PAGE_SIZE);
-    const query = useDeferredValue(search.trim().toLowerCase());
+    const [category, setCategory] = useState(filters.category ?? ALL);
+    const [loading, setLoading] = useState(false);
+    const typing = useRef<number | null>(null);
+    const types =
+        collection === 'stones'
+            ? stoneTypes
+            : collection === 'furniture'
+              ? furnitureTypes
+              : null;
 
-    const matches = useMemo(
-        () =>
-            products.filter(
-                (product) =>
-                    (category === ALL || product.category === category) &&
-                    (query === '' ||
-                        product.name.toLowerCase().includes(query) ||
-                        (product.category ?? '').toLowerCase().includes(query)),
-            ),
-        [products, category, query],
+    const load = (next: {
+        search: string;
+        collection: Collection;
+        category: string;
+    }) => {
+        if (typing.current !== null) {
+            window.clearTimeout(typing.current);
+            typing.current = null;
+        }
+
+        router.get(
+            window.location.pathname,
+            {
+                ...(next.collection !== 'all' && {
+                    collection: next.collection,
+                }),
+                ...(next.collection !== 'all' &&
+                    next.category !== ALL && { category: next.category }),
+                ...(next.search.trim() !== '' && {
+                    search: next.search.trim(),
+                }),
+            },
+            {
+                only: ['products', 'filters'],
+                reset: ['products'],
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
+            },
+        );
+    };
+
+    useEffect(
+        () => () => {
+            if (typing.current !== null) {
+                window.clearTimeout(typing.current);
+            }
+        },
+        [],
     );
 
     return (
@@ -356,21 +429,47 @@ function Collection({
                             type="search"
                             value={search}
                             onChange={(event) => {
-                                setSearch(event.target.value);
-                                setShown(PAGE_SIZE);
+                                const value = event.target.value;
+                                setSearch(value);
+
+                                if (typing.current !== null) {
+                                    window.clearTimeout(typing.current);
+                                }
+
+                                // Asks once they pause typing, not on every letter.
+                                typing.current = window.setTimeout(
+                                    () =>
+                                        load({
+                                            search: value,
+                                            collection,
+                                            category,
+                                        }),
+                                    300,
+                                );
                             }}
-                            placeholder="Search products"
-                            aria-label="Search products"
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                    load({ search, collection, category });
+                                }
+                            }}
+                            placeholder={WORDS[collection].search}
+                            aria-label={WORDS[collection].search}
                             className="flex h-11 w-full min-w-0 rounded-none border border-input bg-transparent py-2 pr-9 pl-9 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-search-cancel-button]:appearance-none"
                         />
                     </div>
-                    {categories.length > 1 && (
+                    <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
                         <div className="w-full sm:w-44">
                             <Select
-                                value={category}
+                                value={collection}
                                 onValueChange={(value) => {
-                                    setCategory(value);
-                                    setShown(PAGE_SIZE);
+                                    // A new category starts its types over.
+                                    setCollection(value as Collection);
+                                    setCategory(ALL);
+                                    load({
+                                        search,
+                                        collection: value as Collection,
+                                        category: ALL,
+                                    });
                                 }}
                             >
                                 <SelectTrigger
@@ -380,32 +479,77 @@ function Collection({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent className="rounded-none">
-                                    <SelectItem value={ALL}>
-                                        All Categories
-                                    </SelectItem>
-                                    {categories.map((name) => (
-                                        <SelectItem key={name} value={name}>
-                                            {name}
+                                    {COLLECTIONS.map((option) => (
+                                        <SelectItem
+                                            key={option.value}
+                                            value={option.value}
+                                        >
+                                            {option.label}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
                         </div>
-                    )}
-                </div>
-                <div aria-live="polite">
-                    <div className="sr-only" aria-live="polite" aria-atomic>
-                        {matches.length}{' '}
-                        {matches.length === 1 ? 'product' : 'products'} found
+                        {types && (
+                            <div className="w-full sm:w-52">
+                                <Select
+                                    value={category}
+                                    onValueChange={(value) => {
+                                        setCategory(value);
+                                        load({
+                                            search,
+                                            collection,
+                                            category: value,
+                                        });
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        className="w-full rounded-none"
+                                        aria-label={
+                                            collection === 'stones'
+                                                ? 'Stone type'
+                                                : 'Product type'
+                                        }
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent className="rounded-none">
+                                        <SelectItem value={ALL}>
+                                            All Product Type
+                                        </SelectItem>
+                                        {types.map((name) => (
+                                            <SelectItem key={name} value={name}>
+                                                {name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
                     </div>
-                    {matches.length === 0 ? (
+                </div>
+                <div aria-live="polite" aria-busy={loading}>
+                    <div className="sr-only" aria-live="polite" aria-atomic>
+                        {loading
+                            ? 'Loading products'
+                            : `${products.data.length} ${products.data.length === 1 ? 'product' : 'products'} found`}
+                    </div>
+                    {loading ? (
+                        <CardSkeletons count={6} />
+                    ) : products.data.length === 0 ? (
                         <div className="flex flex-col items-center gap-3 py-16 text-center">
                             <p className="text-lg">No products match.</p>
                             <button
                                 type="button"
                                 onClick={() => {
                                     setSearch('');
+                                    setCollection('all');
                                     setCategory(ALL);
+                                    load({
+                                        search: '',
+                                        collection: 'all',
+                                        category: ALL,
+                                    });
                                 }}
                                 className="cursor-pointer border-b border-foreground pb-1 text-sm tracking-[0.04em] uppercase transition-opacity hover:opacity-70"
                             >
@@ -413,30 +557,68 @@ function Collection({
                             </button>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 md:gap-4 lg:gap-5">
-                            {matches.slice(0, shown).map((product) => (
-                                <ProductCard
-                                    key={product.slug}
-                                    product={product}
-                                />
-                            ))}
-                        </div>
-                    )}
-                    {matches.length > shown && (
-                        <div className="mt-12 flex justify-center">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setShown((count) => count + PAGE_SIZE)
-                                }
-                                className="cursor-pointer border-b border-foreground px-3 pb-3.5 text-[0.8125rem] tracking-[0.04em] uppercase transition-opacity hover:opacity-70"
-                            >
-                                Show more products
-                            </button>
-                        </div>
+                        <InfiniteScroll
+                            data="products"
+                            // Each next page on a button, so the sections under the collection stay in reach.
+                            manual
+                            next={({ loading: fetching, hasMore, fetch }) =>
+                                fetching ? (
+                                    <CardSkeletons count={3} className="mt-4" />
+                                ) : hasMore ? (
+                                    <div className="mt-12 flex justify-center">
+                                        <button
+                                            type="button"
+                                            onClick={fetch}
+                                            className="cursor-pointer border-b border-foreground px-3 pb-3.5 text-[0.8125rem] tracking-[0.04em] uppercase transition-opacity hover:opacity-70"
+                                        >
+                                            {WORDS[collection].more}
+                                        </button>
+                                    </div>
+                                ) : null
+                            }
+                        >
+                            <div className={GRID}>
+                                {products.data.map((product) => (
+                                    <ProductCard
+                                        key={product.slug}
+                                        product={product}
+                                    />
+                                ))}
+                            </div>
+                        </InfiniteScroll>
                     )}
                 </div>
             </section>
+        </div>
+    );
+}
+
+/** Product cards drawn as grey blocks while the list loads. */
+function CardSkeletons({
+    count,
+    className,
+}: {
+    count: number;
+    className?: string;
+}) {
+    return (
+        <div aria-hidden className={`${GRID} ${className ?? ''}`}>
+            {Array.from({ length: count }, (_, index) => (
+                <div
+                    key={index}
+                    className={
+                        index >= 2 && count === 3
+                            ? 'hidden md:block'
+                            : undefined
+                    }
+                >
+                    <Skeleton className="aspect-square w-full rounded-none" />
+                    <div className="space-y-2 pt-3">
+                        <Skeleton className="h-5 w-2/3 rounded-none" />
+                        <Skeleton className="h-4 w-1/2 rounded-none" />
+                    </div>
+                </div>
+            ))}
         </div>
     );
 }

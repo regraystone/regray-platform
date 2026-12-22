@@ -81,6 +81,85 @@ One inquiry holds one to five projects at the same site, such as a kitchen count
 - Projects can be added or removed until the client approves the quotation, as long as one remains. After that, the client cannot edit the inquiry.
 - The inquiry takes the name of its first project and shows how many more it has.
 
+### The inquiry form
+
+The inquiry form works as Regray’s Inquire page does. The client’s form and Marketing’s record-inquiry form ask the same questions. It has two steps: **Your request**, then **Review and send**. Each question opens after the one before it is answered.
+
+What a service asks is data, not code. The Administrator decides it on the Services pages (see Catalog administration), and the form reads it from there.
+
+**For each project, in this order:**
+
+| Question                     | What the client sees                                                                                                                               | Rules                                                                                                                                                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which brands would you like? | The active brands, and **No preference**                                                                                                           | At least one brand, or No preference. No preference saves no brands                                                                                                                                                               |
+| What do you need?            | The service types as picture cards, then the services of the one picked, each with its description and what it includes                            | A service that asks which application shows a third choice: the applications of its own service type, such as Flooring or Wall Cladding                                                                                           |
+| Which stones?                | The active stones of the brands picked, limited to the stone types the service (or its application) is made from, with search and a filter         | Skipped for a service that needs no stones, such as Installation Only. The client can pick stones, or ask Regray to recommend one. The same stone can be added again with another finish or edge. Up to 20 stone rows per project |
+| Each stone row               | The stone-row questions of the service, such as pieces, slab size, thickness, edge profile and finish                                              | Each row lists only the sizes, thicknesses, finishes and edge profiles its own stone comes in. **Backlit?** is asked only when the service offers it and the stone’s type can be backlit                                          |
+| Other details                | The project questions of the service, such as table shape, base design and number of seaters, then **Anything else we should know?** and the files | Required questions must be answered. Notes up to 1,000 characters. Up to 10 files per project, PDF, PNG, JPG or JPEG, 10 MB each                                                                                                  |
+
+A project is named after its service and application, such as “Slab Supply and Installation · Flooring”. The client can rename it on Review, up to 100 characters. An inquiry holds up to five projects.
+
+**Once for the whole inquiry, after the projects:**
+
+| Question                         | Asked when                                                             | Rules                                                                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Residential or commercial?       | At least one project’s service asks it. The furniture services do not. | Picture cards                                                                                                                                                   |
+| When do you need it?             | Always                                                                 | No earlier than today plus the longest lead time of the projects’ services, and no later than two years ahead. Each service’s date line shows under it          |
+| How would you like to get it?    | At least one project is delivered or picked up, not installed          | Delivery or Pickup. The delivery line of each service shows under Delivery                                                                                      |
+| Installation or delivery address | A project is installed there, or the rest is delivered                 | Picked from the client’s saved addresses, or a new one. It is called the installation address when any project is installed, and the delivery address otherwise |
+
+**Review and send** shows every project and the site before the client sends it. The client can leave and come back, because the form keeps their draft on that device.
+
+#### What each service asks
+
+These are carried over from Regray as they are. A stone-row question is answered once per stone. A project question is answered once for the project.
+
+| Service type                 | Service                      | Stones | Reaches the client | Asks                                                                                           |
+| ---------------------------- | ---------------------------- | ------ | ------------------ | ---------------------------------------------------------------------------------------------- |
+| Natural Stone & Installation | Slab Supply Only             | Yes    | Delivery or pickup | Pieces, slab size, thickness, edge profile (optional), finish                                  |
+|                              | Slab Supply and Installation | Yes    | Installed          | Which application, then pieces, slab size, thickness, edge profile, finish                     |
+|                              | Installation Only            | No     | Installed          | Which application                                                                              |
+| Application                  | Wall Cladding                | Yes    | Installed          | Finish, bookmatch (optional)                                                                   |
+| Application                  | Countertop and Backsplash    | Yes    | Installed          | Edge profile, finish, fascia                                                                   |
+| Application                  | Flooring                     | Yes    | Installed          | Finish                                                                                         |
+| Application                  | Staircase                    | Yes    | Installed          | Edge profile, finish                                                                           |
+| Application                  | Kitchen Islands              | Yes    | Installed          | Edge profile, finish, waterfall effect                                                         |
+| Application                  | Lavatories                   | Yes    | Installed          | Edge profile, finish                                                                           |
+| Application                  | Reception Area               | Yes    | Installed          | Edge profile, finish, bookmatch (optional)                                                     |
+| Custom Stone Furniture       | Center Tables                | Yes    | Delivery or pickup | Table shape, center table base design, furniture size, number of seaters, edge profile, finish |
+|                              | Side Tables                  | Yes    | Delivery or pickup | Table shape, side table base design, furniture size, number of seaters, edge profile, finish   |
+|                              | Dining Tables                | Yes    | Delivery or pickup | Table shape, dining table base design, number of seaters, edge profile, finish                 |
+|                              | Other Customized Furniture   | Yes    | Delivery or pickup | Furniture size, finish                                                                         |
+
+- Every service with stones offers **Backlit?** for a stone whose type can be backlit.
+- An application is asked under Slab Supply and Installation or Installation Only, never offered as a service of its own. Its questions and stone types are asked in place of the service’s, and each stone row still asks what the service asks.
+- The furniture services do not ask residential or commercial. They have a lead time of 5 days, and this delivery line: “Ready-made pieces are delivered within 5 to 7 days. Custom designs take longer; we will confirm the timeline in your quotation.”
+- Every question listed is required unless marked optional.
+
+#### The questions and their answers
+
+| Question                 | Answered  | Answer                                                                                                                                                |
+| ------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How many pieces?         | Stone row | A number from 1 to 9,999                                                                                                                              |
+| Slab size                | Stone row | One of the stone’s sizes, or **Custom size**: any width × length with its unit                                                                        |
+| Thickness                | Stone row | One of the thicknesses the chosen size comes in. A stone with none shows “To be advised by Regray”                                                    |
+| Edge profile, Finish     | Stone row | The active edge profiles and finishes of the stone’s type, as picture cards, with their “advise me” choice                                            |
+| Project area (sqm)       | Project   | A suggestion (1, 2, 5 or 10), or **Custom area**. No service asks it yet                                                                              |
+| Furniture size           | Project   | A suggestion (60 × 60 cm up to 150 × 150 cm), or **Custom size**                                                                                      |
+| Number of seaters        | Project   | 6 (0.9 m × 1.8 m), 8 (1.0 m × 2.2 m), 12 (1.2 m × 2.8 m), or **Custom number**                                                                        |
+| Table shape              | Project   | Rectangular, Round, Oval, Square, Rounded Rectangle, Organic / Freeform, Custom Shape, Not sure yet, advise me                                        |
+| Center table base design | Project   | Sphere Accent Pedestal, U-Base, Half Moon, Custom Design, Not sure yet, advise me                                                                     |
+| Side table base design   | Project   | C-Legs V1, C-Legs V2, Cylindrical Pedestal, Hourglass V2, Custom Design, Not sure yet, advise me                                                      |
+| Dining table base design | Project   | Diamond, Close Cage, Tubular V1, Tubular V2, X-Base V1, X-Base V2, Clover V1, Clover V2, Y-Base, Hourglass V1, Custom Design, Not sure yet, advise me |
+| Waterfall effect, Fascia | Project   | Yes or no                                                                                                                                             |
+| Bookmatch                | Project   | No bookmatch, Vertical, Horizontal, Custom layout                                                                                                     |
+
+- Each table service has its own base design question, so a dining table never offers a side table’s base. A choice can also be limited to some services. A choice with no services is offered by every service that asks its question.
+- A question whose choices have pictures shows them as picture cards. The description of a choice shows once it is picked.
+- A **custom** choice, such as Custom Shape, asks the client to describe it. An **advise me** choice, such as “Not sure yet, advise me”, asks Regray to recommend one.
+- A table shape decides how the size is asked: as a diameter for Round, and as width × length for the others.
+- A number or text question with suggestions takes any other value through its own answer, such as Custom number.
+
 ### Preorder
 
 An item becomes a preorder when the stone is not available in the quantity requested.
@@ -483,6 +562,95 @@ Anyone can browse the website without signing in. It carries over Regray’s cur
 - Stone pages show whether the stone is in stock or available as a preorder. Finished furniture shows as a preorder. Furniture made by Regray shows no stock label. Prices are not shown, because they come with the quotation.
 - The Administrator manages the brands, products, services and finished projects that appear on the website.
 
+### Catalog administration
+
+The Administrator keeps the catalog on the same pages as in Regray. Changes from Regray are listed at the end of this section, and come from the new operations and inventory flow.
+
+| Menu              | Page              | What it manages                                                                                    | Layout     |
+| ----------------- | ----------------- | -------------------------------------------------------------------------------------------------- | ---------- |
+| Brands            | Brands            | The brands shown across the website                                                                | Card grid  |
+| Products          | All products      | Stones and furniture                                                                               | Data table |
+|                   | Stone types       | The kinds of stone, with the finishes, edge profiles, applications and care tips their stones show | Data table |
+|                   | Sizes             | The slab sizes a stone can come in                                                                 | Data table |
+|                   | Thicknesses       | The thicknesses a stone can be cut in                                                              | Data table |
+|                   | Finishes          | The finishes a stone type comes in and an inquiry asks for                                         | Data table |
+|                   | Edge profiles     | The edges a stone type is cut with and an inquiry asks for                                         | Data table |
+|                   | Furniture types   | The kinds of furniture a piece is filed under                                                      | Data table |
+|                   | Applications      | Where a stone type suits, as its stones’ pages list it                                             | Data table |
+|                   | Care tips         | How to care for a stone, as its stone type’s pages list it                                         | Data table |
+| Services          | All services      | What clients can ask for on the inquiry form                                                       | Data table |
+|                   | Service types     | The first choice of “What do you need?”                                                            | Data table |
+|                   | Questions         | What a service can ask about a project or a stone row                                              | Data table |
+|                   | Choices           | The choices questions pick from, with their pictures, descriptions and services                    | Data table |
+| Price list        | Price list        | Product and service prices. New, not in Regray                                                     | Data table |
+| Finished projects | Finished projects | The website’s finished projects, called Showcases in Regray, and their categories                  | Card grid  |
+
+**How every catalog page works:**
+
+- A search box on the left, filters on the right, then the rows. A data table shows 10 rows per page, with “Showing 11–20 of 42” and a pager.
+- **Add**, **View** and **Edit** open a drawer from the right. The drawer’s fields are grouped under headings, such as Identity, Images, Details and Display.
+- A row’s switch turns it on or off. An item that is off stays on the inquiries and quotations that use it, but cannot be picked again.
+- **Archive** asks first. An item can be archived only while nothing uses it. Otherwise the page asks to switch it off instead. Archived items leave the page and the website.
+- Items with a display order show an **Order** column and are listed in that order.
+- Names are unique, ignoring case. A slug is made from the name when the item is added and does not change afterwards, because links use it.
+- Each save runs in one database transaction with its audit log entry.
+- Only users with `catalog.manage` can open these pages, and the server checks it on every action.
+
+**All products**
+
+| Part    | What it holds                                                                                                                                                                                                                                                                       |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Columns | Product (thumbnail and name), Kind (stone or furniture), Brand, Type, Details, Status, Actions                                                                                                                                                                                      |
+| Filters | Search by name, kind (all, stones, furniture), brand, status (all, active, inactive)                                                                                                                                                                                                |
+| Drawer  | Identity: name, slug, brand, kind, stone type or furniture type. Images: thumbnail and gallery. Details: description; for a stone, origin, size note and its size rows (a size with a thickness, or no set size); for furniture, table shape and table base design. Display: active |
+
+- A stone’s size rows decide what the inquiry form lists on its stone row.
+- A piece of furniture’s table shape and base design are picked from the choices its service offers, without a custom or “advise me” one.
+
+**All services**
+
+| Part    | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Columns | Service, Service type, Details, Status (visible or hidden), Actions                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Filters | Search by name or description, service type, status (all, visible, hidden)                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Drawer  | Name, service type, description (up to 500 characters), picture, what it includes (up to 8 lines), needs stones and the stone types it is made from, how it reaches the client (delivery or pickup, or installed), the delivery line and the date line (up to 500 characters each), lead time in days (0 to 365), asks residential or commercial, offers backlit, is an application or asks which application, the questions it asks in order with required on or off, visible, display order |
+
+- A service that needs stones must have at least one stone type. A service that needs no stones cannot ask a stone-row question.
+- An application cannot ask which application.
+- A service is offered on the form only when it and its service type are visible and, if it needs stones, it has a stone type.
+
+**The lists**
+
+| List            | Columns                                          | Drawer                                                                                                                                                                            |
+| --------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stone types     | Stone types, Stones, On its stones’ pages, Order | Name, slug, description, thumbnail, finishes, edge profiles, applications, care tips, can be backlit                                                                              |
+| Sizes           | Size, Stones                                     | Width, length, unit                                                                                                                                                               |
+| Thicknesses     | Thickness, Stones                                | Thickness, unit                                                                                                                                                                   |
+| Finishes        | Finish, Kind, Stone types, Order                 | Name, description, picture, an “advise me” choice                                                                                                                                 |
+| Edge profiles   | Edge profile, Kind, Stone types, Order           | Name, description, picture, an “advise me” choice                                                                                                                                 |
+| Furniture types | Furniture type, Pieces, Order                    | Name, slug                                                                                                                                                                        |
+| Applications    | Application, Stone types                         | Name                                                                                                                                                                              |
+| Care tips       | Care tip, Stone types                            | Tip                                                                                                                                                                               |
+| Service types   | Service type, Services, Order, Visible           | Name, picture. Hiding a service type hides its services                                                                                                                           |
+| Questions       | Question, Answer, Asked, Services                | Question, answered on a stone row or for the project, answer type (choice, number, text, yes or no), its choices, suggested answers, what the own answer reads, the line under it |
+| Choices         | Choice, Kind, Offered for, Order                 | Name, description, picture, kind (ordinary, custom, advise me, same as stone), how a size is asked (diameter, or width × length), the services it is offered for                  |
+
+- A question picks its choices from the Choices list, so one choice, such as “Not sure yet, advise me”, is written once and used by several questions.
+- A question can have one custom choice and one “advise me” choice at most.
+
+**Brands** shows a card per brand, with search by name. The drawer has Identity (name, slug, tagline, website), Images (logo and cover), About (description), Facts (label and value), what it makes, Social media and Display (active and order).
+
+**Finished projects** shows a card per project, with search by name. The drawer has Identity (name, slug, location, year completed), Images (cover and gallery), Overview, the products used, Categories and whether it is published.
+
+**Changes from Regray:**
+
+- **Price list** is a new page. A product price is set for a product size row and a unit, and a service price for a service and a unit, each from an effective date. A new price adds a row, so quotations keep the price they were made with. The AI quotation draft reads it.
+- **Furniture** has a **Finished** switch for a piece bought ready-made from a brand. Finished furniture is always a preorder and needs no stones.
+- Each stone size row has a **low-stock level**, which sends the low-stock alert to Supply Operations.
+- The website’s stock label comes from the inventory, not from these pages.
+- **Supplies** are not on these pages. Supply Operations adds them on the Inventory page.
+- Regray’s brands, products, services and showcases permissions become the one `catalog.manage` permission.
+
 ### Saved items and folders
 
 Clients save the stones and furniture they like and sort them into folders, the way Pinterest uses boards.
@@ -757,37 +925,92 @@ Laravel’s default tables, including `users`, sessions, jobs and notifications,
 
 ### Products and stock
 
-| Table              | Main columns                                                                                         | What it holds                                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `products`         | brand\_id, type (stone, furniture, supply), name, slug, description, is\_active                      | Everything that can be saved, quoted or stocked. Furniture is never stocked. A supply can only be stocked, and has no brand |
-| `stones`           | product\_id, stone\_type\_id, origin, size\_note                                                     | Details only a stone has                                                                                                    |
-| `furniture`        | product\_id, furniture\_type\_id, is\_finished                                                       | Details only furniture has. Finished means bought ready-made from a brand                                                   |
-| `product_images`   | product\_id, file\_id, position                                                                      | Product photos                                                                                                              |
-| `product_variants` | product\_id, size\_id, thickness\_id, low\_stock\_level                                              | The sizes a product is sold in, and when to send a low-stock alert                                                          |
-| `product_prices`   | product\_variant\_id, unit, price, effective\_from                                                   | Price list for products                                                                                                     |
-| `service_prices`   | service\_id, unit, price, effective\_from                                                            | Price list for services                                                                                                     |
-| `stock_locations`  | name                                                                                                 | Where stock is kept                                                                                                         |
-| `stock_items`      | product\_id, finish\_id, width, length, thickness, code, stock\_location\_id, photo\_file\_id        | One row per natural stone slab, or one per kind of other stone or supply. Never furniture                                   |
-| `stock_movements`  | stock\_item\_id, inquiry\_item\_id, project\_supply\_id, type, quantity, reason, user\_id, moved\_at | Every stock change: received, reserved, released, returned, adjusted or damaged                                             |
-| `preorders`        | inquiry\_item\_id, quantity, ordered\_at, expected\_at, arrived\_at                                  | Stone or finished furniture a client is waiting for                                                                         |
+| Table              | Main columns                                                                                              | What it holds                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `products`         | brand\_id, type (stone, furniture, supply), name, slug, description, is\_active                           | Everything that can be saved, quoted or stocked. Furniture is never stocked. A supply can only be stocked, and has no brand                 |
+| `stones`           | product\_id, stone\_type\_id, origin, size\_note                                                          | Details only a stone has                                                                                                                    |
+| `furniture`        | product\_id, furniture\_type\_id, is\_finished, table\_shape\_option\_id, table\_base\_design\_option\_id | Details only furniture has. Finished means bought ready-made from a brand. The shape and base design are options of its service’s questions |
+| `product_images`   | product\_id, file\_id, position                                                                           | Product photos                                                                                                                              |
+| `product_variants` | product\_id, size\_id, thickness\_id, low\_stock\_level                                                   | The sizes a product is sold in, and when to send a low-stock alert                                                                          |
+| `product_prices`   | product\_variant\_id, unit, price, effective\_from                                                        | Price list for products                                                                                                                     |
+| `service_prices`   | service\_id, unit, price, effective\_from                                                                 | Price list for services                                                                                                                     |
+| `stock_locations`  | name                                                                                                      | Where stock is kept                                                                                                                         |
+| `stock_items`      | product\_id, finish\_id, width, length, thickness, code, stock\_location\_id, photo\_file\_id             | One row per natural stone slab, or one per kind of other stone or supply. Never furniture                                                   |
+| `stock_movements`  | stock\_item\_id, inquiry\_item\_id, project\_supply\_id, type, quantity, reason, user\_id, moved\_at      | Every stock change: received, reserved, released, returned, adjusted or damaged                                                             |
+| `preorders`        | inquiry\_item\_id, quantity, ordered\_at, expected\_at, arrived\_at                                       | Stone or finished furniture a client is waiting for                                                                                         |
+
+### Catalog and services
+
+These tables carry over from Regray and are kept on the Catalog administration pages. A row that something uses is switched off with `is_active` or archived with `archived_at`, never deleted.
+
+_Diagram: What a service asks, and where the answers go_
+
+```mermaid
+erDiagram
+    service_types ||--o{ services : groups
+    services ||--o{ service_features : lists
+    services ||--o{ service_stone_types : "made from"
+    stone_types ||--o{ service_stone_types : "used by"
+    services ||--o{ service_detail_fields : asks
+    detail_fields ||--o{ service_detail_fields : "asked by"
+    detail_fields ||--o{ detail_field_options : lists
+    choices ||--o{ detail_field_options : "listed as"
+    choices ||--o{ choice_services : "offered for"
+    services ||--o{ choice_services : offers
+    detail_fields ||--o{ detail_field_suggestions : suggests
+    inquiry_projects }o--|| services : "service and application"
+    inquiry_projects ||--o{ inquiry_answers : "project answers"
+    detail_fields ||--o{ inquiry_answers : answers
+    detail_field_options |o--o{ inquiry_answers : picked
+    inquiry_projects ||--o{ inquiry_items : "stone rows"
+    furniture }o--o| detail_field_options : "shape and base"
+```
+
+| Table                                                                                           | Main columns                                                                                                                                                                                                                                                                               | What it holds                                                                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `brands`                                                                                        | slug, name, tagline, description, website\_url, logo\_file\_id, cover\_file\_id, is\_active, sort\_order                                                                                                                                                                                   | The brands                                                                                         |
+| `brand_facts`                                                                                   | brand\_id, label, value, sort\_order                                                                                                                                                                                                                                                       | Short facts on a brand’s page                                                                      |
+| `brand_makes`                                                                                   | brand\_id, name, sort\_order                                                                                                                                                                                                                                                               | What a brand makes, such as Kitchens                                                               |
+| `brand_socials`                                                                                 | brand\_id, platform, url, sort\_order                                                                                                                                                                                                                                                      | A brand’s social links                                                                             |
+| `stone_types`                                                                                   | slug, name, description, image\_file\_id, is\_backlit, is\_active, sort\_order, archived\_at                                                                                                                                                                                               | The kinds of stone. is\_backlit means its stones can be lit from behind                            |
+| `finishes`, `edge_profiles`                                                                     | name, description, image\_file\_id, is\_advisory, is\_active, sort\_order, archived\_at                                                                                                                                                                                                    | Asked on a stone row. is\_advisory marks the “advise me” choice                                    |
+| `applications`, `care_tips`                                                                     | name or tip, archived\_at                                                                                                                                                                                                                                                                  | Shown on a stone type’s pages                                                                      |
+| `finish_stone_type`, `edge_profile_stone_type`, `application_stone_type`, `care_tip_stone_type` | stone\_type\_id, the other id, sort\_order                                                                                                                                                                                                                                                 | What each stone type offers and shows                                                              |
+| `sizes`, `thicknesses`                                                                          | width, length, unit, or value, unit                                                                                                                                                                                                                                                        | Shared sizes and thicknesses, one row each                                                         |
+| `furniture_types`                                                                               | slug, name, is\_active, sort\_order, archived\_at                                                                                                                                                                                                                                          | The kinds of furniture                                                                             |
+| `service_types`                                                                                 | slug, name, image\_file\_id, is\_active, sort\_order, archived\_at                                                                                                                                                                                                                         | The first choice of “What do you need?”                                                            |
+| `services`                                                                                      | service\_type\_id, slug, name, description, image\_file\_id, requires\_stones, fulfillment (delivery\_or\_pickup, installed), delivery\_note, schedule\_note, lead\_days, is\_application, has\_applications, offers\_backlit, asks\_property\_type, is\_active, sort\_order, archived\_at | What a client can ask for. An application is a service row too                                     |
+| `service_features`                                                                              | service\_id, position, text                                                                                                                                                                                                                                                                | What a service includes                                                                            |
+| `service_stone_types`                                                                           | service\_id, stone\_type\_id                                                                                                                                                                                                                                                               | The stone types a service is made from                                                             |
+| `detail_fields`                                                                                 | slug, name, scope (stone, project), answer\_type (choice, number, text, boolean), allows\_custom, custom\_label, custom\_hint, sort\_order, archived\_at                                                                                                                                   | The questions. A stone question is answered on each stone row, a project question once per project |
+| `choices`                                                                                       | slug, name, description, image\_file\_id, kind (custom, advisory, stone, or none), size\_kind (diameter, width\_length), is\_active, sort\_order, archived\_at                                                                                                                             | The choices questions pick from, each written once                                                 |
+| `choice_services`                                                                               | choice\_id, service\_id                                                                                                                                                                                                                                                                    | The services a choice is offered for. None means every service that asks a question listing it     |
+| `detail_field_options`                                                                          | detail\_field\_id, choice\_id, sort\_order, archived\_at                                                                                                                                                                                                                                   | Which choices each question lists, in order. Its name, picture and kind come from the choice       |
+| `detail_field_suggestions`                                                                      | detail\_field\_id, value, note, sort\_order                                                                                                                                                                                                                                                | Sample answers shown beside a number or text question, such as “12 – 1.2m x 2.8m”                  |
+| `service_detail_fields`                                                                         | service\_id, detail\_field\_id, is\_required, sort\_order                                                                                                                                                                                                                                  | Which questions each service asks, in order                                                        |
+| `product_prices`, `service_prices`                                                              | listed under Products and stock                                                                                                                                                                                                                                                            | The price list                                                                                     |
+
+- A question lists at most one custom choice and one “advise me” choice.
+- A service that needs no stones has no stone types and asks no stone question.
+- A stone question becomes a column of `inquiry_items`, such as finish\_id or thickness. A project question is saved in `inquiry_answers`.
 
 ### Inquiries
 
-| Table                    | Main columns                                                                                                      | What it holds                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `inquiries`              | reference, client\_id, source, property\_type, delivery\_method, target\_date, status, created\_by                | Details shared by all its projects                     |
-| `inquiry_addresses`      | inquiry\_id, then the same columns as a saved address without the label and default                               | The site address as it was when the inquiry was sent   |
-| `inquiry_projects`       | inquiry\_id, position, name, service\_id, application\_id, wants\_stone\_advice, notes, started\_at, finished\_at | One to five projects                                   |
-| `inquiry_project_brands` | inquiry\_project\_id, brand\_id                                                                                   | Preferred brands                                       |
-| `inquiry_items`          | inquiry\_project\_id, product\_id, finish\_id, edge\_profile\_id, width, length, thickness, quantity              | Stones and furniture requested                         |
-| `inquiry_answers`        | inquiry\_project\_id, detail\_field\_id, option\_id or value                                                      | Answers to the questions a service asks                |
-| `inquiry_project_files`  | inquiry\_project\_id, file\_id, type (client file, completion photo)                                              | Files of a project                                     |
-| `inquiry_staff`          | inquiry\_id, user\_id, role (sales, draftsman), assigned\_by, assigned\_at, removed\_at, reason                   | Who is assigned, and who was replaced                  |
-| `inquiry_decisions`      | inquiry\_id, decision (qualified, lost), reason, decided\_by, decided\_at                                         | Marketing’s decision                                   |
-| `inquiry_notes`          | inquiry\_id, user\_id, body                                                                                       | Staff notes, such as a negotiation outside the app     |
-| `inquiry_status_history` | inquiry\_id, status, reason, changed\_by, changed\_at                                                             | Every status the inquiry has had                       |
-| `site_visits`            | inquiry\_id, booked\_by, starts\_at, ends\_at, visited\_at, cancelled\_at                                         | Site visits. A new date is a new row                   |
-| `site_visit_responses`   | site\_visit\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                   | The client’s confirmation, or request for another date |
+| Table                    | Main columns                                                                                                                                             | What it holds                                                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inquiries`              | reference, client\_id, source, property\_type, delivery\_method, target\_date, status, created\_by                                                       | Details shared by all its projects                                                                                                                             |
+| `inquiry_addresses`      | inquiry\_id, then the same columns as a saved address without the label and default                                                                      | The site address as it was when the inquiry was sent                                                                                                           |
+| `inquiry_projects`       | inquiry\_id, position, name, service\_id, application\_id, wants\_stone\_advice, notes, started\_at, finished\_at                                        | One to five projects                                                                                                                                           |
+| `inquiry_project_brands` | inquiry\_project\_id, brand\_id                                                                                                                          | Preferred brands. None means No preference                                                                                                                     |
+| `inquiry_items`          | inquiry\_project\_id, position, product\_id, finish\_id, edge\_profile\_id, width, length, size\_unit, thickness, thickness\_unit, is\_backlit, quantity | Stones and furniture requested, one row per stone row of the form. The same stone appears twice only with a different finish, edge, size, thickness or backlit |
+| `inquiry_answers`        | inquiry\_project\_id, detail\_field\_id, option\_id or value                                                                                             | Answers to the project questions a service asks. value holds a number, text, yes or no, or what a custom choice means                                          |
+| `inquiry_project_files`  | inquiry\_project\_id, file\_id, type (client file, completion photo)                                                                                     | Files of a project                                                                                                                                             |
+| `inquiry_staff`          | inquiry\_id, user\_id, role (sales, draftsman), assigned\_by, assigned\_at, removed\_at, reason                                                          | Who is assigned, and who was replaced                                                                                                                          |
+| `inquiry_decisions`      | inquiry\_id, decision (qualified, lost), reason, decided\_by, decided\_at                                                                                | Marketing’s decision                                                                                                                                           |
+| `inquiry_notes`          | inquiry\_id, user\_id, body                                                                                                                              | Staff notes, such as a negotiation outside the app                                                                                                             |
+| `inquiry_status_history` | inquiry\_id, status, reason, changed\_by, changed\_at                                                                                                    | Every status the inquiry has had                                                                                                                               |
+| `site_visits`            | inquiry\_id, booked\_by, starts\_at, ends\_at, visited\_at, cancelled\_at                                                                                | Site visits. A new date is a new row                                                                                                                           |
+| `site_visit_responses`   | site\_visit\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                                                          | The client’s confirmation, or request for another date                                                                                                         |
 
 ### Quotations
 
@@ -868,7 +1091,7 @@ These small reference tables carry over as they are:
 
 - Brands with their facts and social links, and the website’s finished projects
 - Stone types, finishes, edge profiles, sizes, thicknesses and furniture types
-- Services, service types, applications, and the questions each service asks
+- Services, service types, applications, the questions each service asks, the choices library and which services each choice is offered for
 - The Philippine regions, provinces, cities, barangays and postal codes
 
 ### Calculated, not stored

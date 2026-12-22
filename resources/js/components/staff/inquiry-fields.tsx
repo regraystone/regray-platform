@@ -1,6 +1,10 @@
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { emptyProject, ProjectFields } from '@/components/staff/project-fields';
+import {
+    emptyProject,
+    ProjectFields,
+    servicesOf,
+} from '@/components/staff/project-fields';
 import type {
     Project,
     ProjectOptions,
@@ -32,6 +36,16 @@ export type InquiryOptions = ProjectOptions & {
     propertyTypes: Option[];
     deliveryMethods: Option[];
     today: string;
+    /** The latest date they may ask for. */
+    latest: string;
+};
+
+/** A date some days after another, as the date field takes it. */
+const daysAfter = (date: string, days: number) => {
+    const day = new Date(`${date}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + days);
+
+    return day.toISOString().slice(0, 10);
 };
 
 export const emptyAddress: SiteAddress = {
@@ -77,6 +91,27 @@ export function InquiryFields({
     children?: ReactNode;
 }) {
     const { projects } = values;
+    const picked = projects.map((project) =>
+        servicesOf(project, options.services),
+    );
+    const services = picked.flatMap(({ service }) =>
+        service ? [service] : [],
+    );
+    const asksProperty = services.some((service) => service.asks_property_type);
+    const asksMethod = services.some((service) => !service.is_installed);
+    const installs = services.some((service) => service.is_installed);
+    const needsAddress =
+        installs || (asksMethod && values.delivery_method === 'delivery');
+    const leadDays = Math.max(
+        0,
+        ...picked.flatMap(({ service, application }) =>
+            [service, application].map((one) => one?.lead_days ?? 0),
+        ),
+    );
+    const earliest = daysAfter(options.today, leadDays);
+    const notes = (key: 'delivery_note' | 'schedule_note') => [
+        ...new Set(services.flatMap((service) => service[key] ?? [])),
+    ];
 
     /** Takes away the errors of fields that were just changed. */
     const clear = (prefix: string, changes: object) => {
@@ -140,59 +175,12 @@ export function InquiryFields({
                     below.
                 </p>
             )}
-            <Panel
-                title="The inquiry"
-                bodyClassName="grid gap-4 p-4 lg:grid-cols-2 lg:p-5"
-            >
-                {children}
-                {choice(
-                    'property_type',
-                    'Property type',
-                    options.propertyTypes,
-                )}
-                {choice(
-                    'delivery_method',
-                    'How they get it',
-                    options.deliveryMethods,
-                )}
-                <Field
-                    id="target_date"
-                    label="Target date"
-                    optional
-                    error={errors.target_date}
+            {children && (
+                <Panel
+                    title="The inquiry"
+                    bodyClassName="grid gap-4 p-4 lg:grid-cols-2 lg:p-5"
                 >
-                    <input
-                        id="target_date"
-                        type="date"
-                        min={
-                            values.target_date !== '' &&
-                            values.target_date < options.today
-                                ? values.target_date
-                                : options.today
-                        }
-                        value={values.target_date}
-                        onChange={(event) => {
-                            const { value } = event.target;
-                            onChange(() => ({ target_date: value }));
-                        }}
-                        className={inputClass}
-                    />
-                </Field>
-            </Panel>
-
-            {values.delivery_method === 'delivery' && (
-                <Panel title="Site address" bodyClassName="p-4 lg:p-5">
-                    <SiteAddressFields
-                        value={values.address}
-                        initialCity={city}
-                        onChange={(changes) => {
-                            clear('address', changes);
-                            onChange((current) => ({
-                                address: { ...current.address, ...changes },
-                            }));
-                        }}
-                        errors={errors}
-                    />
+                    {children}
                 </Panel>
             )}
 
@@ -243,6 +231,82 @@ export function InquiryFields({
                     </StaffButton>
                 )}
             </div>
+            <Panel
+                title="Where and when"
+                bodyClassName="grid gap-4 p-4 lg:grid-cols-2 lg:p-5"
+            >
+                {asksProperty &&
+                    choice(
+                        'property_type',
+                        'Residential or commercial?',
+                        options.propertyTypes,
+                    )}
+                <Field
+                    id="target_date"
+                    label="When do they need it?"
+                    hint={notes('schedule_note').join(' ') || undefined}
+                    error={errors.target_date}
+                >
+                    <input
+                        id="target_date"
+                        type="date"
+                        required
+                        min={
+                            values.target_date !== '' &&
+                            values.target_date < earliest
+                                ? values.target_date
+                                : earliest
+                        }
+                        max={options.latest}
+                        value={values.target_date}
+                        onChange={(event) => {
+                            const { value } = event.target;
+                            onChange(() => ({ target_date: value }));
+                        }}
+                        aria-invalid={!!errors.target_date}
+                        className={inputClass}
+                    />
+                </Field>
+                {asksMethod && (
+                    <div className="flex flex-col gap-1.5">
+                        {choice(
+                            'delivery_method',
+                            'How would they like to get it?',
+                            options.deliveryMethods,
+                        )}
+                        {values.delivery_method === 'delivery' &&
+                            notes('delivery_note').map((note) => (
+                                <p
+                                    key={note}
+                                    className="text-[13px] text-quiet"
+                                >
+                                    {note}
+                                </p>
+                            ))}
+                    </div>
+                )}
+            </Panel>
+
+            {needsAddress && (
+                <Panel
+                    title={
+                        installs ? 'Installation address' : 'Delivery address'
+                    }
+                    bodyClassName="p-4 lg:p-5"
+                >
+                    <SiteAddressFields
+                        value={values.address}
+                        initialCity={city}
+                        onChange={(changes) => {
+                            clear('address', changes);
+                            onChange((current) => ({
+                                address: { ...current.address, ...changes },
+                            }));
+                        }}
+                        errors={errors}
+                    />
+                </Panel>
+            )}
         </>
     );
 }

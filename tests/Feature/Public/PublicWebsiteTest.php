@@ -4,8 +4,10 @@ use App\Enums\LegalDocumentType;
 use App\Enums\ProductType;
 use App\Models\Brand;
 use App\Models\FinishedProject;
+use App\Models\FurnitureType;
 use App\Models\LegalDocument;
 use App\Models\Product;
+use App\Models\StoneType;
 use App\Models\User;
 use Database\Seeders\CatalogSeeder;
 use Database\Seeders\LegalDocumentSeeder;
@@ -143,4 +145,43 @@ test('an unknown page shows the custom not found page', function () {
 
 test('an unknown url asked for as json gets a json 404', function () {
     $this->getJson('/no-such-page')->assertNotFound()->assertJsonStructure(['message']);
+});
+
+test('a brand lists its stones first, then its furniture, each by name, a page at a time', function () {
+    $stones = Product::query()->whereRelation('brand', 'slug', 'regray-stone')->shown()->where('type', ProductType::Stone)->count();
+    $furniture = Product::query()->whereRelation('brand', 'slug', 'regray-stone')->shown()->where('type', ProductType::Furniture)->count();
+    $lastPage = (int) ceil(($stones + $furniture) / 24);
+
+    $this->get('/brands/regray-stone')->assertInertia(fn (Assert $page) => $page
+        ->has('products.data', 24)
+        ->where('products.data', fn ($products) => collect($products)->every(fn (array $product): bool => $product['kind'] === 'stone')
+            && collect($products)->pluck('name')->map(fn (string $name): string => strtolower($name))->all() === collect($products)->pluck('name')->map(fn (string $name): string => strtolower($name))->sort()->values()->all())
+        ->where('stoneTypes', StoneType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name')->all())
+        ->where('furnitureTypes', FurnitureType::query()->orderBy('sort_order')->orderBy('name')->pluck('name')->all()));
+
+    $this->get("/brands/regray-stone?page={$lastPage}")->assertInertia(fn (Assert $page) => $page
+        ->where('products.data', fn ($products) => collect($products)->pluck('kind')->take(-$furniture)->unique()->values()->all() === ['furniture']));
+});
+
+test('a brand’s collection is filtered by category, type and search on the server', function () {
+    $onyx = Product::query()->whereRelation('brand', 'slug', 'regray-stone')->shown()->whereRelation('stone.stoneType', 'name', 'Onyx')->count();
+
+    $this->get('/brands/regray-stone?collection=stones&category=Onyx')->assertInertia(fn (Assert $page) => $page
+        ->has('products.data', $onyx)
+        ->where('products.data', fn ($products) => collect($products)->every(fn (array $product): bool => $product['category'] === 'Onyx')));
+
+    $this->get('/brands/regray-stone?collection=furniture')->assertInertia(fn (Assert $page) => $page
+        ->where('products.data', fn ($products) => collect($products)->isNotEmpty() && collect($products)->every(fn (array $product): bool => $product['kind'] === 'furniture')));
+
+    // A stone page's "Onyx" link sends only the type.
+    $this->get('/brands/regray-stone?category=Onyx')->assertInertia(fn (Assert $page) => $page
+        ->where('filters', ['collection' => 'stones', 'category' => 'Onyx', 'search' => null])
+        ->has('products.data', $onyx));
+
+    $this->get('/brands/regray-stone?search=ONYX')->assertInertia(fn (Assert $page) => $page
+        ->has('products.data', min($onyx, 24)));
+
+    $this->get('/brands/regray-stone?collection=everything&search=%25')->assertInertia(fn (Assert $page) => $page
+        ->where('filters.collection', 'all')
+        ->has('products.data', 0));
 });

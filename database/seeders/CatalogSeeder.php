@@ -50,8 +50,8 @@ class CatalogSeeder extends Seeder
                 'tagline' => $data['tagline'],
                 'description' => $data['description'],
                 'website_url' => $data['website_url'],
-                'logo_file_id' => $this->file($data['logo'])->id,
-                'cover_file_id' => $data['cover'] ? $this->file($data['cover'])->id : null,
+                'logo_file_id' => self::file($data['logo'])->id,
+                'cover_file_id' => $data['cover'] ? self::file($data['cover'])->id : null,
                 'is_active' => true,
                 'sort_order' => $order,
             ]);
@@ -84,7 +84,7 @@ class CatalogSeeder extends Seeder
             foreach ($this->data($file) as $order => $data) {
                 $model::query()->updateOrCreate(['name' => $data['name']], [
                     'description' => $data['description'],
-                    'image_file_id' => $data['image'] ? $this->file($data['image'])->id : null,
+                    'image_file_id' => $data['image'] ? self::file($data['image'])->id : null,
                     'is_advisory' => $data['is_advisory'],
                     'is_active' => true,
                     'sort_order' => $order,
@@ -96,7 +96,7 @@ class CatalogSeeder extends Seeder
             $type = StoneType::query()->updateOrCreate(['slug' => $data['slug']], [
                 'name' => $data['name'],
                 'description' => $data['description'],
-                'image_file_id' => $data['image'] ? $this->file($data['image'])->id : null,
+                'image_file_id' => $data['image'] ? self::file($data['image'])->id : null,
                 'is_backlit' => $data['is_backlit'],
                 'is_active' => true,
                 'sort_order' => $order,
@@ -180,7 +180,7 @@ class CatalogSeeder extends Seeder
         foreach ($this->data('project_categories') as $order => $data) {
             ProjectCategory::query()->updateOrCreate(['slug' => $data['slug']], [
                 'name' => $data['name'],
-                'image_file_id' => $data['image'] ? $this->file($data['image'])->id : null,
+                'image_file_id' => $data['image'] ? self::file($data['image'])->id : null,
                 'sort_order' => $order,
             ]);
         }
@@ -195,14 +195,14 @@ class CatalogSeeder extends Seeder
                 'completed_year' => $data['year'],
                 'location' => $data['location'],
                 'overview' => $data['overview'],
-                'cover_file_id' => $this->file($data['cover'])->id,
+                'cover_file_id' => self::file($data['cover'])->id,
                 'published_at' => now()->startOfDay()->subDays(count($projects) - $i),
             ]);
 
             $project->images()->delete();
 
             foreach ($data['images'] as $position => $path) {
-                $project->images()->create(['file_id' => $this->file($path)->id, 'position' => $position]);
+                $project->images()->create(['file_id' => self::file($path)->id, 'position' => $position]);
             }
 
             $project->categories()->sync(
@@ -234,7 +234,7 @@ class CatalogSeeder extends Seeder
         $product->specs()->delete();
 
         foreach ($data['images'] as $position => $path) {
-            $product->images()->create(['file_id' => $this->file($path)->id, 'position' => $position]);
+            $product->images()->create(['file_id' => self::file($path)->id, 'position' => $position]);
         }
 
         foreach ($data['specs'] ?? [] as $position => $spec) {
@@ -245,7 +245,7 @@ class CatalogSeeder extends Seeder
     }
 
     /** The file row of a committed catalog photo on the public disk. */
-    private function file(string $path): File
+    public static function file(string $path): File
     {
         $disk = Storage::disk('public');
 

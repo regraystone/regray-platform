@@ -359,9 +359,7 @@ class QuotationService
     private function line(InquiryProject $project, InquiryItem $item): array
     {
         // A stone with its size is priced by area, and anything else by the piece.
-        $area = $item->product->type->value === 'stone' && $item->width !== null && $item->length !== null
-            ? round((float) $item->width * (float) $item->length * $item->quantity / 10_000, 2)
-            : 0;
+        $area = $item->product->type->value === 'stone' ? $item->squareMetres() : 0;
 
         return [
             'inquiry_project_id' => $project->id,
@@ -370,7 +368,7 @@ class QuotationService
             'name' => $item->product->name,
             'details' => $item->details() ?: null,
             'unit' => $area > 0 ? QuotationUnit::SquareMetre : QuotationUnit::Piece,
-            'quantity' => $area > 0 ? $area : $item->quantity,
+            'quantity' => $area > 0 ? $area : ($item->quantity ?? 1),
         ];
     }
 

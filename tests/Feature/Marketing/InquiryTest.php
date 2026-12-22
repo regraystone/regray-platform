@@ -34,11 +34,12 @@ beforeEach(function () {
         'source' => 'phone',
         'property_type' => 'commercial',
         'delivery_method' => 'delivery',
-        'target_date' => '',
+        'target_date' => now()->addWeek()->format('Y-m-d'),
         'address' => ['barangay_code' => '137602002', 'postal_code' => '1209', 'street' => 'Jupiter Street', 'contact_name' => 'Ramil Ong', 'contact_phone' => '0917 555 0126'],
         'projects' => [[
             'name' => 'Office pantry counter',
             'service_id' => ($this->service)('slab-supply-only'),
+            'brand_no_preference' => '1',
             'wants_stone_advice' => '1',
             'notes' => 'Easy to clean.',
         ]],
