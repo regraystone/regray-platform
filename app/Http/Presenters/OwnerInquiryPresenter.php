@@ -38,39 +38,62 @@ class OwnerInquiryPresenter
     }
 
     /**
-     * How far it is. Needs what SalesInquiryPresenter::of() does.
+     * How far it is. Needs what SalesInquiryPresenter::of() does. Accounting
+     * reads it too, without what waits for the Owner.
      *
      * @return array<string, mixed>
      */
-    public static function progress(Inquiry $inquiry): array
+    public static function progress(Inquiry $inquiry, bool $forOwner = true): array
     {
         $sales = SalesInquiryPresenter::of($inquiry);
+        $review = $forOwner ? self::review($inquiry) : null;
 
         return [
-            'next' => $sales['next']['text'],
+            'sent' => $sales['sent'],
+            'badges' => $sales['update']['badges'],
+            'facts' => $sales['facts'],
+            'next' => $review === null
+                ? [...$sales['next'], 'mine' => false, 'visit' => null]
+                : [
+                    ...$sales['next'],
+                    'title' => $review['title'],
+                    'text' => $review['text'],
+                    'mine' => true,
+                    'visit' => null,
+                ],
             'steps' => $sales['steps'],
-            'banner' => $sales['banner'],
-            'review' => self::review($inquiry),
+            'review' => $review,
             'payments' => $sales['payments'],
-            'quotations' => $sales['quotations'],
-            'visits' => array_map(fn (array $visit): array => [...$visit, 'can_mark' => false, 'can_change' => false], $sales['visits']),
+            'quotations' => array_map(fn (array $quotation): array => [...$quotation, 'withdraw' => null], $sales['quotations']),
+            'breakdown' => $sales['breakdown'],
+            'documents' => $sales['documents'],
         ];
     }
 
     /**
      * The quotation or refund that waits for the Owner.
      *
-     * @return array{url: string, title: string, button: string}|null
+     * @return array{url: string, title: string, text: string, button: string}|null
      */
     private static function review(Inquiry $inquiry): ?array
     {
         $latest = $inquiry->latestQuotation();
-
         $refund = $inquiry->refunds->firstWhere('decision', null);
+        $shown = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
 
         return match (true) {
-            $refund !== null => ['url' => route('owner.refunds.show', $refund, absolute: false), 'title' => 'A refund of '.Money::pesos($refund->amount).' waits for your approval.', 'button' => 'Review refund'],
-            $latest?->state() === QuotationState::Waiting => ['url' => route('owner.approvals.show', $latest, absolute: false), 'title' => "Quotation {$latest->name()} waits for your approval.", 'button' => "Review {$latest->name()}"],
+            $refund !== null => [
+                'url' => route('owner.refunds.show', $refund, absolute: false),
+                'title' => 'A refund of '.Money::pesos($refund->amount).' waits for your approval.',
+                'text' => (string) $refund->reason,
+                'button' => 'Review refund',
+            ],
+            $latest?->state() === QuotationState::Waiting => [
+                'url' => route('owner.approvals.show', $latest, absolute: false),
+                'title' => "Quotation {$latest->name()} waits for your approval.",
+                'text' => $shown === null ? 'The client sees it once it is approved.' : "The client still sees {$shown->name()} until then.",
+                'button' => "Review {$latest->name()}",
+            ],
             default => null,
         };
     }

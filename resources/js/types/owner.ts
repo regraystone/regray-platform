@@ -60,7 +60,12 @@ export type RefundDetail = ApprovalCard & {
 };
 
 /** What waits for the Owner about an inquiry. */
-export type Review = { url: string; title: string; button: string };
+export type Review = {
+    url: string;
+    title: string;
+    text: string;
+    button: string;
+};
 
 export type Backup = {
     id: number;

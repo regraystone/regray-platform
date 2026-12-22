@@ -6,6 +6,7 @@ import {
     PenLine,
     RefreshCw,
     Stamp,
+    Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Details } from '@/components/staff/details';
@@ -55,16 +56,21 @@ export function ProjectPanel({
                         >
                             <div>
                                 <p className="font-semibold">{item.name}</p>
-                                {item.details && (
-                                    <p className="text-[13px] text-quiet">
-                                        {item.details}
+                                {item.answers.map((line) => (
+                                    <p
+                                        key={line}
+                                        className="text-[13px] text-quiet"
+                                    >
+                                        {line}
                                     </p>
-                                )}
+                                ))}
                             </div>
-                            <p className="shrink-0">
-                                {item.quantity}{' '}
-                                {item.quantity === 1 ? 'piece' : 'pieces'}
-                            </p>
+                            {item.quantity !== null && (
+                                <p className="shrink-0">
+                                    {item.quantity}{' '}
+                                    {item.quantity === 1 ? 'piece' : 'pieces'}
+                                </p>
+                            )}
                         </li>
                     ))}
                 </ul>
@@ -95,10 +101,11 @@ export function siteRows(inquiry: InquiryDetail): [string, string | null][] {
     ];
 }
 
-const icons: Record<string, typeof Check> = {
+export const historyIcons: Record<string, typeof Check> = {
     status: RefreshCw,
     approval: Check,
     quotation: Stamp,
+    payment: Wallet,
     schedule: Calendar,
     inquiry: PenLine,
     file: FileText,
@@ -176,7 +183,7 @@ export function HistoryPanel({
 }
 
 function HistoryRow({ entry }: { entry: HistoryEntry }) {
-    const Icon = icons[entry.kind] ?? PenLine;
+    const Icon = historyIcons[entry.kind] ?? PenLine;
 
     return (
         <li className="flex gap-3.5 py-4">
@@ -198,38 +205,45 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
                         {entry.reason}
                     </p>
                 )}
-                {entry.changes.length > 0 && (
-                    <details className="mt-1 text-[13px]">
-                        <summary className="cursor-pointer py-1 font-semibold underline underline-offset-4">
-                            See what changed
-                        </summary>
-                        <dl className="mt-1 flex flex-col gap-2.5">
-                            {entry.changes.map((change, index) => (
-                                <div
-                                    key={index}
-                                    className="rounded-md bg-neutral-100 px-3 py-2"
-                                >
-                                    <dt className="font-semibold">
-                                        {change.label}
-                                    </dt>
-                                    <dd>
-                                        <span className="text-quiet">
-                                            Before:
-                                        </span>{' '}
-                                        {change.old ?? 'Nothing'}
-                                    </dd>
-                                    <dd>
-                                        <span className="text-quiet">
-                                            After:
-                                        </span>{' '}
-                                        {change.new ?? 'Nothing'}
-                                    </dd>
-                                </div>
-                            ))}
-                        </dl>
-                    </details>
-                )}
+                <HistoryChanges changes={entry.changes} />
             </div>
         </li>
+    );
+}
+
+/** What an edit changed, from what to what. */
+export function HistoryChanges({
+    changes,
+}: {
+    changes: HistoryEntry['changes'];
+}) {
+    if (changes.length === 0) {
+        return null;
+    }
+
+    return (
+        <details className="mt-1 text-[13px]">
+            <summary className="cursor-pointer py-1 font-semibold underline underline-offset-4">
+                See what changed
+            </summary>
+            <dl className="mt-1 flex flex-col gap-2.5">
+                {changes.map((change, index) => (
+                    <div
+                        key={index}
+                        className="rounded-md bg-neutral-100 px-3 py-2"
+                    >
+                        <dt className="font-semibold">{change.label}</dt>
+                        <dd>
+                            <span className="text-quiet">Before:</span>{' '}
+                            {change.old ?? 'Nothing'}
+                        </dd>
+                        <dd>
+                            <span className="text-quiet">After:</span>{' '}
+                            {change.new ?? 'Nothing'}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+        </details>
     );
 }

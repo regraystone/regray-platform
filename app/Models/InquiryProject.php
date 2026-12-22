@@ -66,7 +66,7 @@ class InquiryProject extends Model
     /** @return HasMany<InquiryItem, $this> */
     public function items(): HasMany
     {
-        return $this->hasMany(InquiryItem::class);
+        return $this->hasMany(InquiryItem::class)->orderBy('position')->orderBy('id');
     }
 
     /** @return HasMany<InquiryAnswer, $this> */

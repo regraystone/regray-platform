@@ -2,57 +2,268 @@
 
 namespace App\Http\Presenters;
 
+use App\Enums\ContactType;
+use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
+use App\Enums\QuotationResponseDecision;
+use App\Enums\QuotationSource;
 use App\Enums\QuotationState;
 use App\Enums\Role;
 use App\Enums\SiteVisitState;
+use App\Models\File;
 use App\Models\Inquiry;
+use App\Models\InquiryProject;
 use App\Models\InquiryStatusHistory;
+use App\Models\Payment;
+use App\Models\PaymentRequest;
 use App\Models\Quotation;
+use App\Models\Refund;
+use App\Models\RefundPayment;
 use App\Models\SiteVisit;
+use App\Models\User;
+use App\Services\ApprovalBackups;
+use App\Services\PrivateFiles;
 use App\Services\QuotationService;
 use App\Services\RefundService;
 use App\Services\SiteVisitService;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\PaymentLedger;
+use App\Support\PhoneNumber;
+use App\Support\QuotationTotals;
 use App\Support\SalesStep;
+use Illuminate\Support\Str;
 
 /** What the sales person's page of an inquiry adds: how far it is, and what they can do now. */
 class SalesInquiryPresenter
 {
+    /** The pages of an inquiry, by their name in the address. */
+    private const array TABS = ['overview', 'projects', 'quotations', 'payments', 'documents', 'activity'];
+
     /** What it reads besides InquiryPresenter::DETAIL and SalesWork::STEP. */
-    public const array MORE = ['quotations.drawings', 'quotations.letters', 'quotations.createdBy', 'quotations.approval.decidedBy', 'siteVisits.bookedBy', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE];
+    public const array MORE = [
+        'quotations.drawings.uploader', 'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
+        'projects.files.uploader', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE,
+        'paymentRequests.billingFile.uploader', 'paymentRequests.payments.receipt.uploader', 'paymentRequests.payments.invoice.uploader', 'refunds.payments.proof.uploader',
+    ];
+
+    /** What row() reads besides SalesWork::STEP. */
+    public const array ROW = ['client.contacts', 'conversation', ...PaymentLedger::LOAD];
+
+    /** The target date is close from this many days before it. */
+    private const int DUE_SOON_DAYS = 7;
+
+    /** The page to open, or the first one when the address has no such page. */
+    public static function tab(mixed $asked): string
+    {
+        return in_array($asked, self::TABS, true) ? $asked : self::TABS[0];
+    }
 
     /** @return array<string, mixed> */
     public static function of(Inquiry $inquiry): array
     {
-        $step = SalesStep::of($inquiry);
         $latest = $inquiry->latestQuotation();
+        // The owner's backup is told instead, while there is one.
+        $owners = $latest?->state() === QuotationState::Waiting
+            ? app(ApprovalBackups::class)->approversOf($latest)->pluck('name')
+            : User::role(Role::Owner->value)->active()->limit(2)->pluck('name');
+        // With more than one owner, any of them can decide.
+        $owner = $owners->count() === 1 ? $owners->first() : 'The owner';
 
         return [
-            'next' => ['text' => $step->text, 'mine' => $step->isMine],
-            'steps' => self::steps($inquiry),
-            'banner' => self::banner($inquiry, $latest),
-            'actions' => self::actions($inquiry),
+            'sent' => LocalTime::from($inquiry->created_at)->format('M j, Y'),
+            'facts' => self::facts($inquiry, $latest),
+            'next' => self::next($inquiry, $latest, $owner),
+            'steps' => self::steps($inquiry, $owner),
+            'update' => self::update($inquiry),
             'quote' => self::quote($inquiry, $latest),
             'payments' => PaymentPresenter::money($inquiry),
             'quotations' => array_values($inquiry->quotations->map(fn (Quotation $quotation): array => QuotationPresenter::summary($quotation))->all()),
-            'visits' => array_values($inquiry->siteVisits->map(fn (SiteVisit $visit): array => self::visit($visit))->all()),
+            'breakdown' => $latest === null ? null : QuotationPresenter::breakdown($latest),
+            'documents' => self::documents($inquiry),
             'can_visit' => in_array($inquiry->status, InquiryStatus::inNegotiation(), true) && ! $inquiry->siteVisits->contains(fn (SiteVisit $visit): bool => SiteVisitService::isOpen($visit)),
         ];
     }
 
     /**
-     * The eight steps from a qualified lead to a completed order.
+     * An inquiry in the sales person's list, with what its menu offers.
      *
-     * @return list<array{label: string, state: string, note: string}>
+     * @return array<string, mixed>
      */
-    private static function steps(Inquiry $inquiry): array
+    public static function row(Inquiry $inquiry, User $user): array
+    {
+        $phone = $inquiry->client->contact(ContactType::Phone);
+
+        return [
+            'reference' => $inquiry->reference,
+            'title' => $inquiry->title(),
+            'client' => $inquiry->client->full_name,
+            'contact' => $phone === null ? null : PhoneNumber::display($phone),
+            'date' => LocalTime::from($inquiry->created_at)->format('M j, Y'),
+            'due' => self::due($inquiry),
+            'update' => self::update($inquiry),
+            'can_edit' => $user->can('edit', $inquiry),
+            'chat_id' => $inquiry->conversation?->id,
+        ];
+    }
+
+    /**
+     * The inquiry status, and the payment status beside it once the client has
+     * approved a quotation.
+     *
+     * @return list<array{label: string, tone: string}>
+     */
+    private static function badges(Inquiry $inquiry): array
+    {
+        $isPaying = in_array($inquiry->status, InquiryStatus::payments(), true);
+
+        return array_map(
+            fn (InquiryStatus $status): array => ['label' => $status->label(), 'tone' => $status->tone()],
+            array_filter([$isPaying ? InquiryStatus::Quoted : $inquiry->status, $inquiry->paymentStatus()]),
+        );
+    }
+
+    /**
+     * How close the target date is, while the inquiry is open.
+     *
+     * @return array{label: string, tone: string, note: string}|null
+     */
+    private static function due(Inquiry $inquiry): ?array
+    {
+        if ($inquiry->target_date === null || ! in_array($inquiry->status, InquiryStatus::open(), true)) {
+            return null;
+        }
+
+        $days = (int) LocalTime::now()->startOfDay()->diffInDays(LocalTime::parse($inquiry->target_date->format('Y-m-d')));
+        $count = abs($days).' '.Str::plural('day', abs($days));
+
+        return match (true) {
+            $days < 0 => ['label' => 'Overdue', 'tone' => 'rose', 'note' => "{$count} late"],
+            $days <= self::DUE_SOON_DAYS => ['label' => 'Due soon', 'tone' => 'amber', 'note' => $days === 0 ? 'Today' : "{$count} left"],
+            default => ['label' => 'On track', 'tone' => 'green', 'note' => "{$count} left"],
+        };
+    }
+
+    /**
+     * The four figures at the top of the page.
+     *
+     * @return list<array{label: string, value: string, note: string, badge: array<string, string>|null}>
+     */
+    private static function facts(Inquiry $inquiry, ?Quotation $latest): array
+    {
+        $fact = fn (string $label, string $value, string $note, ?array $badge = null): array => ['label' => $label, 'value' => $value, 'note' => $note, 'badge' => $badge];
+        $due = self::due($inquiry);
+        $visit = $inquiry->siteVisits->first(fn (SiteVisit $visit): bool => $visit->state() !== SiteVisitState::Cancelled);
+        $when = $visit === null ? '' : self::when($visit);
+        $draftsman = $inquiry->assigned(Role::Draftsman)?->name;
+        $with = $draftsman === null ? '' : "With {$draftsman}";
+        $status = $inquiry->status === InquiryStatus::OnHold ? $inquiry->statusBefore(InquiryStatus::OnHold) : $inquiry->status;
+
+        return [
+            $latest === null
+                ? $fact('Quotation total', 'None yet', 'R1 is not started')
+                : $fact('Quotation total', Money::pesos($latest->total), "{$latest->name()}, ".($latest->state() === QuotationState::Waiting ? 'waiting for the owner' : lcfirst($latest->state()->label()))),
+            $latest?->initial_payment_value === null
+                ? $fact('Initial payment', 'None yet', 'Set in the quotation')
+                : $fact('Initial payment', Money::pesos(Money::decimal(QuotationTotals::of($latest)->initial)), $latest->initial_payment_type === InitialPaymentType::Percent ? QuotationPresenter::initial($latest).' of the total' : 'A fixed amount'),
+            $inquiry->target_date === null
+                ? $fact('Target date', 'Not set', 'The client gave no date')
+                : $fact('Target date', $inquiry->target_date->format('M j, Y'), $due['note'] ?? '', $due === null ? null : ['label' => $due['label'], 'tone' => $due['tone']]),
+            match ($visit?->state()) {
+                null => $fact('Site visit', 'None', in_array($status, [InquiryStatus::Pending, ...InquiryStatus::inNegotiation()], true) ? 'If one is needed' : 'Not needed'),
+                SiteVisitState::Visited => $fact('Site visit', 'Done '.LocalTime::shortDay($visit->starts_at), $with),
+                SiteVisitState::AnotherDate, SiteVisitState::Passed => $fact('Site visit', $visit->state()->label(), "Was {$when}"),
+                default => $fact('Site visit', $when, $visit->state()->label()),
+            },
+        ];
+    }
+
+    /**
+     * What happens next, and the site visit or quotation it is about.
+     *
+     * @return array{title: string, text: string, tone: string, mine: bool, visit: array{id: int, label: string}|null}
+     */
+    private static function next(Inquiry $inquiry, ?Quotation $latest, string $owner): array
+    {
+        $step = SalesStep::of($inquiry);
+        $state = $latest?->state();
+        $reason = fn (InquiryStatus $status): string => (string) $inquiry->statusHistory->last(fn (InquiryStatusHistory $row): bool => $row->status === $status)?->reason;
+        $visit = in_array($inquiry->status, [InquiryStatus::Negotiation, InquiryStatus::SiteVisited, InquiryStatus::ForRevision], true) ? $inquiry->siteVisits->first() : null;
+        $make = fn (string $title, string $text = '', string $tone = 'amber', ?string $button = null): array => [
+            'title' => $title,
+            'text' => $text,
+            'tone' => $tone,
+            'mine' => $step->isMine,
+            'visit' => $button === null || $visit === null ? null : ['id' => $visit->id, 'label' => $button],
+        ];
+
+        $closed = match ($inquiry->status) {
+            InquiryStatus::OnHold => $make('On hold.', $reason(InquiryStatus::OnHold), 'slate'),
+            InquiryStatus::Cancelled => $make('Cancelled.', $reason(InquiryStatus::Cancelled), 'rose'),
+            InquiryStatus::ForRefund => $make(...self::refund($inquiry)),
+            InquiryStatus::Completed => ($balance = PaymentLedger::of($inquiry)->balance()) > 0
+                ? $make('Completed.', 'The balance of '.Money::pesos(Money::decimal($balance)).' is still to be paid.')
+                : $make('Completed.', 'Nothing left to do.', 'green'),
+            default => null,
+        };
+
+        if ($closed !== null) {
+            return $closed;
+        }
+
+        $aboutVisit = $visit === null ? null : match ($visit->state()) {
+            SiteVisitState::Waiting => $make("{$step->text}.", self::when($visit).'.', button: 'Open the visit'),
+            SiteVisitState::AnotherDate => $make("{$step->text}.", (string) $visit->response?->reason, button: 'Change date'),
+            SiteVisitState::Passed => $make("{$step->text}.", 'The client did not confirm it in time.', button: 'Change date'),
+            SiteVisitState::Confirmed => $visit->canBeMarkedVisited()
+                ? $make("{$step->text}.", 'It started '.LocalTime::since($visit->starts_at).' at '.LocalTime::clock($visit->starts_at).'.', button: 'Mark the visit')
+                : $make("{$step->text}.", 'The client confirmed '.LocalTime::clock($visit->starts_at).'.', button: 'Open the visit'),
+            default => null,
+        };
+
+        return $aboutVisit ?? match (true) {
+            $latest === null => $make("{$step->text}."),
+            $state === QuotationState::Waiting => $make("The owner approves {$latest->name()}.", 'You are told as soon as '.($owner === 'The owner' ? 'the owner' : $owner).' approves or returns it.'),
+            $state === QuotationState::Returned => $make(($latest->approval?->decidedBy->name ?? 'The owner')." returned {$latest->name()}.", (string) $latest->approval?->reason, 'rose'),
+            $state === QuotationState::ChangesAsked => $make("The client asked for changes to {$latest->name()}.", (string) $latest->response?->reason),
+            // Sales moved it to For revision, for what the client said in the chat.
+            $inquiry->status === InquiryStatus::ForRevision && $state === QuotationState::WithClient => $make("The client asked for changes to {$latest->name()}.", $reason(InquiryStatus::ForRevision)),
+            $state === QuotationState::Expired => $make("{$latest->name()} has expired.", 'The client can no longer approve it. Send a new revision.', 'rose'),
+            $state === QuotationState::WithClient && $latest->valid_until !== null => $make("{$step->text}.", "{$latest->name()} is valid until {$latest->valid_until->format('M j, Y')}."),
+            default => $make("{$step->text}."),
+        };
+    }
+
+    /** @return array{title: string, text: string} */
+    private static function refund(Inquiry $inquiry): array
+    {
+        $refund = $inquiry->refunds->last();
+        $amount = $refund === null ? '' : Money::pesos($refund->amount);
+
+        return $refund?->decision === null
+            ? ['title' => "Waiting for the owner to approve a refund of {$amount}.", 'text' => (string) $refund?->reason]
+            : ['title' => "The refund of {$amount} is approved.", 'text' => 'Accounting pays it, and then the inquiry is cancelled.'];
+    }
+
+    /**
+     * The eight steps from a qualified lead to a completed order, with who
+     * does each one and when it was done.
+     *
+     * @return list<array{label: string, who: string, when: string, state: string}>
+     */
+    private static function steps(Inquiry $inquiry, string $owner): array
     {
         $status = $inquiry->status === InquiryStatus::OnHold ? $inquiry->statusBefore(InquiryStatus::OnHold) : $inquiry->status;
         $visited = $inquiry->statusHistory->first(fn (InquiryStatusHistory $row): bool => $row->status === InquiryStatus::SiteVisited);
         $latest = $inquiry->latestQuotation();
+        $approved = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
+        $accepted = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
+        $visit = $inquiry->siteVisits->first();
+        // The first money that counted.
+        $paid = $inquiry->paymentRequests
+            ->flatMap(fn (PaymentRequest $request) => $request->payments)
+            ->filter(fn (Payment $payment): bool => $payment->confirmed_at !== null && (float) $payment->amount > 0)
+            ->min('confirmed_at');
 
         $current = match ($status) {
             InquiryStatus::Pending => 0,
@@ -67,76 +278,109 @@ class SalesInquiryPresenter
             default => 6,
         };
 
-        $decided = $inquiry->decision === null ? '' : self::firstName($inquiry->decision->decidedBy?->name).', '.LocalTime::shortDay($inquiry->decision->decided_at);
-        $visit = $inquiry->siteVisits->first();
-
-        $notes = [
-            $decided ?: 'Marketing',
-            match (true) {
-                $visited !== null => LocalTime::shortDay($visited->changed_at),
-                $visit !== null && SiteVisitService::isOpen($visit) => LocalTime::shortDay($visit->starts_at).', '.lcfirst($visit->state()->label()),
-                $current > 1 => 'Not needed',
+        $steps = [
+            ['Qualified', ($inquiry->decision?->decidedBy === null ? '' : "{$inquiry->decision->decidedBy->name}, ").'Marketing', $inquiry->decision?->decided_at],
+            ['Site visited', match (true) {
+                $visited !== null => ($visited->changedBy === null ? '' : "{$visited->changedBy->name}, ").'Sales',
+                $visit !== null && SiteVisitService::isOpen($visit) => self::when($visit).', '.lcfirst($visit->state()->label()),
                 default => 'If one is needed',
-            },
-            $latest === null ? 'The owner' : "{$latest->name()} ".lcfirst($latest->state()->label()),
-            'The client',
-            'Accounting',
-            'Records',
-            'Operations',
-            'Project Coordinator',
+            }, $visited?->changed_at],
+            ['Owner approval', match (true) {
+                $latest?->state() === QuotationState::Waiting => "{$owner} is reading {$latest->name()}",
+                $current > 2 && $approved !== null => $approved->approval->decidedBy->name ?? $owner,
+                $latest !== null && $current === 2 => "{$latest->name()} ".lcfirst($latest->state()->label()),
+                default => $owner,
+            }, $approved?->approval?->decided_at],
+            ['Client approval', $inquiry->client->full_name, $accepted?->response?->responded_at],
+            ['Payment', 'Accounting', $paid],
+            ['Order check', 'Records Coordinator', null],
+            ['Operations', 'Operations', null],
+            ['Completed', 'Project Coordinator', null],
         ];
 
-        $steps = [];
+        return array_map(function (array $step, int $index) use ($current, $visited): array {
+            [$label, $who, $at] = $step;
 
-        foreach (['Qualified', 'Site visited', 'Owner approval', 'Client approval', 'Payment', 'Order check', 'Operations', 'Completed'] as $index => $label) {
-            $steps[] = [
+            $state = match (true) {
+                $current === -1 => $at === null ? 'locked' : 'done',
+                $index === 1 && $current > 1 && $visited === null => 'skipped',
+                $index < $current => 'done',
+                $index === $current => 'current',
+                default => 'locked',
+            };
+
+            return [
                 'label' => $label,
-                'state' => match (true) {
-                    $current === -1 => 'locked',
-                    $index === 1 && $current > 1 && $visited === null => 'skipped',
-                    $index < $current => 'done',
-                    $index === $current => 'current',
-                    default => 'locked',
+                'who' => $who,
+                'when' => match ($state) {
+                    'done' => $at === null ? 'Done' : LocalTime::shortDay($at),
+                    'current' => 'Now',
+                    'skipped' => 'not needed',
+                    default => 'not started',
                 },
-                'note' => $notes[$index],
+                'state' => $state,
             ];
-        }
-
-        return $steps;
+        }, $steps, array_keys($steps));
     }
 
-    /** @return array{title: string, text: string, tone: string, withdraw: int|null}|null */
-    private static function banner(Inquiry $inquiry, ?Quotation $latest): ?array
+    /**
+     * Every file of the inquiry: the quotations with their drawings, what the
+     * client sent, and the papers of each payment and refund.
+     *
+     * @return list<array{title: string, files: list<array<string, mixed>>}>
+     */
+    private static function documents(Inquiry $inquiry): array
     {
-        $make = fn (string $title, string $text, string $tone = 'amber', ?int $withdraw = null): array => ['title' => $title, 'text' => $text, 'tone' => $tone, 'withdraw' => $withdraw];
-        $shown = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
+        $file = fn (File $file, string $for, ?string $by, ?int $project = null): array => [
+            ...PrivateFiles::present($file),
+            'download_url' => PrivateFiles::link($file, download: true),
+            'for' => $for,
+            'by' => $file->uploader->name ?? $by,
+            'added' => ucfirst(LocalTime::since($file->created_at)),
+            'project_id' => $project,
+        ];
 
-        return match (true) {
-            $inquiry->status === InquiryStatus::OnHold => $make('On hold.', (string) $inquiry->statusHistory->firstWhere('status', InquiryStatus::OnHold)?->reason, 'slate'),
-            $inquiry->status === InquiryStatus::Cancelled => $make('Cancelled.', (string) $inquiry->statusHistory->firstWhere('status', InquiryStatus::Cancelled)?->reason, 'rose'),
-            $inquiry->status === InquiryStatus::ForRefund => $make(...self::refund($inquiry)),
-            $latest === null => null,
-            $latest->state() === QuotationState::Waiting => $make(
-                "Waiting for the owner to approve quotation {$latest->name()}.",
-                $shown === null ? 'The client sees it once it is approved.' : "The client still sees {$shown->name()} until then.",
-                withdraw: $latest->revision,
-            ),
-            $latest->state() === QuotationState::Returned => $make("{$latest->approval?->decidedBy?->name} returned {$latest->name()}.", (string) $latest->approval?->reason, 'rose'),
-            $latest->state() === QuotationState::ChangesAsked => $make("The client asked for changes to {$latest->name()}.", (string) $latest->response?->reason),
-            $latest->state() === QuotationState::Expired => $make("{$latest->name()} has expired.", 'The client can no longer approve it. Send a new revision.'),
-            default => null,
-        };
+        $quotations = $inquiry->quotations->flatMap(fn (Quotation $quotation): array => [
+            // The letter of a draft is not made yet.
+            ...($quotation->submitted_at === null && $quotation->source !== QuotationSource::Upload ? [] : $quotation->letters->take(1)->map(fn (File $letter): array => $file($letter, "Quotation {$quotation->name()}", $quotation->createdBy?->name))->all()),
+            ...$quotation->drawings->map(fn (File $drawing): array => $file($drawing, "Quotation {$quotation->name()}", $quotation->createdBy?->name))->all(),
+        ]);
+        $client = $inquiry->projects->flatMap(fn (InquiryProject $project): array => $project->files->map(fn (File $sent): array => $file($sent, $project->name, $inquiry->client->full_name, $project->id))->all());
+
+        $payments = $inquiry->paymentRequests->flatMap(fn (PaymentRequest $request): array => array_values(array_filter([
+            $request->cancelled_at === null ? $request->billingFile : null,
+            ...$request->payments->flatMap(fn (Payment $payment): array => [$payment->receipt, $payment->invoice])->all(),
+        ])))->map(fn (File $paper): array => $file($paper, 'Payments', null))
+            ->concat($inquiry->refunds->flatMap(fn (Refund $refund): array => array_values(array_filter($refund->payments->map(fn (RefundPayment $part): ?File => $part->proof)->all())))->map(fn (File $proof): array => $file($proof, 'Refund', null)));
+
+        return array_values(array_filter([
+            ['title' => 'Quotations', 'files' => array_values($quotations->all())],
+            ['title' => 'From the client', 'files' => array_values($client->all())],
+            ['title' => 'Payments', 'files' => array_values($payments->all())],
+        ], fn (array $group): bool => $group['files'] !== []));
     }
 
-    /** @return array{title: string, text: string} */
-    private static function refund(Inquiry $inquiry): array
+    /**
+     * The "Update status" modal: the statuses it has now, where Sales can move
+     * it, and why there is nowhere to move it.
+     *
+     * @return array{badges: list<array{label: string, tone: string}>, actions: list<array<string, mixed>>, why: string}
+     */
+    private static function update(Inquiry $inquiry): array
     {
-        $refund = $inquiry->refunds->last();
-        $amount = $refund === null ? '' : Money::pesos($refund->amount);
+        $latest = $inquiry->latestQuotation();
 
-        return $refund?->decision === null
-            ? ['title' => "Waiting for the owner to approve a refund of {$amount}.", 'text' => (string) $refund?->reason]
-            : ['title' => "The refund of {$amount} is approved.", 'text' => 'Accounting pays it, and then the inquiry is cancelled.'];
+        return [
+            'badges' => self::badges($inquiry),
+            'actions' => self::actions($inquiry),
+            'why' => match (true) {
+                $inquiry->status === InquiryStatus::Pending => 'Marketing has not qualified it yet.',
+                $inquiry->status === InquiryStatus::ForApproval && $latest?->state() === QuotationState::Returned => "The owner returned {$latest->name()}. The status changes when you submit it again.",
+                $inquiry->status === InquiryStatus::ForApproval && $latest !== null => "The owner is deciding on {$latest->name()}. Withdraw it first if the work has to pause.",
+                in_array($inquiry->status, [InquiryStatus::Completed, InquiryStatus::Cancelled], true) => 'It is closed.',
+                default => 'The system sets the next one when a step is finished.',
+            },
+        ];
     }
 
     /**
@@ -225,8 +469,8 @@ class SalesInquiryPresenter
         ];
     }
 
-    private static function firstName(?string $name): string
+    private static function when(SiteVisit $visit): string
     {
-        return explode(' ', $name ?? 'Marketing')[0];
+        return LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at);
     }
 }

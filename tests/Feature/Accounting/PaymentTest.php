@@ -19,6 +19,7 @@ use App\Support\PaymentLedger;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -186,6 +187,9 @@ test('the balance is asked for once the work is completed, and changes only the 
     expect($request->type)->toBe(PaymentRequestType::Balance)
         ->and($request->amount)->toBe('19891.20')
         ->and($request->dueOn()->format('Y-m-d'))->toBe(LocalTime::now()->addDays(7)->format('Y-m-d'));
+    $this->actingAs($this->carla)->get(route('accounting.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('progress.next.text', 'The balance of ₱19,891.20 is still to be paid.')
+        ->where('progress.steps.4.when', LocalTime::shortDay(now())));
 
     paidBy($this->inquiry, $this->carla);
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Completed)

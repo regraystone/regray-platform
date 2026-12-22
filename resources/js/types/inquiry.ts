@@ -35,6 +35,9 @@ export type InquiryDetail = {
         id: number;
         name: string;
         service: string;
+        service_name: string;
+        service_type: string;
+        used_for: string | null;
         wants_stone_advice: boolean;
         notes: string | null;
         photo: string | null;
@@ -44,7 +47,11 @@ export type InquiryDetail = {
             id: number;
             name: string;
             details: string;
-            quantity: number;
+            answers: string[];
+            /** Null when the service does not ask how many pieces. */
+            quantity: number | null;
+            photo: string | null;
+            is_furniture: boolean;
         }[];
         files: PrivateFile[];
     }[];
@@ -59,5 +66,8 @@ export type HistoryEntry = {
     reason: string | null;
     by: string;
     when: string;
+    /** "Today" or "Tuesday, Dec 15", and the time that day. */
+    day: string;
+    time: string;
     changes: { label: string; old: string | null; new: string | null }[];
 };

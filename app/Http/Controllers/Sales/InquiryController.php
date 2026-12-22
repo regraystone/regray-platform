@@ -7,7 +7,6 @@ use App\Exceptions\ActionBlocked;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\SalesInquiryPresenter;
-use App\Http\Requests\Sales\SiteVisitRequest;
 use App\Models\Inquiry;
 use App\Models\SiteVisit;
 use App\Queries\InquiryHistory;
@@ -34,18 +33,25 @@ class InquiryController extends Controller
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
 
+        $isPayment = in_array($status, InquiryStatus::payments(), true);
+        $options = fn (array $cases): array => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], array_values($cases));
+
         $inquiries = Inquiry::query()->assignedTo($user)
             ->when($search !== '', fn (Builder $query) => $query->search($search))
             // Completed and cancelled ones show only when asked for.
-            ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()));
+            ->when($status === null, fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()))
+            ->when($status !== null && $isPayment, fn (Builder $query) => $query->withPaymentStatus($status))
+            // Quoted stays beside the payment status until the order moves on.
+            ->when($status !== null && ! $isPayment, fn (Builder $query) => $query->whereIn('status', $status === InquiryStatus::Quoted ? [$status, ...InquiryStatus::payments()] : [$status]));
 
-        $rows = Paging::of($inquiries->with(SalesWork::STEP)->latest()->latest('id'));
+        $rows = Paging::of($inquiries->with([...SalesWork::STEP, ...SalesInquiryPresenter::ROW])->latest()->latest('id'));
 
         return Inertia::render('sales/inquiries', [
             'filters' => ['q' => $search, 'status' => $status?->value],
-            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
+            'statuses' => $options(array_filter([...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled], fn (InquiryStatus $case): bool => ! in_array($case, InquiryStatus::payments(), true))),
+            'payments' => $options(InquiryStatus::payments()),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => InquiryPresenter::salesRow($inquiry)),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => SalesInquiryPresenter::row($inquiry, $user)),
         ]);
     }
 
@@ -55,6 +61,7 @@ class InquiryController extends Controller
         $inquiry->load([...InquiryPresenter::DETAIL, ...SalesWork::STEP, ...SalesInquiryPresenter::MORE]);
 
         return Inertia::render('sales/inquiry', [
+            'tab' => SalesInquiryPresenter::tab($request->query('tab')),
             'inquiry' => InquiryPresenter::detail($inquiry),
             'sales' => SalesInquiryPresenter::of($inquiry),
             'can' => [
@@ -63,8 +70,6 @@ class InquiryController extends Controller
             ],
             'history' => $history->of($inquiry),
             'histories' => InquiryHistory::KINDS,
-            'times' => SiteVisitRequest::startTimes(),
-            'durations' => SiteVisitController::durations(),
         ]);
     }
 
@@ -75,9 +80,10 @@ class InquiryController extends Controller
 
         $data = $request->validate([
             'action' => ['required', Rule::in(['visited', 'revision', 'hold', 'resume', 'cancel', 'refund'])],
-            'reason' => ['nullable', Rule::requiredIf(in_array($request->input('action'), ['revision', 'hold', 'cancel', 'refund'], true)), 'string', 'max:1000'],
+            'reason' => ['nullable', Rule::requiredIf(in_array($request->input('action'), ['revision', 'hold', 'cancel', 'refund'], true)), 'string', 'max:500'],
             'amount' => ['nullable', 'required_if:action,refund', 'numeric', 'min:0', 'decimal:0,2', 'max:999999999'],
         ], ['amount.required_if' => 'Enter the amount to give back, or 0.']);
+        $note = $data['reason'] ?? null;
         $user = $request->user();
 
         if ($data['action'] === 'cancel') {
@@ -89,15 +95,15 @@ class InquiryController extends Controller
         }
 
         match ($data['action']) {
-            'visited' => $visits->markVisited($this->visitToMark($inquiry), $user),
+            'visited' => $visits->markVisited($this->visitToMark($inquiry), $user, $note),
             'revision' => $inquiries->askForRevision($inquiry, $user, $data['reason']),
             'hold' => $inquiries->hold($inquiry, $user, $data['reason']),
-            'resume' => $inquiries->resume($inquiry, $user),
+            'resume' => $inquiries->resume($inquiry, $user, $note),
             'refund' => $refunds->request($inquiry, $user, Money::centavos($data['amount']), $data['reason']),
             default => $inquiries->cancelUnpaid($inquiry, $user, $data['reason']),
         };
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} is now at {$inquiry->refresh()->status->label()}."]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} moved to {$inquiry->refresh()->status->label()}."]);
 
         return back();
     }

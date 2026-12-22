@@ -63,15 +63,16 @@ class InquiryController extends Controller
         ]);
     }
 
-    public function show(Inquiry $inquiry, InquiryHistory $history): Response
+    public function show(Request $request, Inquiry $inquiry, InquiryHistory $history): Response
     {
         Gate::authorize('view', $inquiry);
         $inquiry->load([...InquiryPresenter::DETAIL, ...SalesWork::STEP, ...SalesInquiryPresenter::MORE]);
 
         return Inertia::render('accounting/inquiry', [
+            'tab' => SalesInquiryPresenter::tab($request->query('tab')),
             // The group chat is for the client and their team.
             'inquiry' => [...InquiryPresenter::detail($inquiry), 'group_chat_id' => null],
-            'progress' => [...OwnerInquiryPresenter::progress($inquiry), 'review' => null],
+            'progress' => OwnerInquiryPresenter::progress($inquiry, forOwner: false),
             'history' => $history->of($inquiry),
             'histories' => InquiryHistory::KINDS,
             'methods' => PaymentPresenter::methods(...PaymentMethod::inPerson()),

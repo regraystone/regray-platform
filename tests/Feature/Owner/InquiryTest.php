@@ -72,13 +72,25 @@ test('an inquiry opens with its history, and without the buttons of Sales', func
         ->where('inquiry.lead.owner', 'Bea Navarro')
         ->where('progress.review.url', route('owner.approvals.show', $quotation, absolute: false))
         ->has('progress.quotations', 1)
-        ->where('progress.visits.0.can_change', false)
-        ->where('progress.visits.0.can_mark', false)
+        ->where('progress.next.title', 'Quotation R1 waits for your approval.')
+        ->where('progress.next.visit', null)
+        ->where('progress.quotations.0.withdraw', null)
+        ->missing('progress.update')
+        ->missing('progress.quote')
+        ->where('progress.facts.3.value', 'Tue, Jan 12 at 10:00 AM')
+        ->where('tab', 'overview')
         ->where('history.0.kind', fn (string $kind): bool => $kind !== ''));
 
     $this->get(route('sales.inquiries.show', $inquiry))->assertForbidden();
     $this->get(route('marketing.inquiries.show', $inquiry))->assertForbidden();
 });
+
+test('an inquiry that nobody has claimed opens for the Owner', function (string $tab) {
+    $inquiry = inquiryOf(leadOf(null, 'Ramil Ong', phone: '09175550999'));
+
+    $this->actingAs($this->rafael)->get(route('owner.inquiries.show', [$inquiry, 'tab' => $tab]))->assertInertia(fn (Assert $page) => $page
+        ->where('tab', $tab)->where('progress.review', null)->where('progress.badges.0.label', 'Pending'));
+})->with(['overview', 'quotations']);
 
 test('only the Owner opens the list of every inquiry', function (Role $role) {
     $inquiry = qualifiedFor($this->paolo, marketing: $this->bea);

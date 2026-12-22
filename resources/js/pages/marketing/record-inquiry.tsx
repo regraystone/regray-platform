@@ -93,7 +93,7 @@ function InquiryForm({
             client_id: client.id,
             source: client.source ?? '',
             property_type: '',
-            delivery_method: 'delivery',
+            delivery_method: '',
             target_date: '',
             address: emptyAddress,
             projects: [emptyProject()],

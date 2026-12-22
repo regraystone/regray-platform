@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\ContactType;
-use App\Enums\DeliveryMethod;
 use App\Enums\InquiryStatus;
 use App\Exceptions\ActionBlocked;
 use App\Models\Client;
@@ -26,7 +25,7 @@ class InquiryService
     private const int REFERENCE_START = 1000;
 
     /** What describe() reads. */
-    private const array DETAILS = ['address.barangay.city.province', 'projects.service', 'projects.application', 'projects.brands', 'projects.files', 'projects.answers.field', 'projects.answers.option', 'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile'];
+    private const array DETAILS = ['address.barangay.city.province', 'projects.service', 'projects.application', 'projects.brands', 'projects.files', 'projects.answers.field', 'projects.answers.option.choice', 'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile'];
 
     public function __construct(
         private readonly AuditLogger $audit,
@@ -52,7 +51,7 @@ class InquiryService
                 'client_id' => $client->id,
                 'source' => $data['source'],
                 'property_type' => $data['property_type'] ?? null,
-                'delivery_method' => $data['delivery_method'],
+                'delivery_method' => $data['delivery_method'] ?? null,
                 'target_date' => $data['target_date'] ?? null,
                 'status' => InquiryStatus::Pending,
                 'created_by' => $by->id,
@@ -97,9 +96,14 @@ class InquiryService
 
             $before = $this->describe($inquiry);
 
+            // Two people editing at once: the later save would undo the earlier one unseen.
+            if (isset($data['version']) && ! hash_equals($this->version($inquiry), (string) $data['version'])) {
+                throw new ActionBlocked("Someone else changed {$inquiry->reference} after you opened it. Your changes are not saved. Reload the page to see theirs, then make yours again.");
+            }
+
             $inquiry->update([
                 'property_type' => $data['property_type'] ?? null,
-                'delivery_method' => $data['delivery_method'],
+                'delivery_method' => $data['delivery_method'] ?? null,
                 'target_date' => $data['target_date'] ?? null,
             ]);
             $this->saveAddress($inquiry, $data);
@@ -187,11 +191,11 @@ class InquiryService
         $this->changeFrom($inquiry, InquiryStatus::canBeHeld(), InquiryStatus::OnHold, $by, $reason);
     }
 
-    public function resume(Inquiry $inquiry, User $by): void
+    public function resume(Inquiry $inquiry, User $by, ?string $note = null): void
     {
-        DB::transaction(function () use ($inquiry, $by): void {
+        DB::transaction(function () use ($inquiry, $by, $note): void {
             $inquiry = $this->locked($inquiry, [InquiryStatus::OnHold]);
-            $this->changeStatus($inquiry, $inquiry->statusBefore(InquiryStatus::OnHold), $by);
+            $this->changeStatus($inquiry, $inquiry->statusBefore(InquiryStatus::OnHold), $by, $note);
         });
     }
 
@@ -260,13 +264,14 @@ class InquiryService
     /** @param  array<string, mixed>  $data */
     private function saveAddress(Inquiry $inquiry, array $data): void
     {
-        if ($inquiry->delivery_method !== DeliveryMethod::Delivery) {
+        // A pickup with nothing installed has no site to go to.
+        $address = $data['address'] ?? null;
+
+        if (empty($address)) {
             $inquiry->address()->delete();
 
             return;
         }
-
-        $address = $data['address'];
 
         if (filled($address['contact_phone'] ?? null)) {
             $address['contact_phone'] = ClientContact::normalize(ContactType::Phone, $address['contact_phone']);
@@ -296,6 +301,7 @@ class InquiryService
         foreach ($data['items'] ?? [] as $item) {
             $id = $item['id'] ?? null;
             unset($item['id']);
+            $item += ['position' => count($items)];
             $items[] = $project->items()->updateOrCreate(['id' => $id], $item)->id;
         }
 
@@ -330,6 +336,21 @@ class InquiryService
     }
 
     /**
+     * The details as they are now, for an edit page to send back, so a save
+     * made over someone else's newer one is refused.
+     */
+    public function version(Inquiry $inquiry): string
+    {
+        $inquiry->loadMissing(self::DETAILS);
+
+        return hash('sha256', (string) json_encode([
+            $this->describe($inquiry),
+            // Sorted, so the order rows come back in never counts as a change.
+            $inquiry->projects->mapWithKeys(fn (InquiryProject $project): array => [$project->id => $project->files->pluck('id')->sort()->values()->all()])->sortKeys(),
+        ]));
+    }
+
+    /**
      * The details as text, to find and log what an edit changed.
      *
      * @return array<string, string|null>
@@ -338,7 +359,7 @@ class InquiryService
     {
         $details = [
             'property_type' => $inquiry->property_type?->label(),
-            'delivery_method' => $inquiry->delivery_method->label(),
+            'delivery_method' => $inquiry->delivery_method?->label() ?? 'Installed on site',
             'target_date' => $inquiry->target_date?->format('M j, Y'),
             'address' => $inquiry->address === null ? null : implode('. ', array_filter([
                 $inquiry->address->line(),
@@ -353,7 +374,7 @@ class InquiryService
             $details["project:{$project->id}"] = implode('. ', array_filter([
                 $project->name,
                 $project->service->name.($project->application === null ? '' : ", {$project->application->name}"),
-                ...$project->items->sortBy('id')->map(fn (InquiryItem $item): string => "{$item->quantity} × {$item->product->name}".($item->details() === '' ? '' : " ({$item->details()})")),
+                ...$project->items->sortBy('id')->map(fn (InquiryItem $item): string => ($item->quantity === null ? '' : "{$item->quantity} × ").$item->product->name.($item->details() === '' ? '' : " ({$item->details()})")),
                 $project->wants_stone_advice ? 'Wants a stone recommended' : null,
                 ...$project->answers->sortBy('detail_field_id')->map(fn (InquiryAnswer $answer): string => "{$answer->field->name}: {$answer->text()}"),
                 $project->brands->isEmpty() ? null : 'Brands: '.$project->brands->sortBy('id')->implode('name', ', '),

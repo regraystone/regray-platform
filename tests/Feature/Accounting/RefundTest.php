@@ -55,6 +55,10 @@ beforeEach(function () {
 test('Sales asks for a refund, and the inquiry waits at For refund for the owner', function () {
     Notification::fake();
     paidBy($this->inquiry, $this->carla);
+    $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('sales.update.actions', fn ($actions): bool => collect($actions)->contains(fn (array $action): bool => $action['action'] === 'refund' && $action['amount']['paid'] === '₱19,891.20'))
+        ->where('sales.payments.received', '₱19,891.20')
+        ->where('sales.documents', fn ($groups): bool => collect($groups)->contains(fn (array $group): bool => $group['title'] === 'Payments' && count($group['files']) === 2)));
     ($this->ask)('15000')->assertSessionHasNoErrors();
 
     $refund = Refund::query()->sole();
@@ -72,6 +76,16 @@ test('Sales asks for a refund, and the inquiry waits at For refund for the owner
         ->where('refund.kept', '₱4,891.20')
         ->where('refund.back_to', 'Partially paid')
         ->where('staff.counts.approvals', 1));
+    $this->get(route('owner.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('progress.review.button', 'Review refund')
+        ->where('progress.next.title', 'A refund of ₱15,000.00 waits for your approval.')
+        ->where('progress.next.mine', true));
+    $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('sales.next.title', 'Waiting for the owner to approve a refund of ₱15,000.00.'));
+    $this->actingAs($this->carla)->get(route('accounting.inquiries.show', [$this->inquiry, 'tab' => 'payments']))->assertInertia(fn (Assert $page) => $page
+        ->where('tab', 'payments')
+        ->where('progress.review', null)
+        ->where('progress.next.title', 'Waiting for the owner to approve a refund of ₱15,000.00.'));
 });
 
 test('a refund is never more than what the client paid, and needs a payment', function () {

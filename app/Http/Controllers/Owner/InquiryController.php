@@ -77,12 +77,13 @@ class InquiryController extends Controller
         ]);
     }
 
-    public function show(Inquiry $inquiry, InquiryHistory $history): Response
+    public function show(Request $request, Inquiry $inquiry, InquiryHistory $history): Response
     {
         Gate::authorize('view', $inquiry);
         $inquiry->load([...InquiryPresenter::DETAIL, ...SalesWork::STEP, ...SalesInquiryPresenter::MORE]);
 
         return Inertia::render('owner/inquiry', [
+            'tab' => SalesInquiryPresenter::tab($request->query('tab')),
             'inquiry' => InquiryPresenter::detail($inquiry),
             'progress' => OwnerInquiryPresenter::progress($inquiry),
             'history' => $history->of($inquiry),

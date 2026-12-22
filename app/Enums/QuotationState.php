@@ -36,10 +36,9 @@ enum QuotationState: string
     {
         return match ($this) {
             self::Draft, self::Withdrawn, self::Expired, self::Replaced => 'slate',
-            self::Waiting => 'amber',
+            self::Waiting, self::ChangesAsked => 'amber',
             self::Returned, self::Declined => 'rose',
             self::WithClient => 'sky',
-            self::ChangesAsked => 'violet',
             self::Accepted => 'green',
         };
     }

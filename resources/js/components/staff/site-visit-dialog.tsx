@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import { Details } from '@/components/staff/details';
 import { ReasonDialog } from '@/components/staff/reason-dialog';
-import { MoveDialog } from '@/components/staff/site-visit-card';
+import { MoveDialog } from '@/components/staff/move-site-visit-dialog';
 import {
     Badge,
     dialogClass,

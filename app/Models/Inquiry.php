@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property int $client_id
  * @property LeadSource $source
  * @property PropertyType|null $property_type
- * @property DeliveryMethod $delivery_method
+ * @property DeliveryMethod|null $delivery_method Null when every project is installed
  * @property Carbon|null $target_date
  * @property InquiryStatus $status
  * @property int|null $created_by
@@ -51,6 +52,12 @@ use Illuminate\Support\Carbon;
 class Inquiry extends Model
 {
     public const int MAX_PROJECTS = 5;
+
+    /** How far ahead the client may ask for the work. */
+    public const int TARGET_YEARS_AHEAD = 2;
+
+    /** The most stone rows a project holds. */
+    public const int MAX_STONE_ROWS = 20;
 
     protected function casts(): array
     {
@@ -174,6 +181,20 @@ class Inquiry extends Model
             ?? InquiryStatus::Negotiation;
     }
 
+    /** How far the payment is, once the client has approved a quotation. Reads statusHistory. */
+    public function paymentStatus(): ?InquiryStatus
+    {
+        return in_array($this->status, self::withoutPayment(), true)
+            ? null
+            : $this->statusHistory->last(fn (InquiryStatusHistory $row): bool => in_array($row->status, InquiryStatus::payments(), true))?->status;
+    }
+
+    /** @return list<InquiryStatus> */
+    private static function withoutPayment(): array
+    {
+        return [...InquiryStatus::beforeApproval(), InquiryStatus::Cancelled];
+    }
+
     public function latestQuotation(): ?Quotation
     {
         return $this->quotations->first();
@@ -217,6 +238,24 @@ class Inquiry extends Model
     public function scopeAccepted(Builder $query): void
     {
         $query->whereHas('quotations.response', fn (Builder $response) => $response->where('decision', QuotationResponseDecision::Approved));
+    }
+
+    /**
+     * Those whose paymentStatus() is this one.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithPaymentStatus(Builder $query, InquiryStatus $status): void
+    {
+        $query->whereNotIn('status', self::withoutPayment())
+            ->where(fn (QueryBuilder $latest) => $latest
+                ->from('inquiry_status_history')
+                ->select('status')
+                ->whereColumn('inquiry_id', 'inquiries.id')
+                ->whereIn('status', InquiryStatus::payments())
+                ->latest('changed_at')
+                ->latest('id')
+                ->limit(1), '=', $status->value);
     }
 
     /**

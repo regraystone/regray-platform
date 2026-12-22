@@ -30,7 +30,12 @@ class VisitPresenter
             },
             'day' => LocalTime::day($visit->starts_at),
             'time' => LocalTime::clock($visit->starts_at),
-            'soon' => self::soon($visit),
+            'soon' => self::countdown($visit),
+            'hint' => match (true) {
+                $unclaimed => 'Claim the lead first.',
+                $visit->status === BookingStatus::Pending && $declined !== null => 'Choose another sales person.',
+                default => null,
+            },
             'unclaimed' => $unclaimed,
             'status' => match (true) {
                 $unclaimed => ['label' => 'Unclaimed', 'tone' => 'amber'],
@@ -79,6 +84,19 @@ class VisitPresenter
     }
 
     /** "today" or "tomorrow", for a visit that close. */
+    /** "today", "tomorrow" or "in 4 days" for a visit still ahead; null once its day has passed. */
+    private static function countdown(ShowroomBooking $visit): ?string
+    {
+        $days = (int) LocalTime::now()->startOfDay()->diffInDays(LocalTime::from($visit->starts_at)->startOfDay());
+
+        return match (true) {
+            $days < 0 => null,
+            $days === 0 => 'today',
+            $days === 1 => 'tomorrow',
+            default => "in {$days} days",
+        };
+    }
+
     public static function soon(ShowroomBooking $visit): ?string
     {
         $local = LocalTime::from($visit->starts_at);

@@ -142,7 +142,7 @@ export function ActionBar({ children }: { children: ReactNode }) {
     );
 }
 
-/** A titled box. On a phone the title sits above it. */
+/** A titled box. On a phone the title sits above it, unless it is `boxed`. */
 export function Panel({
     title,
     aside,
@@ -150,31 +150,52 @@ export function Panel({
     className,
     bodyClassName,
     id,
+    boxed = false,
 }: {
-    title: string;
+    title: ReactNode;
     aside?: ReactNode;
     children: ReactNode;
     className?: string;
     bodyClassName?: string;
     id?: string;
+    /** The title stays inside the box on a phone too. */
+    boxed?: boolean;
 }) {
     return (
         <section
             id={id}
             className={cn(
-                'flex scroll-mt-20 flex-col gap-3 lg:gap-0 lg:rounded-md lg:border lg:border-neutral-200',
+                'flex min-w-0 scroll-mt-20 flex-col',
+                boxed
+                    ? 'rounded-md border border-neutral-200'
+                    : 'gap-3 lg:gap-0 lg:rounded-md lg:border lg:border-neutral-200',
                 className,
             )}
         >
-            <div className="flex min-h-7 items-center justify-between gap-3 lg:min-h-[54px] lg:border-b lg:border-neutral-200 lg:px-5 lg:py-3">
-                <h2 className="text-lg leading-snug font-semibold tracking-[-0.02em] lg:text-base lg:tracking-normal">
+            <div
+                className={cn(
+                    'flex items-center justify-between gap-3',
+                    boxed
+                        ? 'min-h-[54px] border-b border-neutral-200 px-5 py-2'
+                        : 'min-h-7 lg:min-h-[54px] lg:border-b lg:border-neutral-200 lg:px-5 lg:py-3',
+                )}
+            >
+                <h2
+                    className={cn(
+                        'font-semibold',
+                        boxed
+                            ? 'font-sans text-base leading-snug'
+                            : 'text-lg leading-snug tracking-[-0.02em] lg:text-base lg:tracking-normal',
+                    )}
+                >
                     {title}
                 </h2>
                 {aside && <div className="text-[13px] text-quiet">{aside}</div>}
             </div>
             <div
                 className={cn(
-                    'rounded-md border border-neutral-200 lg:rounded-none lg:border-0',
+                    !boxed &&
+                        'rounded-md border border-neutral-200 lg:rounded-none lg:border-0',
                     bodyClassName,
                 )}
             >
@@ -190,6 +211,10 @@ export const dialogClass =
 
 export const dialogTitleClass =
     'pr-6 font-display text-xl leading-7 font-normal';
+
+/** A small grey heading inside a box or a modal. */
+export const captionClass =
+    'text-[13px] font-bold tracking-[0.05em] text-quiet uppercase';
 
 export const labelClass =
     'text-xs leading-4 font-bold tracking-[0.05em] uppercase';

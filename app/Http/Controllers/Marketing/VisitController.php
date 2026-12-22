@@ -62,11 +62,6 @@ class VisitController extends Controller
             ],
             'times' => ShowroomBookingService::startTimes(),
             'today' => LocalTime::now()->format('Y-m-d'),
-            'closed' => Holiday::query()
-                ->whereBetween('holiday_date', [LocalTime::now()->startOfMonth()->format('Y-m-d'), LocalTime::now()->endOfMonth()->format('Y-m-d')])
-                ->orderBy('holiday_date')
-                ->get()
-                ->map(fn (Holiday $holiday): array => ['id' => $holiday->id, 'day' => $holiday->holiday_date->format('D, M j'), 'name' => $holiday->name]),
         ]);
     }
 

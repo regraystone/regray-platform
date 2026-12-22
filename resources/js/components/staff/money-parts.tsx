@@ -15,9 +15,10 @@ import type { Due, Money, RefundRow } from '@/types/payments';
 export function MoneyPanel({ money }: { money: Money }) {
     return (
         <Panel
+            boxed
             title="Payments"
             aside={money.status && <Badge {...money.status} />}
-            bodyClassName="p-4 lg:p-5"
+            bodyClassName="px-5 py-[18px]"
         >
             <MoneyRows money={money} />
             {money.due && (

@@ -68,6 +68,7 @@ export type VisitRow = {
     day: string;
     time: string;
     soon: string | null;
+    hint: string | null;
     unclaimed: boolean;
     status: StatusBadge;
     sales: string | null;

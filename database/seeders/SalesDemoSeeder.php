@@ -202,7 +202,11 @@ class SalesDemoSeeder extends Seeder
 
             $lines = array_map(fn (int $index): array => [$index, $stone, null, 'sqm', $area, $price], range(0, $inquiry->projects->count() - 1));
             $this->accepted($inquiry, $quoted, $lines, ['delivery' => 8500]);
-            $this->on($quoted - 4, '11:00', fn () => $this->inquiries->changeStatus($inquiry->refresh(), $status, null));
+            $this->on($quoted - 4, '10:00', fn () => $this->inquiries->changeStatus($inquiry->refresh(), $status === InquiryStatus::Completed ? InquiryStatus::FullyPaid : InquiryStatus::PartiallyPaid, null));
+
+            if ($status !== InquiryStatus::PartiallyPaid) {
+                $this->on($quoted - 4, '11:00', fn () => $this->inquiries->changeStatus($inquiry->refresh(), $status, null));
+            }
         }
 
         $tessa = $this->reopen('Tessa Lim', InquiryStatus::Negotiation, 36);
@@ -301,10 +305,11 @@ class SalesDemoSeeder extends Seeder
         $inquiry = $this->on($daysAgo + 1, '10:00', fn (): Inquiry => $this->inquiries->create($client, $client->user ?? $this->bea, [
             'source' => ($account ? LeadSource::Form : LeadSource::Phone)->value,
             'property_type' => $property->value,
-            'delivery_method' => ($barangay === null ? DeliveryMethod::Pickup : DeliveryMethod::Delivery)->value,
+            // Installed, so it asks no delivery method.
+            'delivery_method' => null,
             'target_date' => now()->addDays(75)->format('Y-m-d'),
-            'address' => [
-                'barangay_code' => $barangay?->code,
+            'address' => $barangay === null ? null : [
+                'barangay_code' => $barangay->code,
                 'house_number' => '27',
                 'street' => 'Sampaguita Street',
                 'contact_name' => $name,
@@ -340,7 +345,7 @@ class SalesDemoSeeder extends Seeder
         $product = Product::query()->firstWhere('name', $name);
 
         if ($product !== null) {
-            $inquiry->projects->firstOrFail()->items()->create(['product_id' => $product->id, 'width' => $width, 'length' => $length, 'thickness' => 20, 'quantity' => 1]);
+            $inquiry->projects->firstOrFail()->items()->create(['product_id' => $product->id, 'width' => $width, 'length' => $length, 'size_unit' => 'cm', 'thickness' => 20, 'thickness_unit' => 'mm', 'quantity' => 1]);
         }
     }
 

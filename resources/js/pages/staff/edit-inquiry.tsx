@@ -32,12 +32,16 @@ type Props = InquiryOptions & {
         address: SiteAddress | null;
         city: City | null;
         projects: Omit<Project, 'key' | 'files'>[];
+        /** What the details were on opening, so a save over someone else's is refused. */
+        version: string;
     };
 };
 
 export default function EditInquiry({ inquiry, back, ...options }: Props) {
     const { reference } = inquiry;
-    const form = useForm<InquiryValues>({
+    // The version stays the one opened: a reload after a refused save must not make the old edits saveable.
+    const form = useForm<InquiryValues & { version: string }>({
+        version: inquiry.version,
         property_type: inquiry.property_type,
         delivery_method: inquiry.delivery_method,
         target_date: inquiry.target_date,

@@ -1,11 +1,9 @@
-import { router, useForm } from '@inertiajs/react';
-import { Check, Undo2 } from 'lucide-react';
+import { useForm } from '@inertiajs/react';
+import { Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Details } from '@/components/staff/details';
-import { ReasonDialog } from '@/components/staff/reason-dialog';
 import { SiteVisitTimeFields } from '@/components/staff/site-visit-time-fields';
-import { Badge, Field, inputClass, StaffButton } from '@/components/staff/ui';
+import { Field, inputClass, StaffButton } from '@/components/staff/ui';
 import {
     Dialog,
     DialogContent,
@@ -13,93 +11,9 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
-import { cancel, update, visited } from '@/routes/sales/site-visits';
+import { update } from '@/routes/sales/site-visits';
 import type { Option } from '@/types/marketing';
 import type { SiteVisitRow } from '@/types/sales';
-
-/** One site visit: how it stands, and what Sales can still do with it. */
-export function SiteVisitCard({
-    visit,
-    times,
-    durations,
-    className,
-}: {
-    visit: SiteVisitRow;
-    times: Option[];
-    durations: Option[];
-    className?: string;
-}) {
-    return (
-        <section
-            aria-label={`Site visit, ${visit.client}`}
-            className={cn(
-                'flex flex-col gap-3 rounded-md border border-neutral-200 p-4 lg:p-5',
-                className,
-            )}
-        >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">{visit.when}</h3>
-                <Badge {...visit.status} />
-            </div>
-            <Details
-                rows={[
-                    ['Where', visit.address],
-                    ['With', visit.draftsman],
-                    ['The client said', visit.reason],
-                ]}
-            />
-            {visit.can_mark && (
-                <StaffButton
-                    onClick={() =>
-                        router.post(
-                            visited(visit.id),
-                            {},
-                            { preserveScroll: true },
-                        )
-                    }
-                >
-                    <Check aria-hidden={true} className="size-4" />
-                    Site visited
-                </StaffButton>
-            )}
-            {visit.can_change && (
-                <div className="flex gap-2">
-                    <MoveDialog
-                        trigger={
-                            <StaffButton
-                                variant="outline"
-                                size="tap"
-                                className="flex-1"
-                            >
-                                Change date
-                            </StaffButton>
-                        }
-                        visit={visit}
-                        times={times}
-                        durations={durations}
-                    />
-                    <ReasonDialog
-                        trigger={
-                            <StaffButton
-                                variant="danger"
-                                size="tap"
-                                className="flex-1"
-                            >
-                                Cancel visit
-                            </StaffButton>
-                        }
-                        title="Cancel this site visit?"
-                        description="The client and the draftsman are told, with your reason."
-                        label="Why is it cancelled?"
-                        confirm="Cancel visit"
-                        action={cancel(visit.id)}
-                    />
-                </div>
-            )}
-        </section>
-    );
-}
 
 /** Asks for a new date, which the client confirms again. */
 export function MoveDialog({

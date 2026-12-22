@@ -2,7 +2,7 @@
 !.gitignore
 
 # The catalog photographs (brand logos and covers, stones, furniture, finished
-# projects, finishes and edge profiles) are content, not uploads, so they are
+# projects, finishes, edge profiles, services and question choices) are content, not uploads, so they are
 # committed and served straight from storage/app/public/. The catalog seeders
 # point to them.
 !brands/
@@ -17,3 +17,9 @@
 !finishes/**
 !edge-profiles/
 !edge-profiles/**
+!service-types/
+!service-types/**
+!services/
+!services/**
+!question-choices/
+!question-choices/**

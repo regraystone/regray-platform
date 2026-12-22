@@ -16,13 +16,13 @@ use Inertia\Response;
 /** Changing an inquiry's details, for its lead owner and its sales person. */
 class InquiryEditController extends Controller
 {
-    public function edit(Inquiry $inquiry): Response
+    public function edit(Inquiry $inquiry, InquiryService $inquiries): Response
     {
         Gate::authorize('edit', $inquiry);
 
         return Inertia::render('staff/edit-inquiry', [
             ...InquiryForm::options($inquiry),
-            'inquiry' => InquiryForm::values($inquiry),
+            'inquiry' => [...InquiryForm::values($inquiry), 'version' => $inquiries->version($inquiry)],
             'back' => $this->page($inquiry),
         ]);
     }

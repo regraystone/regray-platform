@@ -4,9 +4,16 @@ use App\Enums\InquiryStatus;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
+use App\Models\Choice;
 use App\Models\DetailField;
+use App\Models\Finish;
+use App\Models\Inquiry;
 use App\Models\Product;
 use App\Models\Service;
+use App\Models\Size;
+use App\Models\StoneType;
+use App\Models\Thickness;
+use App\Services\InquiryService;
 use App\Services\QuotationService;
 use Database\Seeders\QuestionSeeder;
 use Illuminate\Http\UploadedFile;
@@ -22,10 +29,14 @@ beforeEach(function () {
     $this->form = fn (array $project = [], array $changes = []): array => [
         'property_type' => 'commercial',
         'delivery_method' => 'pickup',
+        'target_date' => now()->addWeek()->format('Y-m-d'),
+        // As the edit page sends it: the details as they are now.
+        'version' => app(InquiryService::class)->version(Inquiry::query()->findOrFail($this->inquiry->id)),
         'projects' => [[
             'id' => $this->inquiry->projects->sole()->id,
             'name' => 'Main staircase',
             'service_id' => Service::query()->where('slug', 'slab-supply-only')->value('id'),
+            'brand_no_preference' => '1',
             'wants_stone_advice' => '1',
             ...$project,
         ]],
@@ -93,6 +104,9 @@ test('editing keeps what each part was before, and its files', function () {
 test('an item of another inquiry cannot be taken over', function () {
     $other = qualifiedFor($this->paolo, 'Marco Reyes');
     $product = Product::query()->create(['type' => 'stone', 'name' => 'La Luz', 'slug' => 'la-luz', 'is_active' => true]);
+    $type = StoneType::query()->create(['slug' => 'quartzite', 'name' => 'Quartzite', 'description' => 'Hard.']);
+    $product->stone()->create(['stone_type_id' => $type->id, 'origin' => 'Brazil']);
+    Service::query()->where('slug', 'slab-supply-only')->sole()->stoneTypes()->attach($type);
     $item = $other->projects->sole()->items()->create(['product_id' => $product->id, 'quantity' => 1]);
 
     $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)([
@@ -100,7 +114,7 @@ test('an item of another inquiry cannot be taken over', function () {
     ]))->assertSessionHasNoErrors();
 
     expect($item->refresh())->quantity->toBe(1)->inquiry_project_id->toBe($other->projects->sole()->id)
-        ->and($this->inquiry->projects->sole()->items()->sole()->quantity)->toBe(5);
+        ->and($this->inquiry->projects->sole()->items()->sole()->product_id)->toBe($product->id);
 });
 
 test('details lock once the client approves', function () {
@@ -117,8 +131,8 @@ test('details lock once the client approves', function () {
 
 test('a project answers what its service asks', function () {
     (new QuestionSeeder)->run();
-    $question = DetailField::query()->where('slug', 'table_shape')->with('options')->sole();
-    $custom = $question->options->firstWhere('slug', 'custom-shape');
+    $question = DetailField::query()->where('slug', 'table_shape')->with('options.choice')->sole();
+    $custom = $question->options->firstWhere('choice.slug', 'custom-shape');
     $table = Service::query()->where('slug', 'dining-tables')->with('questions')->sole();
     $send = fn (array $answers) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['service_id' => $table->id, 'answers' => $answers]));
     $key = fn (string $slug): string => 'projects.0.answers.'.$table->questions->firstWhere('slug', $slug)->id;
@@ -134,4 +148,79 @@ test('a project answers what its service asks', function () {
     ])->assertSessionHasNoErrors();
 
     expect($this->inquiry->projects()->sole()->answers()->count())->toBe(3);
+});
+
+test('a stone row answers what its service asks, from what the stone comes in', function () {
+    (new QuestionSeeder)->run();
+    $type = StoneType::query()->create(['slug' => 'onyx', 'name' => 'Onyx', 'description' => 'Glows.', 'is_backlit' => true]);
+    $finish = Finish::query()->create(['name' => 'Polished']);
+    $type->finishes()->attach($finish, ['sort_order' => 0]);
+    $stone = Product::query()->create(['type' => 'stone', 'name' => 'Honey Onyx', 'slug' => 'honey-onyx', 'is_active' => true]);
+    $stone->stone()->create(['stone_type_id' => $type->id, 'origin' => 'Iran']);
+    $stone->variants()->create(['size_id' => Size::query()->create(['width' => 160, 'length' => 320, 'unit' => 'cm'])->id, 'thickness_id' => Thickness::query()->create(['value' => 20, 'unit' => 'mm'])->id, 'position' => 0]);
+    $other = Product::query()->create(['type' => 'stone', 'name' => 'Nero', 'slug' => 'nero', 'is_active' => true]);
+    $other->stone()->create(['stone_type_id' => StoneType::query()->create(['slug' => 'granite', 'name' => 'Granite', 'description' => 'Hard.'])->id, 'origin' => 'India']);
+    Service::query()->where('slug', 'slab-supply-only')->sole()->stoneTypes()->attach($type);
+    $row = ['product_id' => $stone->id, 'quantity' => 2, 'width' => 160, 'length' => 320, 'size_unit' => 'cm', 'thickness' => 20, 'thickness_unit' => 'mm', 'finish_id' => $finish->id, 'is_backlit' => '1'];
+    $send = fn (array $items) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['wants_stone_advice' => '0', 'items' => $items]));
+
+    $send([['product_id' => $other->id]])->assertSessionHasErrors(['projects.0.items.0.product_id' => 'That stone is not offered for this service.']);
+    $send([[...$row, 'thickness' => 30]])->assertSessionHasErrors(['projects.0.items.0.thickness' => 'Pick one of the thicknesses this stone comes in.']);
+    $send([[...$row, 'is_backlit' => null]])->assertSessionHasErrors(['projects.0.items.0.is_backlit' => 'Say whether it is backlit.']);
+    $send([$row])->assertSessionHasNoErrors();
+
+    expect($this->inquiry->projects()->sole()->items()->sole())
+        ->size_unit->toBe('cm')->thickness_unit->toBe('mm')->is_backlit->toBeTrue()->position->toBe(0)->edge_profile_id->toBeNull();
+});
+
+test('the site questions follow the projects’ services', function () {
+    withAddress($this->inquiry);
+    $installed = ['service_id' => Service::query()->where('slug', 'slab-supply-and-installation')->value('id'), 'application_id' => Service::query()->where('slug', 'wall-cladding')->value('id')];
+    $send = fn (array $project, array $changes) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)($project, $changes));
+
+    $send(['brand_no_preference' => '0'], [])->assertSessionHasErrors(['projects.0.brand_ids' => 'Pick at least one brand, or No preference.']);
+    $send([], ['delivery_method' => ''])->assertSessionHasErrors(['delivery_method' => 'Pick delivery or pickup.']);
+    $send(['service_id' => Service::query()->where('slug', 'dining-tables')->value('id')], ['target_date' => now()->addDay()->format('Y-m-d')])
+        ->assertSessionHasErrors(['target_date' => 'Pick '.now()->addDays(5)->format('Y-m-d').' or later, to give each service its lead time.']);
+    $send($installed, ['delivery_method' => '', 'address' => null])->assertSessionHasErrors(['address.barangay_code', 'address.street'])->assertSessionDoesntHaveErrors('delivery_method');
+
+    $send($installed, ['delivery_method' => 'pickup', 'address' => ['barangay_code' => '137403001', 'street' => 'Sampaguita Street']])->assertSessionHasNoErrors();
+
+    expect($this->inquiry->refresh()->load('address'))->delivery_method->toBeNull()->address->street->toBe('Sampaguita Street');
+});
+
+test('a table’s answers come from the choices its service offers, and its size from its shape', function () {
+    (new QuestionSeeder)->run();
+    $center = Service::query()->where('slug', 'center-tables')->with('questions.options.choice')->sole();
+    $question = fn (string $slug): DetailField => $center->questions->firstWhere('slug', $slug);
+    $option = fn (string $slug, string $choice): int => $question($slug)->options->firstWhere('choice.slug', $choice)->id;
+    $answers = [
+        $question('table_shape')->id => ['option_id' => $option('table_shape', 'round')],
+        $question('table_base_design_center')->id => ['option_id' => $option('table_base_design_center', 'u-base')],
+        $question('size')->id => ['value' => '120 x 80 cm'],
+        $question('seaters')->id => ['value' => '6'],
+    ];
+    $send = fn (array $answers) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['service_id' => $center->id, 'answers' => $answers]));
+    $key = fn (string $slug): string => 'projects.0.answers.'.$question($slug)->id;
+
+    $send($answers)->assertSessionHasErrors([$key('size') => 'Enter the diameter and a unit, like Ø 120 cm.']);
+
+    Choice::query()->where('slug', 'u-base')->sole()->services()->attach(Service::query()->where('slug', 'side-tables')->value('id'));
+    $send($answers)->assertSessionHasErrors([$key('table_base_design_center') => 'Pick one of the choices listed.']);
+
+    $answers[$question('table_base_design_center')->id] = ['option_id' => $option('table_base_design_center', 'half-moon')];
+    $answers[$question('size')->id] = ['value' => 'Ø 120 cm'];
+    $send($answers)->assertSessionHasNoErrors();
+});
+
+test('a save made over someone else’s newer one is refused, so neither is lost unseen', function () {
+    $opened = app(InquiryService::class)->version($this->inquiry->fresh());
+    $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['name' => 'Lobby wall']))->assertSessionHasNoErrors();
+
+    // The same edit, opened earlier in another tab or by another editor.
+    $this->from(route('staff.inquiries.edit', $this->inquiry))
+        ->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['name' => 'Office wall'], ['version' => $opened]))
+        ->assertRedirect(route('staff.inquiries.edit', $this->inquiry));
+
+    expect($this->inquiry->projects()->sole()->name)->toBe('Lobby wall');
 });

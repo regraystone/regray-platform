@@ -3,7 +3,6 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { ClaimButton } from '@/components/staff/claim-button';
-import { ClosedDays } from '@/components/staff/closed-days';
 import {
     ActionBar,
     Badge,
@@ -19,14 +18,10 @@ import { VisitDialog } from '@/components/staff/visit-panel';
 import { cn } from '@/lib/utils';
 import { visits as visitsPage } from '@/routes/marketing';
 import { create, remind } from '@/routes/marketing/visits';
-import type {
-    ClosedDay,
-    Option,
-    SelectedVisit,
-    VisitRow,
-} from '@/types/marketing';
+import type { Option, SelectedVisit, VisitRow } from '@/types/marketing';
 
 type Tab = 'action' | 'waiting' | 'confirmed' | 'past';
+type StageTab = Exclude<Tab, 'action'>;
 
 type Props = {
     needsAction: VisitRow[];
@@ -36,7 +31,6 @@ type Props = {
     selected: SelectedVisit | null;
     times: Option[];
     today: string;
-    closed: ClosedDay[];
 };
 
 /** One visit's button, which depends on what it waits for. */
@@ -115,14 +109,12 @@ function salesLine(visit: VisitRow, tab: Tab): string | null {
 /** The tables of a wide screen. */
 function VisitTable({
     title,
-    count,
     aside,
     visits,
     tab,
     empty,
 }: {
     title: string;
-    count?: number;
     aside?: ReactNode;
     visits: VisitRow[];
     tab: Tab;
@@ -131,10 +123,7 @@ function VisitTable({
     return (
         <section className="rounded-md border border-neutral-200">
             <div className="flex min-h-[55px] items-center justify-between gap-3 border-b border-neutral-200 px-5 py-2.5">
-                <h2 className="flex items-center gap-1.5 text-base font-semibold">
-                    {title}
-                    {!!count && <Badge label={String(count)} tone="amber" />}
-                </h2>
+                <h2 className="text-base font-semibold">{title}</h2>
                 {aside}
             </div>
             {visits.length === 0 ? (
@@ -210,6 +199,40 @@ function VisitTable({
     );
 }
 
+/** A visit that needs action, highlighted as a card like an unclaimed lead. */
+function ActionCard({ visit }: { visit: VisitRow }) {
+    const note = [
+        visit.soon && `${visit.soon[0].toUpperCase()}${visit.soon.slice(1)}.`,
+        visit.hint,
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+    return (
+        <li className="flex flex-col gap-2.5 rounded-md border border-neutral-200 p-4 lg:gap-3 lg:px-5 lg:py-[18px]">
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <h3 className="font-sans font-semibold">{visit.client}</h3>
+                    <p className="text-[13px] text-quiet">{visit.about}</p>
+                </div>
+                <Badge {...visit.status} />
+            </div>
+            <div className="flex-1">
+                <p className="font-semibold">
+                    {visit.day} at {visit.time}
+                </p>
+                {note && <p className="text-[13px] text-quiet">{note}</p>}
+            </div>
+            <VisitAction
+                visit={visit}
+                tab="action"
+                size="tap"
+                className="w-full"
+            />
+        </li>
+    );
+}
+
 /** One visit on a phone. */
 function VisitCard({ visit, tab }: { visit: VisitRow; tab: Tab }) {
     return (
@@ -252,31 +275,27 @@ export default function Visits({
     selected,
     times,
     today,
-    closed,
 }: Props) {
-    const lists: Record<Tab, VisitRow[]> = {
-        action: needsAction,
+    const lists: Record<StageTab, VisitRow[]> = {
         waiting,
         confirmed,
         past: past ?? [],
     };
-    const titles: Record<Tab, string> = {
-        action: 'Needs action',
+    const titles: Record<StageTab, string> = {
         waiting: 'Waiting for Sales',
         confirmed: 'Confirmed',
         past: 'Past visits',
     };
-    const empty: Record<Tab, string> = {
-        action: 'Nothing to do. New visits show up here.',
+    const empty: Record<StageTab, string> = {
         waiting: 'No visit is waiting for Sales.',
         confirmed: 'No confirmed visits yet.',
         past: 'No past visits yet.',
     };
-    const selectedTab: Tab =
-        (['action', 'waiting', 'confirmed'] as const).find((key) =>
+    const selectedTab: StageTab =
+        (['waiting', 'confirmed'] as const).find((key) =>
             lists[key].some((visit) => visit.id === selected?.id),
-        ) ?? 'action';
-    const [tab, setTab] = useState<Tab>(past ? 'past' : selectedTab);
+        ) ?? 'waiting';
+    const [tab, setTab] = useState<StageTab>(past ? 'past' : selectedTab);
 
     return (
         <>
@@ -296,11 +315,44 @@ export default function Visits({
                 </span>
             </PageHead>
 
+            <section
+                aria-labelledby="needs-action"
+                className="flex flex-col gap-3 lg:mb-9 lg:gap-4"
+            >
+                <div className="flex min-h-7 items-center gap-2.5 max-lg:justify-between">
+                    <h2
+                        id="needs-action"
+                        className="text-lg font-semibold tracking-[-0.02em] lg:text-xl"
+                    >
+                        Needs action
+                    </h2>
+                    {needsAction.length > 0 && (
+                        <Badge
+                            label={`${needsAction.length} waiting`}
+                            tone="amber"
+                        />
+                    )}
+                </div>
+                {needsAction.length === 0 ? (
+                    <div className="rounded-md border border-neutral-200">
+                        <EmptyRow>
+                            Nothing to do. New visits show up here.
+                        </EmptyRow>
+                    </div>
+                ) : (
+                    <ul className="flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-4">
+                        {needsAction.map((visit) => (
+                            <ActionCard key={visit.id} visit={visit} />
+                        ))}
+                    </ul>
+                )}
+            </section>
+
             <nav
                 aria-label="Visits by stage"
                 className="-mx-4 flex gap-2 overflow-x-auto px-4 lg:hidden"
             >
-                {(['action', 'waiting', 'confirmed'] as const).map((key) => (
+                {(['waiting', 'confirmed'] as const).map((key) => (
                     <button
                         key={key}
                         type="button"
@@ -331,15 +383,8 @@ export default function Visits({
                 )}
             </nav>
 
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-                <div className="hidden min-w-0 flex-1 flex-col gap-6 lg:flex">
-                    <VisitTable
-                        title={titles.action}
-                        count={needsAction.length}
-                        visits={needsAction}
-                        tab="action"
-                        empty={empty.action}
-                    />
+            <div className="flex flex-col gap-6">
+                <div className="hidden min-w-0 flex-col gap-6 lg:flex">
                     <VisitTable
                         title={titles.waiting}
                         visits={waiting}
@@ -381,14 +426,6 @@ export default function Visits({
                 {lists[tab].length === 0 && (
                     <p className="text-quiet lg:hidden">{empty[tab]}</p>
                 )}
-
-                <div className="flex flex-col gap-6 lg:w-[360px] lg:shrink-0">
-                    <ClosedDays
-                        title="Closed this month"
-                        days={closed}
-                        className="max-lg:hidden"
-                    />
-                </div>
             </div>
 
             {selected?.asked && (

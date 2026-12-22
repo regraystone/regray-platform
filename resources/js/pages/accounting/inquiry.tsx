@@ -1,43 +1,56 @@
-import { setLayoutProps } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
-import { InquiryView } from '@/components/staff/inquiry-view';
-import type { InquiryProps, InquiryTab } from '@/components/staff/inquiry-view';
+import { Link } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
+import type { InquiryTab } from '@/components/staff/inquiry-overview';
+import { InquiryPage } from '@/components/staff/inquiry-page';
 import {
     DueButton,
     MoneyRows,
     PaymentsTab,
 } from '@/components/staff/money-parts';
 import { RecordPayment } from '@/components/staff/record-payment';
-import { Badge, Panel, StaffButton } from '@/components/staff/ui';
+import { Badge, Panel, staffButton } from '@/components/staff/ui';
 import { inquiries } from '@/routes/accounting';
 import { show } from '@/routes/accounting/inquiries';
+import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
 import type { Option } from '@/types/marketing';
 import type { Money } from '@/types/payments';
+import type { InquiryProgress } from '@/types/sales';
 
-type Props = InquiryProps & { methods: Option[]; today: string };
+type Props = {
+    tab: InquiryTab;
+    inquiry: InquiryDetail;
+    progress: InquiryProgress;
+    history: HistoryEntry[];
+    histories: Record<string, string>;
+    methods: Option[];
+    today: string;
+};
 
 /** An inquiry as Accounting reads it. Only its payments can be changed. */
-export default function InquiryPage({ methods, today, ...props }: Props) {
-    const { reference, team } = props.inquiry;
-    const { payments: money } = props.progress;
-    const [tab, setTab] = useState<InquiryTab>('overview');
+export default function AccountingInquiryPage({
+    tab,
+    inquiry,
+    progress,
+    history,
+    histories,
+    methods,
+    today,
+}: Props) {
+    const { reference, team } = inquiry;
+    const { payments: money } = progress;
     const canRecord = !!(money?.due?.request || money?.due?.check);
-
-    useEffect(() => {
-        setLayoutProps({
-            breadcrumbs: [
-                { title: 'Inquiries', href: inquiries() },
-                { title: reference, href: show(reference) },
-            ],
-        });
-    }, [reference]);
+    const tabHref = (name: InquiryTab) =>
+        show(reference, name === 'overview' ? {} : { query: { tab: name } });
 
     return (
-        <InquiryView
-            {...props}
-            list={inquiries()}
+        <InquiryPage
             tab={tab}
-            onTab={setTab}
+            inquiry={inquiry}
+            progress={progress}
+            history={history}
+            histories={histories}
+            listHref={inquiries()}
+            tabHref={tabHref}
             money={
                 money && (
                     <MoneyBox
@@ -47,7 +60,7 @@ export default function InquiryPage({ methods, today, ...props }: Props) {
                             team.find((person) => person.role === 'Sales')
                                 ?.name ?? null
                         }
-                        onRecord={canRecord ? () => setTab('payments') : null}
+                        recordHref={canRecord ? tabHref('payments') : null}
                     />
                 )
             }
@@ -55,6 +68,7 @@ export default function InquiryPage({ methods, today, ...props }: Props) {
                 <PaymentsTab money={money} today={today}>
                     {money?.due && canRecord && (
                         <Panel
+                            boxed
                             title={
                                 money.due.check
                                     ? 'Confirm the check'
@@ -81,12 +95,13 @@ function MoneyBox({
     reference,
     money,
     sales,
-    onRecord,
+    recordHref,
 }: {
     reference: string;
     money: Money;
     sales: string | null;
-    onRecord: (() => void) | null;
+    /** The payments tab, where the form is. */
+    recordHref: InertiaLinkProps['href'] | null;
 }) {
     const { due } = money;
 
@@ -124,10 +139,14 @@ function MoneyBox({
                     label="Send a reminder"
                 />
             )}
-            {onRecord && (
-                <StaffButton variant="outline" onClick={onRecord}>
+            {recordHref && (
+                <Link
+                    href={recordHref}
+                    preserveScroll
+                    className={staffButton({ variant: 'outline' })}
+                >
                     {due?.check ? 'Confirm the check' : 'Record payment'}
-                </StaffButton>
+                </Link>
             )}
             {due?.can_remind && (
                 <p className="text-[13px] text-quiet">
@@ -139,7 +158,3 @@ function MoneyBox({
         </section>
     );
 }
-
-InquiryPage.layout = {
-    breadcrumbs: [{ title: 'Inquiries', href: inquiries() }],
-};

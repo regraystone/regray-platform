@@ -1,13 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { InquiryMenu, ViewInquiry } from '@/components/staff/inquiry-menu';
 import { Paging } from '@/components/staff/paging';
 import { Select } from '@/components/staff/select';
 import {
     Badge,
     EmptyRow,
-    Field,
     inputClass,
+    labelClass,
     PageHead,
     thClass,
 } from '@/components/staff/ui';
@@ -15,20 +16,22 @@ import { cn } from '@/lib/utils';
 import { inquiries as inquiriesPage } from '@/routes/sales';
 import { show } from '@/routes/sales/inquiries';
 import type { Option, Paging as PagingData } from '@/types/marketing';
-import type { SalesInquiryRow } from '@/types/sales';
+import type { InquiryListRow } from '@/types/sales';
 
 type Filters = { q: string; status: string | null };
 
 type Props = {
     filters: Filters;
     statuses: Option[];
+    payments: Option[];
     paging: PagingData;
-    inquiries: SalesInquiryRow[];
+    inquiries: InquiryListRow[];
 };
 
 export default function Inquiries({
     filters,
     statuses,
+    payments,
     paging,
     inquiries,
 }: Props) {
@@ -52,26 +55,20 @@ export default function Inquiries({
         );
     };
 
-    const next = (row: SalesInquiryRow) => (
-        <span className={cn(row.mine && 'font-semibold')}>
-            {row.next}
-            {row.mine && (
-                <span className="block text-[13px] font-normal text-amber-800">
-                    Waiting for you
-                </span>
-            )}
-        </span>
-    );
-
     return (
         <>
             <Head title="Inquiries" />
             <PageHead title="Inquiries">
-                The inquiries Marketing assigned to you.
+                <span className="lg:hidden">
+                    Every inquiry assigned to you.
+                </span>
+                <span className="max-lg:hidden">
+                    Every inquiry assigned to you and where it stands.
+                </span>
             </PageHead>
 
-            <div className="flex flex-col gap-4 lg:my-6 lg:grid lg:grid-cols-[2fr_1fr]">
-                <div className="relative lg:self-end">
+            <div className="flex flex-col gap-3 lg:-mt-2 lg:mb-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="relative lg:w-[400px]">
                     <Search
                         aria-hidden={true}
                         className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
@@ -79,7 +76,7 @@ export default function Inquiries({
                     <input
                         type="search"
                         value={search}
-                        placeholder="Search by client, project or number"
+                        placeholder="Search inquiries"
                         aria-label="Search inquiries"
                         onChange={(event) => {
                             const q = event.target.value;
@@ -93,22 +90,28 @@ export default function Inquiries({
                         className={cn(inputClass, 'pl-10')}
                     />
                 </div>
-                <Field id="status" label="Status">
-                    <Select
-                        id="status"
-                        value={filters.status ?? ''}
-                        onChange={(event) =>
-                            filter({ status: event.target.value || null })
-                        }
-                    >
-                        <option value="">All open</option>
-                        {statuses.map((status) => (
-                            <option key={status.value} value={status.value}>
-                                {status.label}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
+                <div className="flex items-center gap-2.5 lg:w-[260px]">
+                    <label htmlFor="status" className={labelClass}>
+                        Status
+                    </label>
+                    <div className="min-w-0 flex-1">
+                        <Select
+                            id="status"
+                            value={filters.status ?? ''}
+                            onChange={(event) =>
+                                filter({ status: event.target.value || null })
+                            }
+                        >
+                            <option value="">All open</option>
+                            <optgroup label="Inquiry status">
+                                <Options options={statuses} />
+                            </optgroup>
+                            <optgroup label="Payment status">
+                                <Options options={payments} />
+                            </optgroup>
+                        </Select>
+                    </div>
+                </div>
             </div>
 
             <div
@@ -123,91 +126,162 @@ export default function Inquiries({
                     </EmptyRow>
                 ) : (
                     <>
-                        <table className="hidden w-full table-fixed border-collapse lg:table">
-                            <thead>
-                                <tr className="border-b border-neutral-200">
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[36%] pl-5')}
-                                    >
-                                        Inquiry
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[21%]')}
-                                    >
-                                        Status
-                                    </th>
-                                    <th scope="col" className={thClass}>
-                                        What happens next
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[11%]')}
-                                    >
-                                        Sent
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-neutral-200">
-                                {inquiries.map((row) => (
-                                    <tr key={row.reference}>
-                                        <td className="py-3 pr-3 pl-5">
-                                            <Link
-                                                href={show(row.reference)}
-                                                className="block truncate font-semibold hover:underline"
+                        <div className="hidden overflow-x-auto lg:block">
+                            <table className="w-full min-w-[960px] table-fixed border-collapse">
+                                <thead>
+                                    <tr className="border-b border-neutral-200">
+                                        {columns.map(([name, width]) => (
+                                            <th
+                                                key={name}
+                                                scope="col"
+                                                className={cn(
+                                                    thClass,
+                                                    'whitespace-nowrap first:pl-5 last:pr-5 last:text-right',
+                                                    width,
+                                                )}
                                             >
-                                                {row.title}
-                                            </Link>
-                                            <p className="truncate text-[13px] text-quiet">
-                                                {row.reference}, {row.client}
-                                            </p>
-                                        </td>
-                                        <td className="p-3">
-                                            <Badge {...row.status} />
-                                        </td>
-                                        <td className="p-3">{next(row)}</td>
-                                        <td className="py-3 pr-5 pl-3">
-                                            {row.sent}
-                                        </td>
+                                                {name}
+                                            </th>
+                                        ))}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-neutral-200">
+                                    {inquiries.map((row) => (
+                                        <tr key={row.reference}>
+                                            <td className="py-3 pr-3 pl-5 whitespace-nowrap">
+                                                {row.date}
+                                            </td>
+                                            <th
+                                                scope="row"
+                                                className="p-3 text-left font-bold whitespace-nowrap"
+                                            >
+                                                <Link
+                                                    href={show(row.reference)}
+                                                    className="hover:underline"
+                                                >
+                                                    {row.reference}
+                                                </Link>
+                                            </th>
+                                            <td className="p-3">
+                                                <p className="truncate font-semibold">
+                                                    {row.client}
+                                                </p>
+                                                <p className="truncate text-[13px] text-quiet">
+                                                    {row.title}
+                                                </p>
+                                            </td>
+                                            <td className="p-3 whitespace-nowrap">
+                                                {row.contact ?? <None />}
+                                            </td>
+                                            <td className="p-3">
+                                                <Badges row={row} />
+                                            </td>
+                                            <td className="p-3">
+                                                {row.due ? (
+                                                    <Badge
+                                                        label={row.due.label}
+                                                        tone={row.due.tone}
+                                                    />
+                                                ) : (
+                                                    <None />
+                                                )}
+                                            </td>
+                                            <td className="py-3 pr-5 pl-3">
+                                                <div className="flex justify-end">
+                                                    <ViewInquiry
+                                                        reference={
+                                                            row.reference
+                                                        }
+                                                    />
+                                                    <InquiryMenu row={row} />
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                         <ul className="divide-y divide-neutral-200 lg:hidden">
                             {inquiries.map((row) => (
-                                <li key={row.reference}>
+                                <li
+                                    key={row.reference}
+                                    className="flex items-start"
+                                >
                                     <Link
                                         href={show(row.reference)}
-                                        className="block p-4"
+                                        className="block min-w-0 flex-1 py-3.5 pl-4"
                                     >
-                                        <span className="flex items-start justify-between gap-3">
-                                            <span className="min-w-0">
-                                                <span className="block font-semibold">
-                                                    {row.title}
-                                                </span>
-                                                <span className="block text-[13px] text-quiet">
-                                                    {row.reference},{' '}
-                                                    {row.client}
-                                                </span>
-                                            </span>
-                                            <Badge {...row.status} />
+                                        <span className="block font-semibold">
+                                            {row.client}
                                         </span>
-                                        <span className="mt-2 block text-sm">
-                                            {next(row)}
+                                        <span className="block text-[13px] text-quiet">
+                                            {row.reference}, {row.title}
                                         </span>
+                                        <Badges
+                                            row={row}
+                                            due
+                                            className="mt-2"
+                                        />
                                     </Link>
+                                    <div className="pt-1 pr-1">
+                                        <InquiryMenu row={row} />
+                                    </div>
                                 </li>
                             ))}
                         </ul>
                     </>
                 )}
             </div>
-            <div className="lg:mt-1 lg:[&>nav]:px-0">
+            <div className="lg:mt-1 [&>nav]:px-0">
                 <Paging paging={paging} list="inquiries" />
             </div>
         </>
     );
+}
+
+/** The columns and their widths. Client takes what is left. */
+const columns: [string, string][] = [
+    ['Date', 'w-[11%]'],
+    ['Inquiry no.', 'w-[11%]'],
+    ['Client', ''],
+    ['Contact', 'w-[13%]'],
+    ['Status', 'w-[22%]'],
+    ['Due', 'w-[10%]'],
+    ['Actions', 'w-[11%]'],
+];
+
+function Options({ options }: { options: Option[] }) {
+    return options.map((option) => (
+        <option key={option.value} value={option.value}>
+            {option.label}
+        </option>
+    ));
+}
+
+function Badges({
+    row,
+    due = false,
+    className,
+}: {
+    row: InquiryListRow;
+    /** With how close the target date is. */
+    due?: boolean;
+    className?: string;
+}) {
+    return (
+        <span className={cn('flex flex-wrap gap-1.5', className)}>
+            {row.update.badges.map((badge) => (
+                <Badge key={badge.label} {...badge} />
+            ))}
+            {due && row.due && (
+                <Badge label={row.due.label} tone={row.due.tone} />
+            )}
+        </span>
+    );
+}
+
+function None() {
+    return <span className="text-quiet">—</span>;
 }
 
 Inquiries.layout = {
