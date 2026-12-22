@@ -13,6 +13,7 @@ use App\Models\Refund;
 use App\Models\ShowroomBooking;
 use App\Notifications\WorkNotice;
 use App\Queries\AccountingWork;
+use App\Queries\OperationsWork;
 use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
 use App\Support\LocalTime;
@@ -26,14 +27,15 @@ use Illuminate\Database\Eloquent\Builder;
  * unclaimed lead, the lead owner about an inquiry to decide or a visit with
  * no sales person, Sales about a visit to approve or a step of theirs, the
  * owner, or their backup, about a quotation or refund to decide, and
- * Accounting about a payment to ask for or a refund to pay, and the Records
- * Coordinator about an order to check. Once for each.
+ * Accounting about a payment to ask for or a refund to pay, the Records
+ * Coordinator about an order to check, and the Operations Coordinator about a
+ * job order to submit or update. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -118,7 +120,7 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->jobOrders($before);
     }
 
     private function orderChecks(CarbonInterface $before): int
@@ -132,6 +134,39 @@ class WaitingWorkReminder
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('records.checks.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:check",
+            ));
+        }
+
+        return $sent;
+    }
+
+    private function jobOrders(CarbonInterface $before): int
+    {
+        $sent = 0;
+
+        foreach ($this->operations->toCreate()->whereRaw(OperationsWork::VERIFIED_AT.' <= ?', [$before])->with(['client', 'projects'])->get() as $inquiry) {
+            $sent += $this->notifier->remindOnce($this->notifier->operations(), new WorkNotice(
+                'reminder.job_order',
+                "{$inquiry->reference} still waits for its job order",
+                "{$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('operations.job-orders.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:job_order",
+            ));
+        }
+
+        foreach ($this->operations->toUpdate() as $inquiry) {
+            $quotation = $inquiry->acceptedQuotation();
+
+            if ($quotation?->response === null || $quotation->response->responded_at->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->operations(), new WorkNotice(
+                'reminder.job_order',
+                "{$inquiry->jobOrder?->number} still has to be updated for {$quotation->name()}",
+                "{$inquiry->reference}, {$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('operations.job-orders.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:job_order:{$quotation->id}",
             ));
         }
 

@@ -151,7 +151,7 @@ class AccountingDemoSeeder extends SalesDemoSeeder
     }
 
     /** Asks for what is due, and gets it the same day. */
-    private function pay(Inquiry $inquiry, int $daysAgo, PaymentMethod $method, bool $full = false): void
+    protected function pay(Inquiry $inquiry, int $daysAgo, PaymentMethod $method, bool $full = false): void
     {
         if (PaymentLedger::of($inquiry->refresh())->request === null) {
             $this->ask($inquiry, $daysAgo);

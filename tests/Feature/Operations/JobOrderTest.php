@@ -1,0 +1,278 @@
+<?php
+
+use App\Enums\Fulfillment;
+use App\Enums\InquiryStatus;
+use App\Enums\Permission;
+use App\Enums\Role;
+use App\Models\AuditLog;
+use App\Models\Inquiry;
+use App\Models\JobOrder;
+use App\Models\Service;
+use App\Models\User;
+use App\Services\OrderVerificationService;
+use App\Services\PrivateFiles;
+use App\Services\QuotationService;
+use Database\Seeders\OperationsDemoSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function () {
+    Storage::fake('local');
+    $this->paolo = staff(Role::Sales, 'Paolo Santiago');
+    $this->carla = staff(Role::Accounting, 'Carla Mendoza');
+    $this->tess = staff(Role::RecordsCoordinator, 'Tess Aquino');
+    $this->dennis = staff(Role::OperationsCoordinator, 'Dennis Ocampo');
+    $this->inquiry = withAddress(qualifiedFor($this->paolo, 'Marco Reyes'));
+    $this->note = 'Deliveries only from 9 PM. Ask for the gate pass two days before.';
+
+    // Paid, and checked by the Records Coordinator.
+    $this->checked = function (): void {
+        acceptedFor($this->inquiry, $this->paolo);
+        paidBy($this->inquiry, $this->carla);
+        app(OrderVerificationService::class)->approve($this->inquiry->refresh(), $this->tess, $this->note);
+        $this->inquiry->refresh();
+    };
+    $this->line = fn (): int => $this->inquiry->refresh()->acceptedQuotation()->items->first()->id;
+    $this->pdf = fn (string $name = 'JO lobby.pdf') => UploadedFile::fake()->create($name, 40, 'application/pdf');
+});
+
+$pages = ['operations.job-orders', 'operations.inquiries'];
+
+test('only the Operations Coordinator opens their pages', function (string $page) {
+    $this->get(route($page))->assertRedirect(route('login'));
+
+    foreach ([Role::Marketing, Role::Sales, Role::Draftsman, Role::Owner, Role::Accounting, Role::RecordsCoordinator] as $role) {
+        $this->actingAs(staff($role))->get(route($page))->assertForbidden();
+    }
+
+    $this->actingAs($this->dennis)->get(route($page))->assertOk();
+})->with($pages);
+
+test('the Operations Coordinator starts at the job orders and can do what the documentation lists', function () {
+    $this->actingAs($this->dennis)->get(route('dashboard'))->assertRedirect(route('operations.job-orders'));
+    $can = array_values(array_filter(Permission::cases(), fn (Permission $permission): bool => $this->dennis->can($permission->value)));
+
+    expect($can)->toEqualCanonicalizing([
+        Permission::JobOrdersCreate, Permission::CalendarView, Permission::ChatsSend, Permission::ChatsDirect,
+    ]);
+});
+
+test('a checked order reaches the Operations Coordinator with the note', function () {
+    acceptedFor($this->inquiry, $this->paolo);
+    paidBy($this->inquiry, $this->carla);
+    $this->actingAs($this->dennis)->get(route('operations.job-orders.show', $this->inquiry))->assertForbidden();
+
+    app(OrderVerificationService::class)->approve($this->inquiry->refresh(), $this->tess, $this->note);
+    $notice = $this->dennis->notifications()->sole();
+
+    expect($notice->data['title'])->toBe("{$this->inquiry->reference} is ready for its job order")
+        ->and($notice->data['body'])->toBe("Note from Tess Aquino: {$this->note}")
+        ->and($notice->data['url'])->toBe(route('operations.job-orders.show', $this->inquiry, absolute: false));
+
+    $this->get(route('operations.job-orders'))->assertInertia(fn (Assert $page) => $page
+        ->component('operations/job-orders')
+        ->where('tabs.0.count', 1)
+        ->where('job_orders.0.reference', $this->inquiry->reference)
+        ->where('job_orders.0.state.label', 'Not started')
+        ->where('job_orders.0.action', 'Create')
+        ->where('staff.counts.job_orders', 1));
+
+    $this->get(route('operations.job-orders.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->component('operations/job-order')
+        ->where('job_order.state', 'new')
+        ->where('job_order.job_order', null)
+        ->where('job_order.note', $this->note)
+        ->where('job_order.approved', 'Order approved by Tess Aquino today.')
+        ->where('job_order.projects.0.name', 'Staircase')
+        ->where('job_order.projects.0.lines.0.name', 'Imperial Gold')
+        ->where('job_order.projects.0.lines.0.quantity', '1.92 sqm')
+        ->where('job_order.projects.0.lines.0.stock.label', 'In stock')
+        // A slab picked up by the client needs no installer.
+        ->where('job_order.next.status', 'Preparing materials')
+        ->where('job_order.blocker', null));
+});
+
+test('a draft keeps its number and notes, and submitting needs the file', function () {
+    ($this->checked)();
+    $line = ($this->line)();
+
+    $this->actingAs($this->dennis)->post(route('operations.job-orders.store', $this->inquiry), [
+        'submit' => false,
+        'notes' => [$line => 'Bookmatch the two slabs.'],
+    ])->assertRedirect(route('operations.job-orders.show', $this->inquiry));
+
+    $jobOrder = JobOrder::query()->sole();
+    expect($jobOrder->number)->toBe(JobOrder::numberFor($jobOrder->id))
+        ->and($jobOrder->issued_at)->toBeNull()
+        ->and($jobOrder->items->sole()->cutting_notes)->toBe('Bookmatch the two slabs.')
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForJobOrder);
+
+    $this->get(route('operations.job-orders.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('job_order.state', 'draft')
+        ->where('job_order.job_order.number', $jobOrder->number)
+        ->where('job_order.projects.0.lines.0.note', 'Bookmatch the two slabs.'));
+
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'notes' => [$line => 'Bookmatch the two slabs.']])
+        ->assertSessionHasErrors(['file' => 'Upload the job order file first.']);
+
+    // A file can come off a draft.
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => false, 'file' => ($this->pdf)('wrong.pdf')]);
+    $this->delete(route('operations.job-orders.file.destroy', $this->inquiry))->assertRedirect();
+    expect($jobOrder->refresh()->file_id)->toBeNull();
+
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'notes' => [$line => 'Bookmatch the two slabs.'], 'file' => ($this->pdf)()])
+        ->assertRedirect(route('operations.job-orders'));
+
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials)
+        ->and($jobOrder->refresh()->issued_at)->not->toBeNull()
+        ->and($jobOrder->file->original_name)->toBe('JO lobby.pdf')
+        ->and(AuditLog::query()->where('event', 'job_order.issued')->sole()->role)->toBe('operations_coordinator')
+        ->and(AuditLog::query()->where('event', 'file.removed')->count())->toBe(1);
+
+    // Out, it no longer changes as a draft.
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => false])
+        ->assertInertiaFlash('toast.message', "{$jobOrder->number} is out. Submit the update instead.");
+    $this->delete(route('operations.job-orders.file.destroy', $this->inquiry))
+        ->assertInertiaFlash('toast.message', "{$jobOrder->number} is out. Replace its file instead.");
+
+    $this->get(route('operations.job-orders', ['tab' => 'issued']))->assertInertia(fn (Assert $page) => $page
+        ->where('job_orders.0.state.label', 'Submitted')
+        ->where('tabs.0.count', 0));
+
+    // The rest of the staff read it among the documents, and see who made it.
+    $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('sales.documents', fn ($groups) => collect($groups)->contains(fn ($group) => $group['title'] === 'Job order' && $group['files'][0]['name'] === 'JO lobby.pdf'))
+        ->where('sales.steps.6.who', "Job order {$jobOrder->number}, Dennis Ocampo")
+        ->where('history', fn ($history) => collect($history)->contains('title', "Job order {$jobOrder->number} submitted")));
+    $this->get(PrivateFiles::link($jobOrder->file))->assertOk();
+
+    // Never the client.
+    $this->actingAs($this->inquiry->client->user)->get(PrivateFiles::link($jobOrder->file))->assertForbidden();
+});
+
+test('an order with work on site goes on to the installers', function () {
+    $installed = Service::query()->where('fulfillment', Fulfillment::Installed)->value('id');
+    $this->inquiry->projects->first()->update(['service_id' => $installed]);
+    ($this->checked)();
+
+    $this->actingAs($this->dennis)->get(route('operations.job-orders.show', $this->inquiry))
+        ->assertInertia(fn (Assert $page) => $page->where('job_order.next.status', 'Assigning installers'));
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'file' => ($this->pdf)()]);
+
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::AssigningInstallers);
+});
+
+test('a job order waits while a revision is decided', function () {
+    ($this->checked)();
+    $quotations = app(QuotationService::class);
+    $revision = $quotations->open($this->inquiry, $this->paolo, 'A measurement was wrong.');
+    $quotations->save($revision, $this->paolo, pricingOf($this->inquiry, ['items' => lineAt($this->inquiry, '20000')]));
+    $quotations->submit($revision, $this->paolo);
+
+    $blocker = 'Revision R2 is being decided. Submit the job order once the client approves it.';
+    $this->actingAs($this->dennis)->get(route('operations.job-orders.show', $this->inquiry))
+        ->assertInertia(fn (Assert $page) => $page->where('job_order.blocker', $blocker));
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'file' => ($this->pdf)()])
+        ->assertInertiaFlash('toast.message', $blocker);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForJobOrder);
+});
+
+test('a revision that changes what to prepare asks for an update, and one that changes the price does not', function () {
+    ($this->checked)();
+    $this->actingAs($this->dennis)->post(route('operations.job-orders.store', $this->inquiry), [
+        'submit' => true,
+        'notes' => [($this->line)() => 'Mitre the inside corners.'],
+        'file' => ($this->pdf)(),
+    ]);
+    $jobOrder = JobOrder::query()->sole();
+    $notices = fn (): int => $this->dennis->notifications()->where('type', 'job_order.changed')->count();
+
+    // The same slab at a new price.
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [[...pricingOf($this->inquiry)['items'][0], 'unit_price' => '18000']]]);
+    expect($notices())->toBe(0)
+        ->and($jobOrder->refresh()->items->sole()->quotationItem->quotation_id)->toBe($this->inquiry->refresh()->acceptedQuotation()->id)
+        ->and($jobOrder->items->sole()->cutting_notes)->toBe('Mitre the inside corners.');
+
+    // More of it.
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [[...pricingOf($this->inquiry)['items'][0], 'quantity' => '2.4']]]);
+    $notice = $this->dennis->notifications()->where('type', 'job_order.changed')->sole();
+    expect($notice->data['title'])->toBe("Update {$jobOrder->number}: Marco Reyes approved R3")
+        ->and($notice->data['body'])->toBe('Imperial Gold: 1.92 sqm to 2.4 sqm.');
+
+    $this->get(route('operations.job-orders'))->assertInertia(fn (Assert $page) => $page
+        ->where('job_orders.0.state.label', 'Update needed')
+        ->where('job_orders.0.action', 'Update'));
+    $this->get(route('operations.job-orders.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('job_order.state', 'update')
+        ->where('job_order.changes', ['Imperial Gold: 1.92 sqm to 2.4 sqm'])
+        // The note stays with the slab.
+        ->where('job_order.projects.0.lines.0.note', 'Mitre the inside corners.'));
+
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true])
+        ->assertSessionHasErrors(['file' => 'Upload the job order with what changed.']);
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'file' => ($this->pdf)('JO lobby R3.pdf')])
+        ->assertRedirect(route('operations.job-orders.show', $this->inquiry));
+
+    expect(AuditLog::query()->where('event', 'job_order.updated')->sole()->reason)->toBe('Imperial Gold: 1.92 sqm to 2.4 sqm')
+        ->and($jobOrder->refresh()->file->original_name)->toBe('JO lobby R3.pdf')
+        ->and(AuditLog::query()->where('event', 'file.replaced')->count())->toBe(1)
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
+    $this->get(route('operations.job-orders.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('job_order.state', 'issued')
+        ->where('job_order.blocker', "{$jobOrder->number} is up to date with R3."));
+});
+
+test('a job order that waits a day reminds the Operations Coordinator once', function () {
+    ($this->checked)();
+    $sent = fn (): int => $this->dennis->notifications()->where('type', 'reminder.job_order')->count();
+
+    $this->artisan('work:remind');
+    expect($sent())->toBe(0);
+
+    $this->travel(25)->hours();
+    $this->artisan('work:remind');
+    $this->artisan('work:remind');
+    expect($sent())->toBe(1);
+});
+
+test('the inquiry page shows the job order and the note, and the list holds what reached them', function () {
+    ($this->checked)();
+    $other = qualifiedFor($this->paolo, 'Ana Cruz');
+
+    $this->actingAs($this->dennis)->get(route('operations.inquiries'))->assertInertia(fn (Assert $page) => $page
+        ->component('operations/inquiries')
+        ->has('inquiries', 1)
+        ->where('inquiries.0.reference', $this->inquiry->reference));
+    $this->get(route('operations.inquiries.show', $other))->assertForbidden();
+
+    $this->get(route('operations.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->component('operations/inquiry')
+        ->where('job_order.state.label', 'Not started')
+        ->where('job_order.note', $this->note)
+        ->where('inquiry.group_chat_id', null));
+
+    expect(Inquiry::query()->count())->toBe(2);
+});
+
+test('the demo data fills every Operations Coordinator page', function () {
+    Http::preventStrayRequests();
+    $this->seed();
+    $this->seed(OperationsDemoSeeder::class);
+    $dennis = User::query()->where('email', 'operations@example.com')->sole();
+
+    $this->actingAs($dennis)->get(route('operations.job-orders'))->assertInertia(fn (Assert $page) => $page
+        ->where('tabs.0.count', 3)
+        ->where('job_orders', fn ($rows) => collect($rows)->pluck('state.label')->sort()->values()->all() === ['Draft', 'Not started', 'Update needed']));
+
+    // Every order moved past the job order has one that is out.
+    expect(Inquiry::query()->whereNotIn('status', [InquiryStatus::ForJobOrder, InquiryStatus::Cancelled, InquiryStatus::ForRefund])
+        ->whereHas('orderVerification')
+        ->whereDoesntHave('jobOrder', fn ($jobOrder) => $jobOrder->whereNotNull('issued_at'))->count())->toBe(0);
+
+    // A second time adds nothing.
+    $count = JobOrder::query()->count();
+    $this->seed(OperationsDemoSeeder::class);
+    expect(JobOrder::query()->count())->toBe($count);
+});
