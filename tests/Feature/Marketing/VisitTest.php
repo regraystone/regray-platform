@@ -85,6 +85,19 @@ test('the picker shows who is free, who is busy and who declined', function () {
         ->where('selected.people.2.declined', true));
 });
 
+test('visits that need action say how soon they are and what to do next', function () {
+    $unclaimed = ($this->visit)('2027-03-02', '11:00', leadOf(null, 'Mira Castillo', phone: '09175550141'));
+    $declined = ($this->visit)();
+    $declined->responses()->create(['sales_id' => $this->paolo->id, 'decision' => BookingDecision::Declined, 'reason' => 'On leave', 'starts_at' => $declined->starts_at, 'responded_at' => now()]);
+    $open = ($this->visit)('2027-03-05', '11:00', leadOf($this->bea, 'Sofia Tan', phone: '09175550142'));
+
+    $this->actingAs($this->bea)->get(route('marketing.visits'))->assertInertia(fn (Assert $page) => $page
+        ->missing('closed')
+        ->where('needsAction.0.id', $unclaimed->id)->where('needsAction.0.soon', 'tomorrow')->where('needsAction.0.hint', 'Claim the lead first.')
+        ->where('needsAction.1.id', $declined->id)->where('needsAction.1.soon', 'in 2 days')->where('needsAction.1.hint', 'Choose another sales person.')
+        ->where('needsAction.2.id', $open->id)->where('needsAction.2.soon', 'in 4 days')->where('needsAction.2.hint', null));
+});
+
 test('moving a visit asks Sales again and tells the client why', function () {
     $visit = ($this->visit)();
     app(ShowroomBookingService::class)->assign($visit, $this->bea, $this->paolo);
