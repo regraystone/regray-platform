@@ -378,7 +378,7 @@ class SalesInquiryPresenter
             $add('resume', $inquiry->statusBefore(InquiryStatus::OnHold)->label(), 'Resume the work at the status it had.');
         }
 
-        if ($inquiry->status === InquiryStatus::AwaitingPayment) {
+        if (in_array($inquiry->status, InquiryStatus::salesCancels($inquiry->client->user_id !== null), true)) {
             $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?');
         }
 

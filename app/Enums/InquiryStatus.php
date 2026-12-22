@@ -76,6 +76,20 @@ enum InquiryStatus: string
     }
 
     /**
+     * Where Sales can cancel an unpaid inquiry for the client: after the client
+     * approves the quotation, or before that too when the client has no account
+     * to cancel it themselves. A quotation with the owner is withdrawn first.
+     *
+     * @return list<self>
+     */
+    public static function salesCancels(bool $clientHasAccount): array
+    {
+        return $clientHasAccount
+            ? [self::AwaitingPayment]
+            : [self::Negotiation, self::SiteVisited, self::Quoted, self::ForRevision, self::OnHold, self::AwaitingPayment];
+    }
+
+    /**
      * While Sales works towards a quotation, so a site visit can still be booked.
      *
      * @return list<self>

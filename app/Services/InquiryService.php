@@ -198,11 +198,15 @@ class InquiryService
         $this->changeFrom($inquiry, [InquiryStatus::Quoted], InquiryStatus::ForRevision, $by, $reason);
     }
 
-    /** Between the client's approval and the payment, Sales cancels for them. There is nothing to refund yet. */
+    /**
+     * Sales cancels for the client before they pay, so there is nothing to refund:
+     * after the client's approval, or at any time when the client has no account.
+     */
     public function cancelUnpaid(Inquiry $inquiry, User $by, string $reason): void
     {
         DB::transaction(function () use ($inquiry, $by, $reason): void {
-            $inquiry = $this->changeFrom($inquiry, [InquiryStatus::AwaitingPayment], InquiryStatus::Cancelled, $by, $reason);
+            $from = InquiryStatus::salesCancels($inquiry->client->user_id !== null);
+            $inquiry = $this->changeFrom($inquiry, $from, InquiryStatus::Cancelled, $by, $reason);
             $this->notifier->inquiryCancelled($inquiry, $by);
         });
     }
