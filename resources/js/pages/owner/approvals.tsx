@@ -28,11 +28,7 @@ import { cn } from '@/lib/utils';
 import { approvals } from '@/routes/owner';
 import { decide } from '@/routes/owner/approvals';
 import type { StaffShared } from '@/types/marketing';
-import type {
-    ApprovalCard,
-    ApprovalDetail,
-    RefundDetail,
-} from '@/types/owner';
+import type { ApprovalCard, ApprovalDetail, RefundDetail } from '@/types/owner';
 
 type Props = {
     waiting: ApprovalCard[];
