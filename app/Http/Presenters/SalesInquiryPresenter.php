@@ -45,6 +45,7 @@ class SalesInquiryPresenter
         'quotations.drawings.uploader', 'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
         'projects.files.uploader', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE,
         'paymentRequests.billingFile.uploader', 'paymentRequests.payments.receipt.uploader', 'paymentRequests.payments.invoice.uploader', 'refunds.payments.proof.uploader',
+        'orderVerification.verifiedBy',
     ];
 
     /** What row() reads besides SalesWork::STEP. */
@@ -293,7 +294,7 @@ class SalesInquiryPresenter
             }, $approved?->approval?->decided_at],
             ['Client approval', $inquiry->client->full_name, $accepted?->response?->responded_at],
             ['Payment', 'Accounting', $paid],
-            ['Order check', 'Records Coordinator', null],
+            ['Order check', ($inquiry->orderVerification === null ? '' : "{$inquiry->orderVerification->verifiedBy->name}, ").'Records Coordinator', $inquiry->orderVerification?->verified_at],
             ['Operations', 'Operations', null],
             ['Completed', 'Project Coordinator', null],
         ];

@@ -13,6 +13,7 @@ use App\Models\Refund;
 use App\Models\ShowroomBooking;
 use App\Notifications\WorkNotice;
 use App\Queries\AccountingWork;
+use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
 use App\Support\LocalTime;
 use App\Support\Money;
@@ -25,13 +26,14 @@ use Illuminate\Database\Eloquent\Builder;
  * unclaimed lead, the lead owner about an inquiry to decide or a visit with
  * no sales person, Sales about a visit to approve or a step of theirs, the
  * owner, or their backup, about a quotation or refund to decide, and
- * Accounting about a payment to ask for or a refund to pay. Once for each.
+ * Accounting about a payment to ask for or a refund to pay, and the Records
+ * Coordinator about an order to check. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -116,7 +118,24 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before) + $this->moneySteps($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before);
+    }
+
+    private function orderChecks(CarbonInterface $before): int
+    {
+        $sent = 0;
+
+        foreach ($this->records->toCheck()->whereRaw(RecordsWork::PAID_AT.' <= ?', [$before])->with(['client', 'projects'])->get() as $inquiry) {
+            $sent += $this->notifier->remindOnce($this->notifier->records(), new WorkNotice(
+                'reminder.order_check',
+                "{$inquiry->reference} still waits for its order check",
+                "{$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('records.checks.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:check",
+            ));
+        }
+
+        return $sent;
     }
 
     private function moneySteps(CarbonInterface $before): int

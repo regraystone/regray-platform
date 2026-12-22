@@ -90,7 +90,7 @@ class InquiryHistory
             'title' => $title,
             'detail' => $detail,
             'reason' => $log->reason,
-            'by' => $log->user === null ? 'The system' : $log->user->name.($log->role === null ? '' : ', '.Str::ucfirst($log->role)),
+            'by' => $log->user === null ? 'The system' : $log->user->name.($log->role === null ? '' : ', '.AuditPresenter::role($log->role)),
             'when' => Str::ucfirst(LocalTime::since($log->created_at)).', '.LocalTime::clock($log->created_at),
             'day' => $this->day($log->created_at),
             'time' => LocalTime::clock($log->created_at),

@@ -106,6 +106,17 @@ enum InquiryStatus: string
         return [self::AwaitingPayment, self::PartiallyPaid, self::FullyPaid];
     }
 
+    /**
+     * The initial payment is in, and the order waits for the Records
+     * Coordinator to check it.
+     *
+     * @return list<self>
+     */
+    public static function paidAndWaiting(): array
+    {
+        return [self::PartiallyPaid, self::FullyPaid];
+    }
+
     /** @return list<self> */
     public static function open(): array
     {

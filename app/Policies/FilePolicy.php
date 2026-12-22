@@ -2,12 +2,15 @@
 
 namespace App\Policies;
 
+use App\Enums\Permission;
 use App\Enums\QuotationState;
 use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
 use App\Models\Message;
 use App\Models\Quotation;
+use App\Models\QuotationResponse;
+use App\Models\SiteVisitResponse;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -30,9 +33,19 @@ class FilePolicy
             ->first();
 
         if ($quotation !== null) {
-            // The owner's backup reads the letter and drawings of what waits for them.
+            // The owner's backup reads the letter and drawings of what waits for them, and the
+            // Records Coordinator those of a quotation they may record the client's answer to.
             return $user->can('view', $quotation->inquiry)
-                || ($quotation->state() === QuotationState::Waiting && $user->can('decide', $quotation));
+                || ($quotation->state() === QuotationState::Waiting && $user->can('decide', $quotation))
+                || ($quotation->state() === QuotationState::WithClient && $user->can('recordAnswer', $quotation->inquiry));
+        }
+
+        // The proof of an answer recorded for a client with no account.
+        $answer = QuotationResponse::query()->where('proof_file_id', $file->id)->with('quotation.inquiry')->first()?->quotation->inquiry
+            ?? SiteVisitResponse::query()->where('proof_file_id', $file->id)->with('visit.inquiry')->first()?->visit->inquiry;
+
+        if ($answer !== null) {
+            return $user->can(Permission::ApprovalsRecord->value) || $user->can('view', $answer);
         }
 
         $paidFor = Inquiry::query()

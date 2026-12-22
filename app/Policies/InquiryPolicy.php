@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\InquiryStatus;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\Inquiry;
@@ -10,7 +11,8 @@ use App\Models\User;
 /**
  * Marketing opens the inquiries of unclaimed leads and of their own. Sales and
  * the draftsman open only those they are assigned to, and the owner all of them.
- * Accounting opens one once the client approves its quotation.
+ * Accounting opens one once the client approves its quotation, and the
+ * Records Coordinator once its initial payment is in.
  */
 class InquiryPolicy
 {
@@ -19,7 +21,20 @@ class InquiryPolicy
         return $user->can(Permission::InquiriesViewAll->value)
             || $this->isAssigned($user, $inquiry)
             || ($user->can(Permission::PaymentsManage->value) && $inquiry->acceptedQuotation() !== null)
+            || ($user->can(Permission::OrdersVerify->value) && self::reachedOrderCheck($inquiry))
             || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
+    }
+
+    /** Its initial payment came in at some point. Reads statusHistory. */
+    public static function reachedOrderCheck(Inquiry $inquiry): bool
+    {
+        return $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, InquiryStatus::paidAndWaiting(), true));
+    }
+
+    /** Recording an answer the client gave outside the app, which only a client with no account needs. */
+    public function recordAnswer(User $user, Inquiry $inquiry): bool
+    {
+        return $user->can(Permission::ApprovalsRecord->value) && $inquiry->client->user_id === null;
     }
 
     /** What the lead owner does: follow up, qualify it or mark it as lost. */

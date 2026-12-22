@@ -23,6 +23,8 @@ enum Permission: string
     case PaymentsManage = 'payments.manage';
     case RefundsRequest = 'refunds.request';
     case RefundsDecide = 'refunds.decide';
+    case OrdersVerify = 'orders.verify';
+    case ApprovalsRecord = 'approvals.record';
     case ApprovalsNameBackup = 'approvals.name-backup';
     case BookingsCreate = 'bookings.create';
     case BookingsUpdate = 'bookings.update';

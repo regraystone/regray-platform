@@ -270,12 +270,14 @@ class PaymentService
             'balance' => [Money::decimal($before->balance()), Money::decimal($after->balance())],
         ]);
         $this->settle($inquiry, $before->status());
+        $completesInitial = $before->net() < $before->initial && $after->net() >= $after->initial
+            && in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true);
 
         if ($inquiry->conversation !== null) {
             $this->chats->postCard($inquiry->conversation, 'Payment received, '.Money::pesos($payment->amount), $payment);
         }
 
-        $this->notifier->paymentConfirmed($payment, $inquiry, $after, $by);
+        $this->notifier->paymentConfirmed($payment, $inquiry, $after, $by, $completesInitial);
 
         // Nobody can pay the same request twice.
         if ($after->request?->id !== $payment->payment_request_id) {
