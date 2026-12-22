@@ -14,7 +14,6 @@ import {
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import { inquiries as inquiriesPage } from '@/routes/owner';
-import { show as review } from '@/routes/owner/approvals';
 import { show } from '@/routes/owner/inquiries';
 import type { Option } from '@/types/marketing';
 import type { OwnerInquiryRow } from '@/types/owner';
@@ -180,7 +179,7 @@ function SearchField({
 function Rows({ rows }: { rows: OwnerInquiryRow[] }) {
     const open = (row: OwnerInquiryRow) => (
         <Link
-            href={row.review ? review(row.review.id) : show(row.reference)}
+            href={row.review ? row.review.url : show(row.reference)}
             aria-label={`${row.review ? 'Review' : 'Open'} ${row.reference}`}
             className={staffButton({
                 variant: row.review ? 'solid' : 'outline',

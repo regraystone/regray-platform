@@ -9,10 +9,13 @@ use App\Enums\Role;
 use App\Enums\SiteVisitState;
 use App\Models\Inquiry;
 use App\Models\Lead;
+use App\Models\Refund;
 use App\Models\ShowroomBooking;
 use App\Notifications\WorkNotice;
+use App\Queries\AccountingWork;
 use App\Queries\SalesWork;
 use App\Support\LocalTime;
+use App\Support\Money;
 use App\Support\SalesStep;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,14 +23,15 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Reminds whoever a step has waited on for 24 hours: all Marketing about an
  * unclaimed lead, the lead owner about an inquiry to decide or a visit with
- * no sales person, Sales about a visit to approve or a step of theirs, and the
- * owner, or their backup, about a quotation to decide. Once for each.
+ * no sales person, Sales about a visit to approve or a step of theirs, the
+ * owner, or their backup, about a quotation or refund to decide, and
+ * Accounting about a payment to ask for or a refund to pay. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -112,7 +116,59 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before);
+    }
+
+    private function moneySteps(CarbonInterface $before): int
+    {
+        $sent = 0;
+
+        $refunds = Refund::query()->waiting()->where('created_at', '<=', $before)
+            ->with(['quotation.inquiry.client', 'quotation.inquiry.projects', 'quotation.inquiry.staff.user'])->get();
+
+        foreach ($refunds as $refund) {
+            $inquiry = $refund->quotation->inquiry;
+            $sent += $this->notifier->remindOnce($this->backups->approversOf($refund), new WorkNotice(
+                'reminder.refund',
+                "The refund for {$inquiry->client->full_name} still needs your decision",
+                "{$inquiry->reference}, {$inquiry->title()}. ".Money::pesos($refund->amount).'.',
+                route('owner.refunds.show', $refund, absolute: false),
+                "refund:{$refund->id}",
+            ));
+        }
+
+        foreach ($this->accounting->refundsToPay()->with(['quotation.inquiry.client', 'payments'])->get() as $refund) {
+            // One that PayMongo is sending needs nothing from Accounting.
+            if ($refund->left() <= 0 || $refund->updated_at->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->accounting(), new WorkNotice(
+                'reminder.refund',
+                "{$refund->quotation->inquiry->client->full_name} still waits for a refund",
+                "{$refund->quotation->inquiry->reference}. ".Money::signed($refund->left()).' to pay back.',
+                route('accounting.refunds', ['refund' => $refund->id], absolute: false),
+                "refund:{$refund->id}:pay",
+            ));
+        }
+
+        foreach ($this->accounting->open() as ['inquiry' => $inquiry, 'ledger' => $ledger]) {
+            $since = collect([$inquiry->statusHistory->max('changed_at'), $ledger->quotation?->response?->responded_at])->filter()->max();
+
+            if ($ledger->request !== null || $ledger->clearing !== null || $since === null || $since->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->accounting(), new WorkNotice(
+                'reminder.payment',
+                "{$inquiry->reference} still needs a payment request",
+                "{$inquiry->title()} for {$inquiry->client->full_name}. ".Money::signed($ledger->due()['amount'] ?? 0).'.',
+                route('accounting.payments', absolute: false),
+                "inquiry:{$inquiry->id}:{$since->getTimestamp()}",
+            ));
+        }
+
+        return $sent;
     }
 
     /** Inquiries between qualifying and the client's answer: the owner's decisions, and what Sales has to do. */

@@ -3,12 +3,17 @@
 namespace App\Queries;
 
 use App\Enums\InquiryDecisionType;
+use App\Enums\InquiryStatus;
 use App\Enums\LeadSource;
+use App\Enums\PaymentMethod;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
+use App\Models\Inquiry;
 use App\Models\InquiryDecision;
 use App\Models\Lead;
+use App\Models\Payment;
 use App\Models\Quotation;
+use App\Models\RefundPayment;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -76,6 +81,54 @@ final readonly class Reports
             ->value('seconds');
 
         return $seconds === null ? null : (int) round((float) $seconds);
+    }
+
+    /**
+     * What came in from clients and what went back to them, in centavos. What
+     * came in is split by how it was paid.
+     *
+     * @return array{total: int, count: int, refunded: int, methods: list<array{label: string, amount: int}>}
+     */
+    public function collections(): array
+    {
+        $payments = Payment::query()->counted()
+            ->whereRaw(Payment::COUNTED.' between ? and ?', $this->between())
+            ->get(['id', 'method', 'amount']);
+
+        return [
+            'total' => self::sum($payments),
+            'count' => $payments->count(),
+            'refunded' => Money::centavos((string) RefundPayment::query()->whereBetween('paid_at', $this->between())->sum('amount')),
+            'methods' => array_values(Collection::make(PaymentMethod::cases())
+                ->map(fn (PaymentMethod $method): array => ['label' => $method->label(), 'amount' => self::sum($payments->where('method', $method))])
+                ->where('amount', '>', 0)
+                ->sortByDesc('amount')
+                ->all()),
+        ];
+    }
+
+    /**
+     * What clients still have to pay today, in centavos, whatever the dates of
+     * the report.
+     *
+     * @return array{total: int, count: int}
+     */
+    public static function outstanding(): array
+    {
+        $owed = Inquiry::query()->accepted()
+            ->whereNotIn('status', [InquiryStatus::ForRefund, InquiryStatus::Cancelled])
+            ->whereRaw(AccountingWork::TOTAL.' > '.AccountingWork::NET)
+            ->selectRaw(AccountingWork::TOTAL.' - '.AccountingWork::NET.' as owed')
+            ->toBase()
+            ->pluck('owed');
+
+        return ['total' => (int) $owed->sum(fn (mixed $amount): int => Money::centavos((string) $amount)), 'count' => $owed->count()];
+    }
+
+    /** @param  Collection<int, Payment>  $payments */
+    private static function sum(Collection $payments): int
+    {
+        return (int) $payments->sum(fn (Payment $payment): int => Money::centavos($payment->amount));
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Presenters\ApprovalPresenter;
 use App\Http\Presenters\QuotationPresenter;
 use App\Models\Quotation;
+use App\Models\Refund;
 use App\Models\User;
 use App\Queries\ApprovalWork;
 use App\Services\QuotationService;
@@ -19,15 +20,21 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The quotations that wait for the owner, or for their backup. */
+/** What waits for the owner, or for their backup. App\Http\Controllers\Owner\RefundController decides on the refunds. */
 class ApprovalController extends Controller
 {
     public function __construct(private readonly ApprovalWork $work) {}
 
     /** Opens the one that has waited longest. */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
-        return $this->page($request->user(), $this->work->waiting($request->user())->first());
+        $user = $request->user();
+        $quotation = $this->work->waiting($user)->first();
+        $refund = $this->work->refunds($user)->first();
+
+        return $refund !== null && ($quotation === null || $refund->created_at->lt($quotation->submitted_at))
+            ? app(RefundController::class)->show($request, $refund, $this)
+            : $this->page($user, $quotation);
     }
 
     public function show(Request $request, Quotation $quotation): Response|RedirectResponse
@@ -67,14 +74,28 @@ class ApprovalController extends Controller
         return to_route('owner.approvals');
     }
 
-    private function page(User $user, ?Quotation $selected): Response
+    /** @param  array<string, mixed>|null  $refund */
+    public function page(User $user, ?Quotation $selected = null, ?array $refund = null): Response
     {
         return Inertia::render('owner/approvals', [
-            'waiting' => $this->work->waiting($user)
-                ->with(['inquiry.client', 'createdBy'])
-                ->get()
-                ->map(fn (Quotation $quotation): array => ApprovalPresenter::card($quotation)),
+            'waiting' => $this->waiting($user),
+            'refund' => $refund,
             'quotation' => $selected === null ? null : ApprovalPresenter::detail($selected),
         ]);
+    }
+
+    /**
+     * Quotations and refunds in one list, the longest waiting first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function waiting(User $user): array
+    {
+        $quotations = $this->work->waiting($user)->with(['inquiry.client', 'createdBy'])->get()
+            ->map(fn (Quotation $quotation): array => ['since' => $quotation->submitted_at, 'card' => ApprovalPresenter::card($quotation)]);
+        $refunds = $this->work->refunds($user)->with(['quotation.inquiry.client', 'requestedBy'])->get()
+            ->map(fn (Refund $refund): array => ['since' => $refund->created_at, 'card' => ApprovalPresenter::refundCard($refund)]);
+
+        return array_values(collect([...$quotations, ...$refunds])->sortBy('since')->pluck('card')->all());
     }
 }

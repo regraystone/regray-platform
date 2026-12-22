@@ -3,6 +3,7 @@ import { FileText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FileLinks } from '@/components/staff/file-links';
 import { ProjectPhoto } from '@/components/staff/project-photo';
+import { RefundDecision } from '@/components/staff/refund-decision';
 import {
     ActionBar,
     Badge,
@@ -25,32 +26,37 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { approvals } from '@/routes/owner';
-import { decide, show } from '@/routes/owner/approvals';
+import { decide } from '@/routes/owner/approvals';
 import type { StaffShared } from '@/types/marketing';
-import type { ApprovalCard, ApprovalDetail } from '@/types/owner';
+import type {
+    ApprovalCard,
+    ApprovalDetail,
+    RefundDetail,
+} from '@/types/owner';
 
 type Props = {
     waiting: ApprovalCard[];
+    /** The one that is open: a quotation, or a refund. */
     quotation: ApprovalDetail | null;
+    refund: RefundDetail | null;
 };
 
-export default function Approvals({ waiting, quotation }: Props) {
+export default function Approvals({ waiting, quotation, refund }: Props) {
     const isOwner =
         (usePage().props.staff as StaffShared | null)?.role === 'Owner';
-    const reference = quotation?.reference;
-    const id = quotation?.id;
-    const others = waiting.filter((card) => card.id !== id);
+    const open = quotation ?? refund;
+    const url = open?.url;
+    const title = open && `${open.reference}${refund ? ' refund' : ''}`;
+    const others = waiting.filter((card) => card.url !== url);
 
     useEffect(() => {
         setLayoutProps({
             breadcrumbs: [
                 { title: 'Approvals', href: approvals() },
-                ...(reference && id
-                    ? [{ title: reference, href: show(id) }]
-                    : []),
+                ...(title && url ? [{ title, href: url }] : []),
             ],
         });
-    }, [reference, id]);
+    }, [title, url]);
 
     return (
         <>
@@ -68,16 +74,16 @@ export default function Approvals({ waiting, quotation }: Props) {
                     )
                 }
             >
-                A quotation reaches the client only after you,{' '}
+                Quotations and refunds go on only after you,{' '}
                 {isOwner ? 'your backup' : 'the owner'} or the Administrator
-                approves it.
+                approves them.
             </PageHead>
 
-            {quotation === null ? (
+            {open === null ? (
                 <div className="rounded-md border border-neutral-200">
                     <EmptyRow>
-                        Nothing waits for you. New quotations from Sales show
-                        here.
+                        Nothing waits for you. New quotations and refund
+                        requests from Sales show here.
                     </EmptyRow>
                 </div>
             ) : (
@@ -104,18 +110,23 @@ export default function Approvals({ waiting, quotation }: Props) {
                         >
                             {waiting.map((card) => (
                                 <WaitingCard
-                                    key={card.id}
+                                    key={card.url}
                                     card={card}
-                                    active={card.id === id}
+                                    active={card.url === url}
                                 />
                             ))}
                         </nav>
                     </section>
-                    <Decision
-                        // A version Sales sends again starts with an empty reason.
-                        key={`${quotation.id}-${quotation.version}`}
-                        quotation={quotation}
-                    />
+                    {quotation && (
+                        <Decision
+                            // A version Sales sends again starts with an empty reason.
+                            key={`${quotation.id}-${quotation.version}`}
+                            quotation={quotation}
+                        />
+                    )}
+                    {refund && (
+                        <RefundDecision key={refund.url} refund={refund} />
+                    )}
                 </div>
             )}
 
@@ -123,14 +134,14 @@ export default function Approvals({ waiting, quotation }: Props) {
                 <Panel title="Next in line" className="lg:hidden">
                     <ul className="divide-y divide-neutral-200">
                         {others.map((card) => (
-                            <li key={card.id}>
+                            <li key={card.url}>
                                 <Link
-                                    href={show(card.id)}
+                                    href={card.url}
                                     className="flex items-center justify-between gap-3 px-4 py-3"
                                 >
                                     <span className="min-w-0">
                                         <span className="block font-semibold">
-                                            {card.reference} · {card.name}
+                                            {shortHeading(card)}
                                         </span>
                                         <span className="block text-[13px] text-quiet">
                                             {card.client}, waiting{' '}
@@ -161,7 +172,7 @@ function WaitingCard({
 
     return (
         <Link
-            href={show(card.id)}
+            href={card.url}
             aria-current={active ? 'true' : undefined}
             className={cn(
                 'flex min-w-[220px] shrink-0 flex-col gap-1.5 rounded-md border px-4 py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2',
@@ -176,15 +187,15 @@ function WaitingCard({
                         'font-bold tracking-[0.05em] uppercase',
                         card.kind === 'Revision' &&
                             (active ? 'text-violet-200' : 'text-violet-700'),
+                        card.kind === 'Refund' &&
+                            (active ? 'text-amber-200' : 'text-amber-800'),
                     )}
                 >
                     {card.kind}
                 </span>
                 <span>{card.waiting}</span>
             </span>
-            <span className="font-semibold">
-                {card.reference} · {card.name}
-            </span>
+            <span className="font-semibold">{shortHeading(card)}</span>
             <span className={cn('text-[13px]', quiet)}>
                 {[card.client, card.by && `by ${card.by}`]
                     .filter(Boolean)
@@ -260,7 +271,7 @@ function Decision({ quotation }: { quotation: ApprovalDetail }) {
                             id="quotation-title"
                             className="mt-2.5 text-xl leading-tight font-bold tracking-[-0.03em] lg:text-[22px]"
                         >
-                            {quotation.reference}, quotation {name}
+                            {quotation.heading}
                         </h2>
                         <p className="mt-0.5 text-sm text-quiet">
                             For {quotation.client}
@@ -433,6 +444,29 @@ function Decision({ quotation }: { quotation: ApprovalDetail }) {
                     ]}
                     className="rounded-md bg-neutral-100 px-3 py-1.5 lg:px-3.5 lg:py-2"
                 />
+                {quotation.effect && (
+                    <section
+                        aria-labelledby="already-paid"
+                        className="rounded-md border border-neutral-200 px-3.5 py-2"
+                    >
+                        <h3
+                            id="already-paid"
+                            className="pt-1.5 text-sm font-semibold"
+                        >
+                            The client already paid
+                        </h3>
+                        <Rows
+                            rows={[
+                                ['Paid so far', quotation.effect.paid],
+                                [
+                                    quotation.effect.label,
+                                    quotation.effect.amount,
+                                ],
+                                ['New balance', quotation.effect.balance],
+                            ]}
+                        />
+                    </section>
+                )}
                 {viewQuotation('w-full lg:hidden')}
                 <div className="flex flex-col gap-2 max-lg:hidden">
                     <StaffButton
@@ -630,6 +664,11 @@ function Rows({
             ))}
         </dl>
     );
+}
+
+/** "INQ-1025 · R1", or "INQ-1025 · Refund". */
+function shortHeading(card: ApprovalCard): string {
+    return `${card.reference} · ${card.name ?? 'Refund'}`;
 }
 
 /** "Kim Abad" as "KA". */

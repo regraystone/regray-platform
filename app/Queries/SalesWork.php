@@ -9,13 +9,14 @@ use App\Models\Inquiry;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Models\User;
+use App\Support\PaymentLedger;
 use Illuminate\Database\Eloquent\Builder;
 
 /** What a sales person works on. The menu, Home and the pages all count from here. */
 class SalesWork
 {
     /** What App\Support\SalesStep reads to say what happens next. */
-    public const array STEP = ['client', 'projects', 'staff.user', 'lead.owner', 'statusHistory', 'quotations.approval', 'quotations.response', 'siteVisits.response'];
+    public const array STEP = ['client', 'projects', 'staff.user', 'lead.owner', 'statusHistory', 'quotations.approval', 'quotations.response', 'siteVisits.response', ...PaymentLedger::LOAD];
 
     public function __construct(private readonly UnreadChats $unread) {}
 

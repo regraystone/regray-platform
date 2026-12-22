@@ -10,6 +10,8 @@ use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
 use App\Models\Message;
+use App\Models\Payment;
+use App\Models\PaymentRequest;
 use App\Models\Quotation;
 use App\Models\SiteVisit;
 use App\Models\User;
@@ -166,7 +168,7 @@ class ChatPresenter
     }
 
     /**
-     * The quotation or site visit a card shows, as it is now.
+     * The quotation, site visit, payment request or payment a card shows, as it is now.
      *
      * @return array<string, mixed>|null
      */
@@ -200,6 +202,32 @@ class ChatPresenter
                 'text' => $subject->inquiry->address?->line() ?? '',
                 'badges' => [['label' => $state->label(), 'tone' => $state->tone()]],
                 'file' => null,
+            ];
+        }
+
+        if ($subject instanceof PaymentRequest) {
+            $isPaid = $subject->payments->filter(fn (Payment $payment): bool => $payment->confirmed_at !== null)->sum('amount') >= $subject->amount;
+
+            return [
+                'kind' => 'payment',
+                'title' => Money::pesos($subject->amount),
+                'text' => "{$subject->type->label()} for {$subject->quotation->inquiry->title()}.",
+                'badges' => [match (true) {
+                    $isPaid => ['label' => 'Paid', 'tone' => 'green'],
+                    $subject->cancelled_at !== null => ['label' => 'Cancelled', 'tone' => 'slate'],
+                    default => ['label' => 'Waiting for payment', 'tone' => 'amber'],
+                }],
+                'file' => $subject->billingFile === null ? null : PrivateFiles::present($subject->billingFile),
+            ];
+        }
+
+        if ($subject instanceof Payment) {
+            return [
+                'kind' => 'payment',
+                'title' => Money::pesos($subject->amount),
+                'text' => "{$subject->request->type->label()}, {$subject->howPaid()}".($subject->received_at === null ? '' : ', '.LocalTime::shortDay($subject->received_at)).'.',
+                'badges' => [$subject->correction === null ? ['label' => 'Received', 'tone' => 'green'] : ['label' => 'Corrected', 'tone' => 'slate']],
+                'file' => $subject->receipt === null ? null : PrivateFiles::present($subject->receipt),
             ];
         }
 

@@ -2,22 +2,29 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentRequestType;
 use App\Enums\Permission;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
+use App\Enums\RefundDecision;
 use App\Enums\Role;
 use App\Enums\SiteVisitDecision;
 use App\Events\MarketingWorkChanged;
 use App\Models\Inquiry;
 use App\Models\InquiryStaff;
 use App\Models\Lead;
+use App\Models\Payment;
+use App\Models\PaymentRequest;
 use App\Models\Quotation;
+use App\Models\Refund;
+use App\Models\RefundPayment;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Notifications\WorkNotice;
 use App\Support\LocalTime;
 use App\Support\Money;
+use App\Support\PaymentLedger;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -140,7 +147,7 @@ class WorkNotifier
         $name = $inquiry->client->full_name;
 
         $this->tell(
-            $decision === QuotationResponseDecision::Approved ? [$inquiry->assigned(Role::Sales)] : $this->team($inquiry),
+            $decision === QuotationResponseDecision::Approved ? [$inquiry->assigned(Role::Sales), ...$this->accounting()] : $this->team($inquiry),
             $inquiry,
             "quotation.client_{$decision->value}",
             match ($decision) {
@@ -150,6 +157,118 @@ class WorkNotifier
             },
             $reason ?? 'Total '.Money::pesos($quotation->total).'.',
         );
+    }
+
+    /** The client always gets this by email, with the billing statement. */
+    public function paymentRequested(PaymentRequest $request, Inquiry $inquiry, User $by): void
+    {
+        $amount = Money::pesos($request->amount);
+
+        $this->tellClient($inquiry, $by, 'payment.requested', "{$request->type->label()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. The billing statement shows how to pay.", alwaysMail: true, fileId: $request->billing_file_id);
+    }
+
+    /** @param  User|null  $by  None when PayMongo confirmed it. */
+    public function paymentConfirmed(Payment $payment, Inquiry $inquiry, PaymentLedger $ledger, ?User $by): void
+    {
+        $amount = Money::pesos($payment->amount);
+        $rest = $ledger->balance() === 0 ? 'Fully paid.' : 'Still to pay: '.Money::signed($ledger->balance()).'.';
+
+        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'payment.confirmed', "{$inquiry->client->full_name} paid {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}", $by);
+        $this->tellClient($inquiry, $by, 'payment.confirmed', "We received your payment of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}", alwaysMail: true);
+    }
+
+    /** The client always gets this by email. A balance that is late also goes to Sales, and to Accounting when the system sends it. */
+    public function paymentReminder(PaymentRequest $request, Inquiry $inquiry, PaymentLedger $ledger, ?User $by): void
+    {
+        $amount = Money::signed($ledger->due()['amount'] ?? 0);
+        $late = $request->daysLate();
+        $since = $late > 0 ? "It was due on {$request->dueOn()?->format('F j')}." : 'We asked for it on '.LocalTime::from($request->created_at)->format('F j').'.';
+
+        $this->tellClient($inquiry, $by, 'payment.reminder', "Reminder: {$request->type->label()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$since}", alwaysMail: true, fileId: $request->billing_file_id);
+
+        if ($request->type === PaymentRequestType::Balance) {
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting()], $inquiry, 'payment.overdue', "{$inquiry->client->full_name} has not paid the balance of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. ".($late > 0 ? "{$late} ".str('day')->plural($late).' late. ' : '').'We reminded the client.', $by);
+        }
+    }
+
+    /** The owner, or their backup, always gets this by email too, since nothing moves until they decide. */
+    public function refundRequested(Refund $refund, User $by): void
+    {
+        $inquiry = $refund->quotation->inquiry;
+
+        Notification::send($this->backups->approversOf($refund), new WorkNotice(
+            'refund.requested',
+            "Refund for {$inquiry->client->full_name} needs your approval",
+            "{$inquiry->reference}, {$inquiry->title()}. ".Money::pesos($refund->amount).", from {$by->name}.",
+            route('owner.refunds.show', $refund, absolute: false),
+            subject: "refund:{$refund->id}",
+            alwaysMail: true,
+        ));
+    }
+
+    public function refundDecided(Refund $refund, User $by, RefundDecision $decision, ?string $reason): void
+    {
+        $inquiry = $refund->quotation->inquiry;
+        $amount = Money::pesos($refund->amount);
+
+        if ($decision === RefundDecision::Declined) {
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting()], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
+            // The reason is the staff's own and the client never sees it.
+            $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.", alwaysMail: true);
+
+            return;
+        }
+
+        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'refund.approved', "{$by->name} approved the refund for {$inquiry->client->full_name}", "{$inquiry->reference}, {$inquiry->title()}. {$amount}.", $by);
+        $this->refundReady($refund);
+    }
+
+    /** An approved refund that Accounting pays now. */
+    public function refundReady(Refund $refund): void
+    {
+        if (Money::centavos($refund->amount) === 0) {
+            return;
+        }
+
+        $inquiry = $refund->quotation->inquiry;
+        $amount = Money::pesos($refund->amount);
+
+        Notification::send($this->accounting(), new WorkNotice(
+            'refund.approved',
+            "Pay back {$amount} to {$inquiry->client->full_name}",
+            "{$inquiry->reference}, {$inquiry->title()}.",
+            route('accounting.refunds', ['refund' => $refund->id], absolute: false),
+            "refund:{$refund->id}",
+        ));
+        $this->tellClient($inquiry, null, 'refund.approved', "Your refund of {$amount} was approved", "{$inquiry->reference}, {$inquiry->title()}. We tell you when it is sent.", alwaysMail: true);
+    }
+
+    public function refundPaid(Refund $refund, Inquiry $inquiry): void
+    {
+        $amount = Money::pesos($refund->amount);
+
+        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'refund.paid', "{$inquiry->client->full_name} got {$amount} back", "{$inquiry->reference}, {$inquiry->title()}.");
+        $this->tellClient($inquiry, null, 'refund.paid', "We sent your refund of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. A bank or e-wallet can take a few days to show it.", alwaysMail: true);
+    }
+
+    /** PayMongo could not send part of a refund, so Accounting has to. */
+    public function refundFailed(Refund $refund, RefundPayment $row): void
+    {
+        Notification::send($this->accounting(), new WorkNotice(
+            'refund.failed',
+            "PayMongo could not refund {$refund->quotation->inquiry->client->full_name}",
+            Money::pesos($row->amount).' was not sent. Try again, or pay it by bank transfer or check.',
+            route('accounting.refunds', ['refund' => $refund->id], absolute: false),
+            "refund:{$refund->id}",
+        ));
+    }
+
+    public function inquiryCompleted(Inquiry $inquiry, ?User $by): void
+    {
+        $owners = User::role(Role::Owner->value)->active()->get();
+
+        $this->tell([$inquiry->assigned(Role::Sales), ...$owners, ...$this->accounting()], $inquiry, 'inquiry.completed', "{$inquiry->reference} is completed", "{$inquiry->title()} for {$inquiry->client->full_name}.", $by);
+        $this->tellClient($inquiry, $by, 'inquiry.completed', 'Your project is completed', "{$inquiry->reference}, {$inquiry->title()}.");
     }
 
     /** For a visit the client booked. One that Marketing books needs no notice to itself. */
@@ -219,6 +338,12 @@ class WorkNotifier
     }
 
     /** @return Collection<int, User> */
+    public function accounting(): Collection
+    {
+        return User::role(Role::Accounting->value)->active()->get();
+    }
+
+    /** @return Collection<int, User> */
     public function ownerOrMarketing(?Lead $lead, ?User $except = null): Collection
     {
         $people = $lead?->owner !== null ? collect([$lead->owner]) : $this->marketing();
@@ -252,6 +377,7 @@ class WorkNotifier
             $user->can(Permission::LeadsClaim->value) => route('marketing.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::QuotationsSubmit->value) => route('sales.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::InquiriesViewAll->value) => route('owner.inquiries.show', $inquiry, absolute: false),
+            $user->can(Permission::PaymentsManage->value) => route('accounting.inquiries.show', $inquiry, absolute: false),
             default => null,
         };
     }
@@ -282,12 +408,12 @@ class WorkNotifier
             ->each(fn (User $user) => $user->notify(new WorkNotice($kind, $title, $body, $this->inquiryUrl($user, $inquiry), "inquiry:{$inquiry->id}")));
     }
 
-    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body): void
+    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, bool $alwaysMail = false, ?int $fileId = null): void
     {
         $client = $inquiry->client->user;
 
         if ($client !== null && $client->isNot($by)) {
-            $client->notify(new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}"));
+            $client->notify(new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}", alwaysMail: $alwaysMail, fileId: $fileId));
         }
     }
 

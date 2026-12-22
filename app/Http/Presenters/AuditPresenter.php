@@ -6,6 +6,9 @@ use App\Enums\BookingStatus;
 use App\Enums\ConversationType;
 use App\Enums\InquiryStatus;
 use App\Enums\LeadStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentRequestType;
+use App\Enums\PaymentStatus;
 use App\Models\AuditLog;
 use App\Models\AuditLogValue;
 use App\Models\Client;
@@ -28,6 +31,7 @@ class AuditPresenter
         'status' => 'Status',
         'approval' => 'Approval',
         'quotation' => 'Quotation',
+        'payment' => 'Payment',
         'schedule' => 'Schedule',
         'inquiry' => 'Inquiry and lead',
         'file' => 'File',
@@ -37,12 +41,17 @@ class AuditPresenter
 
     /** The history of each event. Any other event belongs to "Inquiry and lead". */
     public const array EVENTS = [
-        'status' => ['inquiry.status_changed'],
+        'status' => ['inquiry.status_changed', 'payment.status_changed'],
         'approval' => [
             'quotation.approved', 'quotation.returned', 'quotation.accepted', 'quotation.changes_asked', 'quotation.declined',
             'site_visit.confirmed', 'site_visit.another_date', 'backup.named', 'backup.ended',
+            'refund.approved', 'refund.declined',
         ],
         'quotation' => ['quotation.created', 'quotation.submitted', 'quotation.withdrawn'],
+        'payment' => [
+            'payment.requested', 'payment.request_cancelled', 'payment.recorded', 'payment.confirmed', 'payment.corrected', 'payment.reminded',
+            'refund.requested', 'refund.paid',
+        ],
         'schedule' => [
             'booking.created', 'booking.assigned', 'booking.approved', 'booking.declined', 'booking.moved', 'booking.cancelled', 'booking.attended', 'booking.missed', 'booking.expired',
             'site_visit.booked', 'site_visit.moved', 'site_visit.cancelled', 'site_visit.visited',
@@ -59,6 +68,7 @@ class AuditPresenter
         'status' => 'blue',
         'approval' => 'green',
         'quotation' => 'violet',
+        'payment' => 'green',
         'schedule' => 'amber',
         'inquiry' => 'sky',
         'file' => 'slate',
@@ -79,6 +89,10 @@ class AuditPresenter
         'property_type' => 'Property type',
         'delivery_method' => 'How they get it',
         'target_date' => 'Target date',
+        'method' => 'Paid by',
+        'received' => 'Date received',
+        'received_total' => 'Kept by Regray',
+        'type' => 'For',
     ];
 
     public static function kind(string $event): string
@@ -108,6 +122,11 @@ class AuditPresenter
         $file = $new['file'] ?? $old['file'] ?? '';
         // The owner's backup, or the Administrator, decides under their own name.
         $owner = in_array($log->role, [null, 'owner'], true) ? 'by the owner' : 'for the owner';
+
+        $amount = isset($new['amount']) ? Money::pesos($new['amount']) : null;
+        $balance = isset($new['balance']) ? 'Balance '.Money::pesos($new['balance']) : '';
+        $method = self::value($log->event, 'method', $new['method'] ?? null) ?? '';
+        $type = self::value($log->event, 'type', $new['type'] ?? $old['type'] ?? null);
 
         return match ($log->event) {
             'inquiry.created' => ['Inquiry received', null],
@@ -143,6 +162,17 @@ class AuditPresenter
             'quotation.accepted' => ["Quotation {$revision} approved by the client", $total],
             'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
             'quotation.declined' => ["Client declined {$revision}", null],
+            'payment.requested' => [($type ?? 'Payment').' requested', $amount],
+            'payment.request_cancelled' => [($type ?? 'Payment').' no longer asked for', isset($old['amount']) ? Money::pesos($old['amount']) : null],
+            'payment.recorded' => ["{$method} payment recorded", $amount],
+            'payment.confirmed' => ['Payment confirmed', "{$amount} by {$method}. {$balance}"],
+            'payment.corrected' => ['Payment corrected', self::value($log->event, 'amount', $old['amount'] ?? null)." to {$amount}. {$balance}"],
+            'payment.reminded' => ['Client reminded to pay', $amount],
+            'payment.status_changed' => ['Payment status is '.lcfirst((string) self::value($log->event, 'payment_status', $new['payment_status'] ?? null)), isset($old['payment_status']) ? 'From '.lcfirst((string) self::value($log->event, 'payment_status', $old['payment_status'])) : null],
+            'refund.requested' => ['Refund requested', $amount],
+            'refund.approved' => ["Refund approved {$owner}", $amount],
+            'refund.declined' => ["Refund declined {$owner}", $amount],
+            'refund.paid' => ['Refund paid', "{$amount} by {$method}"],
             'backup.named' => ["{$new['backup']} named as the owner’s backup", self::value($log->event, 'from', $new['from']).' to '.self::value($log->event, 'to', $new['to'])],
             'backup.ended' => ["{$old['backup']} is no longer the owner’s backup", null],
             'file.added' => ['File added', $file],
@@ -237,7 +267,11 @@ class AuditPresenter
                 default => null,
             } ?? $value,
             'lead_status' => LeadStatus::tryFrom($value)?->label() ?? $value,
-            'total' => Money::pesos($value),
+            'total', 'amount', 'balance', 'received_total' => Money::pesos($value),
+            'method' => PaymentMethod::tryFrom($value)?->label() ?? $value,
+            'type' => PaymentRequestType::tryFrom($value)?->label() ?? $value,
+            'payment_status' => PaymentStatus::tryFrom($value)?->label() ?? $value,
+            'received' => LocalTime::shortDay(LocalTime::parse($value)),
             'starts_at' => LocalTime::day(Carbon::parse($value)).', '.LocalTime::clock(Carbon::parse($value)),
             'from', 'to' => LocalTime::shortDay(LocalTime::parse($value)),
             'minutes' => "{$value} minutes",

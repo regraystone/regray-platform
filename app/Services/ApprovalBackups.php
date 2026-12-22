@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Role;
 use App\Models\ApprovalBackup;
 use App\Models\Quotation;
+use App\Models\Refund;
 use App\Models\User;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
@@ -70,24 +71,27 @@ class ApprovalBackups
     }
 
     /** Nobody approves for the owner what they sent themselves. */
-    public static function isTheirOwn(User $user, Quotation $quotation): bool
+    public static function isTheirOwn(User $user, Quotation|Refund $work): bool
     {
-        return $quotation->created_by === $user->id || ($quotation->inquiry->assigned(Role::Sales)?->is($user) ?? false);
+        $by = $work instanceof Refund ? $work->requested_by : $work->created_by;
+        $inquiry = $work instanceof Refund ? $work->quotation->inquiry : $work->inquiry;
+
+        return $by === $user->id || ($inquiry->assigned(Role::Sales)?->is($user) ?? false);
     }
 
     /**
-     * Who hears that a quotation waits: each owner, or their backup while there
-     * is one who can decide it.
+     * Who hears that a quotation or refund waits: each owner, or their backup
+     * while there is one who can decide it.
      *
      * @return Collection<int, User>
      */
-    public function approversOf(Quotation $quotation): Collection
+    public function approversOf(Quotation|Refund $work): Collection
     {
         $backups = ApprovalBackup::query()->current()
             ->whereHas('backup', fn ($user) => $user->active())
             ->with('backup')
             ->get()
-            ->reject(fn (ApprovalBackup $named): bool => self::isTheirOwn($named->backup, $quotation))
+            ->reject(fn (ApprovalBackup $named): bool => self::isTheirOwn($named->backup, $work))
             ->keyBy('owner_id');
 
         return User::role(Role::Owner->value)->active()->get()

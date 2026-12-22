@@ -2,17 +2,19 @@
 
 namespace App\Notifications;
 
+use App\Models\File;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Something for a person to know or do, shown under the bell. Staff also get
- * it by email unless they turned their email switch off. Emails to clients
- * come with the client side.
+ * it by email unless they turned their email switch off. Clients get by email
+ * what is always sent, such as payment requests.
  */
 class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
 {
@@ -23,6 +25,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
      * @param  string|null  $url  The page to open, from the site's root. None when the person has no page for it yet.
      * @param  string|null  $subject  What it is about, such as "lead:5", so a reminder is sent only once.
      * @param  bool  $alwaysMail  Emailed even when the email switch is off.
+     * @param  int|null  $fileId  A private file to attach to the email.
      */
     public function __construct(
         public readonly string $kind,
@@ -31,6 +34,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
         public readonly ?string $url = null,
         public readonly ?string $subject = null,
         public readonly bool $alwaysMail = false,
+        public readonly ?int $fileId = null,
     ) {
         $this->afterCommit();
     }
@@ -40,7 +44,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
     {
         $channels = ['database', 'broadcast'];
 
-        if ($user->isStaff() && $user->hasVerifiedEmail() && ($this->alwaysMail || $user->wantsEmail())) {
+        if ($user->hasVerifiedEmail() && ($this->alwaysMail || ($user->isStaff() && $user->wantsEmail()))) {
             $channels[] = 'mail';
         }
 
@@ -60,10 +64,15 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
 
     public function toMail(User $user): MailMessage
     {
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject($this->title)
             ->greeting($this->title)
             ->line($this->body)
             ->action('Open Regray', url($this->url ?? '/'));
+
+        $file = $this->fileId === null ? null : File::query()->find($this->fileId);
+        $bytes = $file === null ? null : Storage::disk($file->disk)->get($file->path);
+
+        return $file === null || $bytes === null ? $mail : $mail->attachData($bytes, $file->original_name, ['mime' => $file->mime_type]);
     }
 }

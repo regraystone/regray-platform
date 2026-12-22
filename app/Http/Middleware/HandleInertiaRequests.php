@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Http\Presenters\NotificationPresenter;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Queries\AccountingWork;
 use App\Queries\ApprovalWork;
 use App\Queries\MarketingWork;
 use App\Queries\SalesWork;
@@ -84,9 +85,10 @@ class HandleInertiaRequests extends Middleware
                 ...match (true) {
                     $user->can(Permission::LeadsClaim->value) => app(MarketingWork::class)->counts($user),
                     $user->can(Permission::QuotationsSubmit->value) => app(SalesWork::class)->counts($user),
+                    $user->can(Permission::PaymentsManage->value) => app(AccountingWork::class)->counts($user),
                     default => ['inbox' => app(UnreadChats::class)->total($user)],
                 },
-                ...($approves ? ['approvals' => app(ApprovalWork::class)->waiting($user)->count()] : []),
+                ...($approves ? ['approvals' => app(ApprovalWork::class)->count($user)] : []),
             ],
             'unread_notices' => $user->unreadNotifications()->count(),
             'notices' => $user->notifications()->limit(15)->get()->map(fn (DatabaseNotification $notice): array => NotificationPresenter::bell($notice)),

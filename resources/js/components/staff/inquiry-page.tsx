@@ -9,6 +9,7 @@ import { InquiryOverview } from '@/components/staff/inquiry-overview';
 import type { InquiryTab, TabHref } from '@/components/staff/inquiry-overview';
 import { InquiryProjects } from '@/components/staff/inquiry-projects';
 import { InquiryQuotations } from '@/components/staff/inquiry-quotations';
+import { MoneyPanel, PaymentsTab } from '@/components/staff/money-parts';
 import { ActionBar, Badge, PageHead } from '@/components/staff/ui';
 import { cn, toUrl } from '@/lib/utils';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
@@ -35,6 +36,8 @@ export function InquiryPage({
     nextActions,
     addNote,
     quote,
+    money,
+    payments,
 }: {
     tab: InquiryTab;
     inquiry: InquiryDetail;
@@ -52,6 +55,10 @@ export function InquiryPage({
     addNote?: { url: string; method: 'post' };
     /** For its sales person. Anyone else only reads the quotations. */
     quote?: QuoteAction;
+    /** Takes the place of the plain payments box on the overview. */
+    money?: ReactNode;
+    /** Takes the place of the plain payments tab. */
+    payments?: ReactNode;
 }) {
     const { reference, client } = inquiry;
     const files = progress.documents.flatMap((group) => group.files);
@@ -59,6 +66,16 @@ export function InquiryPage({
         ['overview', 'Overview', null],
         ['projects', 'Projects', inquiry.projects.length],
         ['quotations', 'Quotations', progress.quotations.length],
+        // Once the client approved a quotation.
+        ...(progress.payments
+            ? [
+                  [
+                      'payments',
+                      'Payments',
+                      progress.payments.payments.length,
+                  ] as [InquiryTab, string, number],
+              ]
+            : []),
         ['documents', 'Documents', files.length],
         ['activity', 'Activity', history.length],
     ];
@@ -160,6 +177,12 @@ export function InquiryPage({
                         history={history}
                         tabHref={tabHref}
                         addNote={addNote}
+                        money={
+                            money ??
+                            (progress.payments && (
+                                <MoneyPanel money={progress.payments} />
+                            ))
+                        }
                     />
                 )}
                 {tab === 'projects' && (
@@ -175,6 +198,10 @@ export function InquiryPage({
                         quote={quote}
                     />
                 )}
+                {tab === 'payments' &&
+                    (payments ?? (
+                        <PaymentsTab money={progress.payments} readOnly />
+                    ))}
                 {tab === 'documents' && (
                     <InquiryDocuments groups={progress.documents} />
                 )}

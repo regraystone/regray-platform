@@ -1,11 +1,11 @@
 import { Link } from '@inertiajs/react';
 import type { InertiaLinkProps } from '@inertiajs/react';
-import { Check, Clock, Image, Lock, Minus } from 'lucide-react';
+import { Check, Clock, Image, Lock, Minus, PenLine } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Details } from '@/components/staff/details';
 import { historyIcons } from '@/components/staff/inquiry-parts';
 import { LeadNotes } from '@/components/staff/lead-notes';
-import { Avatar, Panel } from '@/components/staff/ui';
+import { Avatar, EmptyRow, Panel } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
 import type { InquiryStep } from '@/types/sales';
@@ -14,6 +14,7 @@ export type InquiryTab =
     | 'overview'
     | 'projects'
     | 'quotations'
+    | 'payments'
     | 'documents'
     | 'activity';
 
@@ -22,6 +23,14 @@ export type TabHref = (tab: InquiryTab) => InertiaLinkProps['href'];
 
 const LATEST = 4;
 
+export function EmptyBox({ children }: { children: ReactNode }) {
+    return (
+        <div className="rounded-md border border-neutral-200">
+            <EmptyRow>{children}</EmptyRow>
+        </div>
+    );
+}
+
 /** Where an inquiry stands, and who and what it is about. */
 export function InquiryOverview({
     inquiry,
@@ -29,6 +38,7 @@ export function InquiryOverview({
     history,
     tabHref,
     addNote,
+    money,
 }: {
     inquiry: InquiryDetail;
     steps: InquiryStep[];
@@ -36,6 +46,8 @@ export function InquiryOverview({
     tabHref: TabHref;
     /** Where a new note goes, for who can add one. */
     addNote?: { url: string; method: 'post' };
+    /** What was asked and paid, at the top of the side. */
+    money?: ReactNode;
 }) {
     const { client, address } = inquiry;
     const at = steps.findIndex((step) => step.state === 'current');
@@ -108,7 +120,7 @@ export function InquiryOverview({
                 >
                     <ol className="divide-y divide-dashed divide-neutral-300">
                         {history.slice(0, LATEST).map((entry) => {
-                            const Icon = historyIcons[entry.kind];
+                            const Icon = historyIcons[entry.kind] ?? PenLine;
 
                             return (
                                 <li
@@ -143,6 +155,7 @@ export function InquiryOverview({
                 </Panel>
             </div>
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+                {money && <div className="max-lg:order-1">{money}</div>}
                 <Panel
                     boxed
                     title="Client"

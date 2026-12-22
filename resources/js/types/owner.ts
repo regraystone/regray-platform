@@ -1,12 +1,17 @@
 import type { PrivateFile, StatusBadge } from '@/types/marketing';
+import type { RevisionEffect } from '@/types/sales';
 
 export type ApprovalCard = {
     id: number;
-    kind: 'Quotation' | 'Revision';
+    url: string;
+    kind: 'Quotation' | 'Revision' | 'Refund';
+    /** "INQ-2026-0133, quotation R2" */
+    heading: string;
     /** How long it has waited: "3 hours". */
     waiting: string;
     reference: string;
-    name: string;
+    /** The revision. A refund has none. */
+    name: string | null;
     client: string;
     by: string | null;
     total: string;
@@ -30,11 +35,36 @@ export type ApprovalDetail = ApprovalCard & {
     cost: { label: string; amount: string }[];
     initial: { label: string; amount: string };
     balance: string;
+    effect: RevisionEffect | null;
     valid_days: number;
     note: string | null;
     revision_reason: string | null;
     letter: PrivateFile | null;
     drawings: PrivateFile[];
+};
+
+export type RefundDetail = ApprovalCard & {
+    title: string;
+    status: StatusBadge;
+    requested: string;
+    reason: string;
+    /** The client gets nothing back. */
+    is_zero: boolean;
+    quotation: string;
+    quotation_total: string;
+    paid: string;
+    kept: string;
+    payments: { how: string; when: string; amount: string }[];
+    /** The status it returns to when it is declined. */
+    back_to: string | null;
+};
+
+/** What waits for the Owner about an inquiry. */
+export type Review = {
+    url: string;
+    title: string;
+    text: string;
+    button: string;
 };
 
 export type Backup = {
@@ -55,8 +85,7 @@ export type OwnerInquiryRow = {
     why: string | null;
     sales: string | null;
     total: string | null;
-    /** The quotation that waits for the Owner. */
-    review: { id: number; name: string } | null;
+    review: Review | null;
 };
 
 export type AuditEntry = {

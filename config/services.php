@@ -47,6 +47,17 @@ return [
         'public_token' => env('MAPBOX_PUBLIC_TOKEN'),
     ],
 
+    /*
+     * Online payments. Without a secret key clients cannot pay online, and
+     * without the webhook secret nothing that PayMongo sends is let in. Make
+     * the webhook with "php artisan paymongo:webhook".
+     */
+    'paymongo' => [
+        'url' => env('PAYMONGO_URL', 'https://api.paymongo.com'),
+        'secret_key' => env('PAYMONGO_SECRET_KEY'),
+        'webhook_secret' => env('PAYMONGO_WEBHOOK_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

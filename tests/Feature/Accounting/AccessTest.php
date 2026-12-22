@@ -1,0 +1,181 @@
+<?php
+
+use App\Enums\InquiryStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\Permission;
+use App\Enums\Role;
+use App\Models\User;
+use App\Services\PaymentService;
+use App\Services\PrivateFiles;
+use App\Support\LocalTime;
+use Database\Seeders\AccountingDemoSeeder;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(fn () => Storage::fake('local'));
+
+$pages = ['accounting.payments', 'accounting.refunds', 'accounting.inquiries'];
+
+test('only Accounting opens its pages', function (string $page) {
+    $this->get(route($page))->assertRedirect(route('login'));
+
+    foreach ([Role::Marketing, Role::Sales, Role::Draftsman, Role::Owner] as $role) {
+        $this->actingAs(staff($role))->get(route($page))->assertForbidden();
+    }
+
+    $this->actingAs(staff(Role::Accounting))->get(route($page))->assertOk();
+})->with($pages);
+
+test('Accounting has two-factor, and starts at the payments', function () {
+    $carla = staff(Role::Accounting);
+    $this->actingAs($carla)->get(route('dashboard'))->assertRedirect(route('accounting.payments'));
+
+    $carla->forceFill(['two_factor_confirmed_at' => null])->save();
+    $this->actingAs($carla)->get(route('accounting.payments'))->assertRedirect(route('security.edit'));
+});
+
+test('Accounting can do what the documentation lists', function () {
+    $carla = staff(Role::Accounting);
+    $can = array_values(array_filter(Permission::cases(), fn (Permission $permission): bool => $carla->can($permission->value)));
+
+    expect($can)->toEqualCanonicalizing([
+        Permission::PaymentsManage, Permission::ReportsView, Permission::CalendarView, Permission::ChatsSend, Permission::ChatsDirect,
+    ]);
+    $this->actingAs($carla)->get(route('owner.reports'))->assertOk();
+    $this->get(route('owner.audit-log'))->assertForbidden();
+});
+
+test('Accounting reads an inquiry only once the client approved its quotation', function () {
+    $paolo = staff(Role::Sales);
+    $carla = staff(Role::Accounting);
+    $inquiry = qualifiedFor($paolo);
+
+    $this->actingAs($carla)->get(route('accounting.inquiries.show', $inquiry))->assertForbidden();
+    acceptedFor($inquiry, $paolo);
+
+    $this->get(route('accounting.inquiries.show', $inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('progress.payments.total', '₱39,782.40')
+        ->where('progress.payments.due.can_send', true)
+        ->where('inquiry.group_chat_id', null));
+    $this->get(route('sales.inquiries.show', $inquiry))->assertForbidden();
+});
+
+test('the lists count and filter what has to be paid', function () {
+    $this->travelTo(LocalTime::parse('2027-01-11', '10:00'));
+    $paolo = staff(Role::Sales);
+    $carla = staff(Role::Accounting);
+    $payments = app(PaymentService::class);
+
+    acceptedFor(qualifiedFor($paolo, 'Karen Dizon'), $paolo);
+    $luis = qualifiedFor($paolo, 'Luis Ferrer');
+    acceptedFor($luis, $paolo);
+    paidBy($luis, $carla, method: PaymentMethod::Check);
+    $leo = qualifiedFor($paolo, 'Leo Bautista');
+    acceptedFor($leo, $paolo);
+    paidBy($leo, $carla, 3_978_240);
+    $tina = qualifiedFor($paolo, 'Tina Go');
+    acceptedFor($tina, $paolo);
+    paidBy($tina, $carla);
+    $tina->refresh()->update(['status' => InquiryStatus::Completed]);
+    $payments->request($tina, $carla);
+    $alma = qualifiedFor($paolo, 'Alma Roque');
+    acceptedFor($alma, $paolo);
+    $payments->request($alma, $carla);
+    $this->travel(9)->days();
+
+    $names = fn (string $route, array $query, string $rows): array => array_column($this->actingAs($carla)->get(route($route, $query))->assertOk()->inertiaProps($rows), 'client');
+
+    // The late balance comes first.
+    expect($names('accounting.payments', [], 'rows'))->toHaveCount(3)->and($names('accounting.payments', [], 'rows')[0])->toBe('Tina Go')
+        ->and($names('accounting.payments', ['tab' => 'waiting'], 'rows'))->toBe(['Alma Roque'])
+        ->and($names('accounting.payments', ['tab' => 'received'], 'received'))->toBe(['Tina Go', 'Leo Bautista'])
+        ->and($names('accounting.inquiries', [], 'inquiries'))->toBe(['Alma Roque', 'Tina Go', 'Luis Ferrer', 'Karen Dizon'])
+        ->and($names('accounting.inquiries', ['tab' => 'paid'], 'inquiries'))->toBe(['Leo Bautista'])
+        ->and($names('accounting.inquiries', ['payment' => 'partially_paid'], 'inquiries'))->toBe(['Tina Go'])
+        ->and($names('accounting.inquiries', ['q' => 'ferrer'], 'inquiries'))->toBe(['Luis Ferrer'])
+        ->and($names('accounting.inquiries', ['status' => 'completed'], 'inquiries'))->toBe(['Tina Go']);
+
+    $this->get(route('accounting.payments', ['record' => $luis->reference]))->assertInertia(fn (Assert $page) => $page
+        ->where('staff.counts.payments', 3)
+        ->where('rows.0.due.note', '2 days late')
+        ->where('tiles.0.value', '1')
+        ->where('tiles.2.value', '₱19,891.20')
+        ->where('record', $luis->reference)
+        ->has('choices', 3));
+
+    // The Owner's reports say the same.
+    $this->actingAs(staff(Role::Owner))->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page
+        ->where('collected.full', '₱59,673.60')
+        ->where('collected.count', 2)
+        ->where('collected.methods.0.label', 'Bank transfer')
+        ->where('outstanding.full', '₱139,238.40')
+        ->where('outstanding.count', 4)
+        ->has('overdue.rows', 1)
+        ->where('overdue.rows.0.client', 'Tina Go')
+        ->where('overdue.total', '₱19,891.20'));
+});
+
+test('Accounting opens the papers of a payment, and other clients cannot', function () {
+    $paolo = staff(Role::Sales);
+    $carla = staff(Role::Accounting);
+    $inquiry = qualifiedFor($paolo);
+    acceptedFor($inquiry, $paolo);
+    $payment = paidBy($inquiry, $carla);
+
+    foreach ([$payment->receipt, $payment->request->billingFile] as $paper) {
+        $file = PrivateFiles::present($paper)['url'];
+
+        $this->actingAs($carla)->get($file)->assertOk();
+        $this->actingAs($paolo)->get($file)->assertOk();
+        $this->actingAs(User::factory()->create())->get($file)->assertForbidden();
+        $this->actingAs(staff(Role::Sales))->get($file)->assertForbidden();
+    }
+});
+
+test('late balances are reminded once a week, and only once a day by hand', function () {
+    $this->travelTo(LocalTime::parse('2027-01-11', '10:00'));
+    $paolo = staff(Role::Sales);
+    $carla = staff(Role::Accounting);
+    $inquiry = qualifiedFor($paolo);
+    acceptedFor($inquiry, $paolo);
+    paidBy($inquiry, $carla);
+    $inquiry->refresh()->update(['status' => InquiryStatus::Completed]);
+    $request = app(PaymentService::class)->request($inquiry, $carla);
+    $sent = fn (): int => $inquiry->client->user->notifications()->where('type', 'payment.reminder')->count();
+
+    $this->travel(6)->days();
+    $this->artisan('payments:remind');
+    expect($sent())->toBe(0);
+
+    $this->travel(2)->days();
+    $this->artisan('payments:remind');
+    $this->artisan('payments:remind');
+    expect($sent())->toBe(1)->and($paolo->notifications()->where('type', 'payment.overdue')->count())->toBe(1);
+
+    $this->actingAs($carla)->post(route('accounting.payments.remind', $request));
+    expect($sent())->toBe(1);
+
+    $this->travel(7)->days();
+    $this->artisan('payments:remind');
+    expect($sent())->toBe(2);
+});
+
+test('the demo data fills every Accounting page', function () {
+    Http::preventStrayRequests();
+    $this->seed();
+    $this->seed(AccountingDemoSeeder::class);
+    $carla = User::query()->where('email', 'accounting@example.com')->sole();
+    $carla->forceFill(['two_factor_secret' => encrypt('secret'), 'two_factor_confirmed_at' => now()])->save();
+
+    $this->actingAs($carla)->get(route('accounting.payments'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.0.client', 'Rina Flores')
+        ->has('rows', 4)
+        ->where('tabs.1.count', 1));
+    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page
+        ->where('refund.client', 'Oscar Lim')->has('coming', 1)->has('paid', 1));
+
+    // A second time adds nothing.
+    $this->seed(AccountingDemoSeeder::class);
+    $this->get(route('accounting.payments'))->assertInertia(fn (Assert $page) => $page->has('rows', 4));
+});

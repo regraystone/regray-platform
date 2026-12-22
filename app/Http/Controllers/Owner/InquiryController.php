@@ -48,10 +48,10 @@ class InquiryController extends Controller
             'sorts' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label], array_keys(self::SORTS), self::SORTS),
             'total' => $inquiries->clone()->count(),
             'inquiries' => $inquiries
-                ->with(['client', 'projects', 'staff.user', 'statusHistory', 'quotations.approval', 'quotations.response'])
-                ->when($sort === 'needs', fn (Builder $query) => $query->orderByDesc(
-                    Quotation::query()->waiting()->whereColumn('inquiry_id', 'inquiries.id')->selectRaw('count(*)'),
-                ))
+                ->with(['client', 'projects', 'staff.user', 'statusHistory', 'quotations.approval', 'quotations.response', 'refunds'])
+                ->when($sort === 'needs', fn (Builder $query) => $query
+                    ->orderByRaw('(status = ?) desc', [InquiryStatus::ForRefund->value])
+                    ->orderByDesc(Quotation::query()->waiting()->whereColumn('inquiry_id', 'inquiries.id')->selectRaw('count(*)')))
                 ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id'))
                 ->limit($show)
                 ->get()

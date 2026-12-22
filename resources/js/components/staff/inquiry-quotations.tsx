@@ -182,6 +182,24 @@ export function InquiryQuotations({
                                 {latest.total}
                             </dd>
                         </div>
+                        {latest.effect &&
+                            (
+                                [
+                                    ['Paid so far', latest.effect.paid],
+                                    [latest.effect.label, latest.effect.amount],
+                                    ['New balance', latest.effect.balance],
+                                ] as const
+                            ).map(([label, value]) => (
+                                <div
+                                    key={label}
+                                    className="flex items-baseline justify-between gap-5 py-2.5"
+                                >
+                                    <dt className="text-[13px] text-quiet">
+                                        {label}
+                                    </dt>
+                                    <dd className="font-semibold">{value}</dd>
+                                </div>
+                            ))}
                     </dl>
                 </div>
             </Panel>
