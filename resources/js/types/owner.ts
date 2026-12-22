@@ -1,5 +1,5 @@
 import type { PrivateFile, StatusBadge } from '@/types/marketing';
-import type { RevisionEffect } from '@/types/sales';
+import type { ListedInquiry, RevisionEffect } from '@/types/sales';
 
 export type ApprovalCard = {
     id: number;
@@ -76,15 +76,7 @@ export type Backup = {
     started: boolean;
 };
 
-export type OwnerInquiryRow = {
-    reference: string;
-    title: string;
-    client: string;
-    status: StatusBadge;
-    /** Why it is on hold, delayed or cancelled. */
-    why: string | null;
-    sales: string | null;
-    total: string | null;
+export type OwnerInquiryRow = ListedInquiry & {
     review: Review | null;
 };
 

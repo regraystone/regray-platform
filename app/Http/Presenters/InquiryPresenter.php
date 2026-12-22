@@ -4,7 +4,6 @@ namespace App\Http\Presenters;
 
 use App\Enums\ContactType;
 use App\Enums\ProductType;
-use App\Enums\Role;
 use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\InquiryAnswer;
@@ -29,24 +28,32 @@ class InquiryPresenter
         'staff.user', 'notes.user', 'statusHistory.changedBy',
     ];
 
+    /** How an inquiry list can be ordered. The first is the default. */
+    public const array SORTS = ['newest' => 'Newest first', 'oldest' => 'Oldest first'];
+
+    /**
+     * The order asked for, or the default.
+     *
+     * @param  array<string, string>  $sorts
+     */
+    public static function sort(string $asked, array $sorts = self::SORTS): string
+    {
+        return isset($sorts[$asked]) ? $asked : (string) array_key_first($sorts);
+    }
+
+    /**
+     * @param  array<string, string>  $sorts
+     * @return list<array{value: string, label: string}>
+     */
+    public static function sorts(array $sorts = self::SORTS): array
+    {
+        return array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label], array_keys($sorts), $sorts);
+    }
+
     /** @return array{label: string, tone: string} */
     public static function status(Inquiry $inquiry): array
     {
         return ['label' => $inquiry->status->label(), 'tone' => $inquiry->status->tone()];
-    }
-
-    /** @return array<string, mixed> */
-    public static function row(Inquiry $inquiry): array
-    {
-        return [
-            'reference' => $inquiry->reference,
-            'title' => $inquiry->title(),
-            'client' => $inquiry->client->full_name,
-            'status' => self::status($inquiry),
-            'sales' => $inquiry->assigned(Role::Sales)?->name,
-            'sent' => LocalTime::shortDay($inquiry->created_at),
-            'can_qualify' => $inquiry->awaitsDecision(),
-        ];
     }
 
     /**

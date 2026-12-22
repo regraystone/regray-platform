@@ -43,13 +43,19 @@ export type StatusUpdate = {
 };
 
 /** A row of the inquiries list. */
-export type InquiryListRow = {
+/** The columns every inquiry list shares: Sales, Marketing and the Owner. */
+export type ListedInquiry = {
     reference: string;
     title: string;
     client: string;
     contact: string | null;
     date: string;
     due: StatusBadge | null;
+    /** The inquiry status, and the payment status once the client approved. */
+    badges: StatusBadge[];
+};
+
+export type InquiryListRow = ListedInquiry & {
     update: StatusUpdate;
     can_edit: boolean;
     chat_id: number | null;

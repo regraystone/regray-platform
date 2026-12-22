@@ -1,45 +1,32 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Select } from '@/components/staff/select';
-import { ShowMore } from '@/components/staff/show-more';
 import {
-    Badge,
-    EmptyRow,
-    Field,
-    inputClass,
-    PageHead,
-    staffButton,
-    thClass,
-} from '@/components/staff/ui';
-import { cn } from '@/lib/utils';
+    InquiryFilters,
+    InquiryTable,
+    Options,
+} from '@/components/staff/inquiry-table';
+import { Paging } from '@/components/staff/paging';
+import { PageHead, staffButton } from '@/components/staff/ui';
 import { inquiries as inquiriesPage } from '@/routes/owner';
 import { show } from '@/routes/owner/inquiries';
-import type { Option } from '@/types/marketing';
+import type { Option, Paging as PagingData } from '@/types/marketing';
 import type { OwnerInquiryRow } from '@/types/owner';
 
-type Filters = {
-    q: string;
-    status: string | null;
-    sales: string | null;
-    sort: string;
-};
+type Filters = { q: string; status: string | null; sort: string };
 
 type Props = {
     filters: Filters;
     statuses: Option[];
-    sales_people: Option[];
     sorts: Option[];
-    total: number;
+    paging: PagingData;
     inquiries: OwnerInquiryRow[];
 };
 
 export default function Inquiries({
     filters,
     statuses,
-    sales_people,
     sorts,
-    total,
+    paging,
     inquiries,
 }: Props) {
     const [search, setSearch] = useState(filters.q);
@@ -55,8 +42,9 @@ export default function Inquiries({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
                     ...(next.status ? { status: next.status } : {}),
-                    ...(next.sales ? { sales: next.sales } : {}),
-                    ...(next.sort !== 'needs' ? { sort: next.sort } : {}),
+                    ...(next.sort !== sorts[0]?.value
+                        ? { sort: next.sort }
+                        : {}),
                 },
             }).url,
             {},
@@ -77,107 +65,36 @@ export default function Inquiries({
                 Every inquiry at Regray. The ones that need you come first.
             </PageHead>
 
-            <div className="relative order-1 lg:hidden">
-                <SearchField value={search} onSearch={find} />
-            </div>
+            <InquiryFilters
+                search={search}
+                onSearch={find}
+                status={filters.status}
+                onStatus={(status) => filter({ status })}
+                statuses={<Options options={statuses} />}
+                sort={filters.sort}
+                sorts={sorts}
+                onSort={(sort) => filter({ sort })}
+            />
 
-            <div className="order-4 grid grid-cols-2 gap-4 lg:my-6 lg:grid-cols-[1.65fr_1fr_1fr_1fr]">
-                <div className="relative hidden lg:block lg:self-end">
-                    <SearchField value={search} onSearch={find} />
-                </div>
-                <Field id="status" label="Status">
-                    <Select
-                        id="status"
-                        value={filters.status ?? ''}
-                        onChange={(event) =>
-                            filter({ status: event.target.value || null })
-                        }
-                    >
-                        <option value="">All open</option>
-                        {statuses.map((status) => (
-                            <option key={status.value} value={status.value}>
-                                {status.label}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
-                <Field id="sales" label="Sales person">
-                    <Select
-                        id="sales"
-                        value={filters.sales ?? ''}
-                        onChange={(event) =>
-                            filter({ sales: event.target.value || null })
-                        }
-                    >
-                        <option value="">Everyone</option>
-                        {sales_people.map((person) => (
-                            <option key={person.value} value={person.value}>
-                                {person.label}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
-                <Field id="sort" label="Sort by" className="max-lg:col-span-2">
-                    <Select
-                        id="sort"
-                        value={filters.sort}
-                        onChange={(event) =>
-                            filter({ sort: event.target.value })
-                        }
-                    >
-                        {sorts.map((sort) => (
-                            <option key={sort.value} value={sort.value}>
-                                {sort.label}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
-            </div>
-
-            <div className="order-5 rounded-md border border-neutral-200">
-                {inquiries.length === 0 ? (
-                    <EmptyRow>
-                        No inquiry matches. Try another search or filter.
-                    </EmptyRow>
-                ) : (
-                    <Rows rows={inquiries} />
+            <InquiryTable
+                rows={inquiries}
+                href={(row) => show(row.reference).url}
+                actions={open}
+                phoneAction={(row) => (
+                    <div className="py-3 pr-4">{open(row)}</div>
                 )}
-            </div>
-            <div className="order-6 lg:mt-1 lg:[&>div]:px-0">
-                <ShowMore shown={inquiries.length} total={total} />
+                empty="No inquiry matches. Try another search or filter."
+            />
+            <div className="lg:mt-1 lg:[&>nav]:px-0">
+                <Paging paging={paging} list="inquiries" />
             </div>
         </>
     );
 }
 
-/** The search box. A phone shows it above the tabs, and a wide screen beside the filters. */
-function SearchField({
-    value,
-    onSearch,
-}: {
-    value: string;
-    onSearch: (q: string) => void;
-}) {
+/** Review what waits for the Owner, or open the inquiry. */
+function open(row: OwnerInquiryRow) {
     return (
-        <>
-            <Search
-                aria-hidden={true}
-                className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-            />
-            <input
-                type="search"
-                value={value}
-                placeholder="Search by client, project or number"
-                aria-label="Search inquiries"
-                onChange={(event) => onSearch(event.target.value)}
-                className={cn(inputClass, 'pl-10')}
-            />
-        </>
-    );
-}
-
-function Rows({ rows }: { rows: OwnerInquiryRow[] }) {
-    const open = (row: OwnerInquiryRow) => (
         <Link
             href={row.review ? row.review.url : show(row.reference)}
             aria-label={`${row.review ? 'Review' : 'Open'} ${row.reference}`}
@@ -188,116 +105,6 @@ function Rows({ rows }: { rows: OwnerInquiryRow[] }) {
         >
             {row.review ? 'Review' : 'Open'}
         </Link>
-    );
-
-    return (
-        <>
-            <table className="hidden w-full table-fixed border-collapse lg:table">
-                <thead>
-                    <tr className="border-b border-neutral-200">
-                        <th scope="col" className={cn(thClass, 'w-[31%] pl-5')}>
-                            Inquiry
-                        </th>
-                        <th scope="col" className={cn(thClass, 'w-[23%]')}>
-                            Status
-                        </th>
-                        <th scope="col" className={thClass}>
-                            Sales
-                        </th>
-                        <th
-                            scope="col"
-                            className={cn(thClass, 'w-[15%] text-right')}
-                        >
-                            Total
-                        </th>
-                        <th scope="col" className={cn(thClass, 'w-[13%] pr-5')}>
-                            <span className="sr-only">Open</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200">
-                    {rows.map((row) => (
-                        <tr key={row.reference}>
-                            <td className="py-3 pr-3 pl-5">
-                                <Link
-                                    href={show(row.reference)}
-                                    className="block truncate font-semibold hover:underline"
-                                >
-                                    {row.title}
-                                </Link>
-                                <p className="truncate text-[13px] text-quiet">
-                                    {row.reference}, {row.client}
-                                </p>
-                            </td>
-                            <td className="p-3">
-                                <Badge {...row.status} />
-                                {row.why && (
-                                    <p
-                                        title={row.why}
-                                        className="mt-1 truncate text-[13px] text-quiet"
-                                    >
-                                        {row.why}
-                                    </p>
-                                )}
-                            </td>
-                            <td
-                                className={cn(
-                                    'p-3',
-                                    !row.sales && 'text-[13px] text-quiet',
-                                )}
-                            >
-                                {row.sales ?? 'Not assigned yet'}
-                            </td>
-                            <td
-                                className={cn(
-                                    'p-3 text-right',
-                                    !row.total && 'text-[13px] text-quiet',
-                                )}
-                            >
-                                {row.total ?? 'Not quoted yet'}
-                            </td>
-                            <td className="py-3 pr-5 pl-3 text-right">
-                                {open(row)}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-            <ul className="divide-y divide-neutral-200 lg:hidden">
-                {rows.map((row) => (
-                    <li key={row.reference} className="p-4">
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="font-semibold">{row.title}</p>
-                                <p className="text-[13px] text-quiet">
-                                    {row.reference}, {row.client}
-                                </p>
-                            </div>
-                            <Badge {...row.status} />
-                        </div>
-                        {row.why && (
-                            <p className="mt-2 text-sm text-quiet">{row.why}</p>
-                        )}
-                        <div className="mt-2 flex items-end justify-between gap-3">
-                            <div className="min-w-0">
-                                {row.total && (
-                                    <p className="font-semibold">{row.total}</p>
-                                )}
-                                <p className="text-[13px] text-quiet">
-                                    {[
-                                        !row.total && 'Not quoted yet',
-                                        row.sales ?? 'Not assigned yet',
-                                    ]
-                                        .filter(Boolean)
-                                        .join('. ')}
-                                </p>
-                            </div>
-                            {open(row)}
-                        </div>
-                    </li>
-                ))}
-            </ul>
-        </>
     );
 }
 

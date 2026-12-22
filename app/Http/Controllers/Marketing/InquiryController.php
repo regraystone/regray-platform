@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Presenters\InquiryForm;
 use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\LeadPresenter;
+use App\Http\Presenters\SalesInquiryPresenter;
 use App\Http\Requests\Marketing\QualifyInquiryRequest;
 use App\Http\Requests\Marketing\StoreInquiryRequest;
 use App\Models\Client;
@@ -33,32 +34,32 @@ use Inertia\Response;
 
 class InquiryController extends Controller
 {
-    public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
+    public function index(Request $request, MarketingWork $work): Response
     {
         $user = $request->user();
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
-        $sales = $request->integer('sales') ?: null;
+        $sort = InquiryPresenter::sort($request->string('sort')->toString());
 
         $inquiries = Inquiry::query()
             ->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id))
             ->when($search !== '', fn (Builder $query) => $query->search($search))
             // Completed and cancelled ones show only when asked for.
-            ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()))
-            ->when($sales !== null, fn (Builder $query) => $query->whereHas('staff', fn (Builder $row) => $row->where('role', Role::Sales)->where('user_id', $sales)));
+            ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()));
 
-        $rows = Paging::of($inquiries->with(['client', 'projects', 'decision', 'staff.user'])->latest()->latest('id'));
+        $rows = Paging::of($inquiries->with([...SalesInquiryPresenter::LISTED, 'projects', 'decision'])
+            ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
 
         return Inertia::render('marketing/inquiries', [
             'unclaimed' => $work->unclaimedLeads()
                 ->filter(fn (Lead $lead): bool => $lead->latestInquiry !== null)
                 ->map(fn (Lead $lead): array => [...LeadPresenter::unclaimed($lead), 'reference' => $lead->latestInquiry?->reference])
                 ->values(),
-            'filters' => ['q' => $search, 'status' => $status?->value, 'sales' => $sales],
+            'filters' => ['q' => $search, 'status' => $status?->value, 'sort' => $sort],
+            'sorts' => InquiryPresenter::sorts(),
             'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
-            'salesPeople' => $staff->withOpenInquiries(Role::Sales),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => InquiryPresenter::row($inquiry)),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [...SalesInquiryPresenter::listed($inquiry), 'can_qualify' => $inquiry->awaitsDecision()]),
         ]);
     }
 

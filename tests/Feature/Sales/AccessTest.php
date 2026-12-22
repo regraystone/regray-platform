@@ -37,6 +37,9 @@ test('the inquiries of a sales person open one page at a time', function () {
     $this->actingAs($paolo)->get(route('sales.inquiries', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->has('inquiries', 1)->where('inquiries.0.reference', $first->reference)
         ->where('paging', ['page' => 2, 'last' => 2, 'from' => 11, 'to' => 11, 'total' => 11]));
+
+    $this->get(route('sales.inquiries', ['sort' => 'oldest']))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.sort', 'oldest')->where('inquiries.0.reference', $first->reference));
 });
 
 test('a sales person sees only the inquiries assigned to them', function () {

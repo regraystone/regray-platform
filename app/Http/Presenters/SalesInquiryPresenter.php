@@ -48,7 +48,10 @@ class SalesInquiryPresenter
     ];
 
     /** What row() reads besides SalesWork::STEP. */
-    public const array ROW = ['client.contacts', 'conversation', ...PaymentLedger::LOAD];
+    /** What listed() needs. */
+    public const array LISTED = ['client.contacts', ...PaymentLedger::LOAD];
+
+    public const array ROW = [...self::LISTED, 'conversation'];
 
     /** The target date is close from this many days before it. */
     private const int DUE_SOON_DAYS = 7;
@@ -92,6 +95,22 @@ class SalesInquiryPresenter
      */
     public static function row(Inquiry $inquiry, User $user): array
     {
+        return [
+            ...self::listed($inquiry),
+            'update' => self::update($inquiry),
+            'can_edit' => $user->can('edit', $inquiry),
+            'chat_id' => $inquiry->conversation?->id,
+        ];
+    }
+
+    /**
+     * The columns every inquiry list shares: Sales, Marketing and the Owner.
+     * Needs what LISTED lists.
+     *
+     * @return array{reference: string, title: string, client: string, contact: string|null, date: string, due: array<string, string>|null, badges: list<array{label: string, tone: string}>}
+     */
+    public static function listed(Inquiry $inquiry): array
+    {
         $phone = $inquiry->client->contact(ContactType::Phone);
 
         return [
@@ -101,9 +120,7 @@ class SalesInquiryPresenter
             'contact' => $phone === null ? null : PhoneNumber::display($phone),
             'date' => LocalTime::from($inquiry->created_at)->format('M j, Y'),
             'due' => self::due($inquiry),
-            'update' => self::update($inquiry),
-            'can_edit' => $user->can('edit', $inquiry),
-            'chat_id' => $inquiry->conversation?->id,
+            'badges' => self::badges($inquiry),
         ];
     }
 
