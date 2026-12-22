@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sales calendar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@300;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 12px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;white-space:nowrap;min-height:44px;padding:8px 12px;box-sizing:border-box}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.nav{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 24px;font-size:14px;letter-spacing:.02em;text-transform:uppercase;text-decoration:none;color:#0a0a0a}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin:0;padding:0;list-style:none}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 900px; font-family: 'Hanken Grotesk', sans-serif; font-size: 15px; line-height: 1.45; color: #0a0a0a; background: #ffffff">
+  <nav aria-label="Main" style="flex: 1 1 256px; max-width: 256px; border-right: 1px solid #e5e5e5; box-sizing: border-box">
+    <div style="height: 64px; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #e5e5e5; font-family: Lexend, sans-serif; font-size: 17px"><span style="font-weight: 500; letter-spacing: .12em">REGRAY</span>&#160;<span style="font-weight: 300">Design Group</span></div>
+    <div style="padding: 24px 4px 0">
+      <a class="nav" href="#">Home</a>
+      <a class="nav" href="#">Inquiries</a>
+      <a class="nav" href="#" aria-current="page" style="background: #171717; color: #fafafa">Calendar <span style="margin-left: auto; font-size: 12px">3</span></a>
+      <a class="nav" href="#">Inbox</a>
+      <a class="nav" href="#">Profile</a>
+    </div>
+  </nav>
+  <div style="flex: 999 1 560px; min-width: 0">
+    <header style="height: 64px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #e5e5e5">
+      <span style="font-size: 13px; letter-spacing: .05em; text-transform: uppercase; font-weight: 600">Calendar</span>
+      <span style="display: flex; align-items: center; gap: 12px"><span style="width: 36px; height: 36px; border-radius: 50%; background: #171717; color: #fafafa; display: grid; place-items: center; font-size: 12px; font-weight: 700">PS</span><span style="font-size: 13px; line-height: 1.3"><b style="display: block">Paolo Santiago</b><span style="color: #6b6b6b">Sales</span></span></span>
+    </header>
+    <main style="padding: 40px 32px 48px; max-width: 1184px; box-sizing: border-box">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid #e5e5e5; margin-bottom: 32px; flex-wrap: wrap">
+        <div>
+          <h1 style="margin: 0; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.04em">Calendar</h1>
+          <p style="margin: 4px 0 0; font-size: 14px">Your visits and your clients’ target dates in one place.</p>
+        </div>
+        <a class="btn solid" href="#" style="font-size: 14px; padding: 8px 20px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Book a site visit</a>
+      </div>
+
+      <section aria-labelledby="waiting-title" style="display: flex; flex-direction: column; gap: 16px; margin-bottom: 36px">
+        <div style="display: flex; align-items: center; gap: 10px; min-height: 28px">
+          <h2 id="waiting-title" style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">Waiting for you</h2>
+          <span class="badge" style="border-color: #fde68a; background: #fffbeb; color: #92400e">4 waiting</span>
+        </div>
+        <ul class="cards">
+          <li style="display: flex; flex-direction: column; gap: 12px; border: 1px solid #e5e5e5; border-radius: 6px; padding: 18px 20px">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px">
+              <h3 style="margin: 0; font-size: 15px; font-weight: 600">Ramil Ong wants to visit the showroom.</h3>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+            </div>
+            <p style="margin: 0; flex: 1; font-size: 13px; color: #6b6b6b">Wed, Dec 23 at 11:00 AM, tomorrow</p>
+            <a class="btn solid" href="#" style="width: 100%">Confirm visit</a>
+          </li>
+          <li style="display: flex; flex-direction: column; gap: 12px; border: 1px solid #e5e5e5; border-radius: 6px; padding: 18px 20px">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px">
+              <h3 style="margin: 0; font-size: 15px; font-weight: 600">Did Luis Ferrer come?</h3>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+            </div>
+            <p style="margin: 0; flex: 1; font-size: 13px; color: #6b6b6b">Yesterday at 2:00 PM, showroom visit</p>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" class="btn" style="flex: 1 1 auto">Did not come</button><button type="button" class="btn solid" style="flex: 1 1 auto"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5L20 7"></path></svg>Attended</button></div>
+          </li>
+          <li style="display: flex; flex-direction: column; gap: 12px; border: 1px solid #e5e5e5; border-radius: 6px; padding: 18px 20px">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px">
+              <h3 style="margin: 0; font-size: 15px; font-weight: 600">Did you visit Elena Cruz’s site?</h3>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+            </div>
+            <p style="margin: 0; flex: 1; font-size: 13px; color: #6b6b6b">Yesterday at 9:00 AM, site visit, INQ-1002</p>
+            <button type="button" class="btn solid" style="width: 100%"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5L20 7"></path></svg>Site visited</button>
+          </li>
+          <li style="display: flex; flex-direction: column; gap: 12px; border: 1px solid #e5e5e5; border-radius: 6px; padding: 18px 20px">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px">
+              <h3 style="margin: 0; font-size: 15px; font-weight: 600">Nathan Vera asked for another date.</h3>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+            </div>
+            <p style="margin: 0; flex: 1; font-size: 13px; color: #6b6b6b">Site visit, Sat, Dec 26 at 10:00 AM</p>
+            <a class="btn solid" href="#" style="width: 100%">Change date</a>
+          </li>
+        </ul>
+      </section>
+
+      <section aria-label="Calendar, unchanged" style="border: 1px solid #e5e5e5; border-radius: 6px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #e5e5e5">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">December 21 – 27, 2026</h2>
+          <span style="font-size: 13px; color: #6b6b6b">The calendar stays as it is today</span>
+        </div>
+        <div class="days" style="min-height: 260px">
+          <div style="padding: 10px; border-right: 1px solid #e5e5e5; font-size: 13px; font-weight: 600">Mon 21</div>
+          <div style="padding: 10px; border-right: 1px solid #e5e5e5; font-size: 13px; font-weight: 600">Tue 22</div>
+          <div style="padding: 10px; border-right: 1px solid #e5e5e5; font-size: 13px; font-weight: 600">Wed 23<div style="margin-top: 8px; border: 1px dashed #171717; border-radius: 6px; padding: 6px 8px; font-weight: 400">11:00 AM Ramil Ong</div></div>
+          <div style="padding: 10px; border-right: 1px solid #e5e5e5; font-size: 13px; font-weight: 600">Thu 24</div>
+          <div style="padding: 10px; border-right: 1px solid #e5e5e5; font-size: 13px; font-weight: 600">Fri 25</div>
+          <div style="padding: 10px; border-right: 1px solid #e5e5e5; font-size: 13px; font-weight: 600">Sat 26<div style="margin-top: 8px; border: 1px dashed #f59e0b; background: #fffbeb; color: #92400e; border-radius: 6px; padding: 6px 8px; font-weight: 400">10:00 AM Nathan Vera</div></div>
+          <div style="padding: 10px; font-size: 13px; font-weight: 600">Sun 27</div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
