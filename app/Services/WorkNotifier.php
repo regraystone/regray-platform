@@ -13,6 +13,7 @@ use App\Enums\SiteVisitDecision;
 use App\Events\MarketingWorkChanged;
 use App\Models\Inquiry;
 use App\Models\InquiryStaff;
+use App\Models\JobOrder;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
@@ -158,6 +159,22 @@ class WorkNotifier
             },
             $reason ?? 'Total '.Money::pesos($quotation->total).'.',
         );
+    }
+
+    /** The Records Coordinator approved the order. Their note is for operations, so it goes with it. */
+    public function orderVerified(Inquiry $inquiry, User $by, ?string $note): void
+    {
+        $this->tell($this->operations(), $inquiry, 'order.verified', "{$inquiry->reference} is ready for its job order", $note === null ? "{$inquiry->title()} for {$inquiry->client->full_name}." : "Note from {$by->name}: {$note}", $by);
+    }
+
+    /**
+     * A revision the client approved changed what to prepare.
+     *
+     * @param  list<string>  $changes
+     */
+    public function jobOrderChanged(Inquiry $inquiry, JobOrder $jobOrder, Quotation $quotation, array $changes): void
+    {
+        $this->tell($this->operations(), $inquiry, 'job_order.changed', "Update {$jobOrder->number}: {$inquiry->client->full_name} approved {$quotation->name()}", implode('. ', $changes).'.');
     }
 
     /** The client always gets this by email, with the billing statement. */
@@ -384,6 +401,12 @@ class WorkNotifier
         return User::role(Role::RecordsCoordinator->value)->active()->get();
     }
 
+    /** @return Collection<int, User> */
+    public function operations(): Collection
+    {
+        return User::role(Role::OperationsCoordinator->value)->active()->get();
+    }
+
     /** The page of an inquiry that this person can open. */
     public function inquiryUrl(User $user, Inquiry $inquiry): ?string
     {
@@ -392,6 +415,10 @@ class WorkNotifier
             $user->can(Permission::QuotationsSubmit->value) => route('sales.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::InquiriesViewAll->value) => route('owner.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::PaymentsManage->value) => route('accounting.inquiries.show', $inquiry, absolute: false),
+            // An order waiting for its job order, or for its update, opens on it.
+            $user->can(Permission::JobOrdersCreate->value) => $inquiry->statusHistory()->where('status', InquiryStatus::ForJobOrder)->exists()
+                ? route('operations.job-orders.show', $inquiry, absolute: false)
+                : null,
             // An order waiting for its check opens on the checklist.
             $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()
                 ? route('records.checks.show', $inquiry, absolute: false)

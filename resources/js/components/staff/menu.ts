@@ -3,6 +3,7 @@ import {
     Calendar,
     CalendarDays,
     ClipboardCheck,
+    ClipboardList,
     ChartColumn,
     FileText,
     House,
@@ -20,6 +21,7 @@ import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
 import * as marketing from '@/routes/marketing';
 import * as owner from '@/routes/owner';
+import * as operations from '@/routes/operations';
 import * as records from '@/routes/records';
 import * as sales from '@/routes/sales';
 import { show as profile } from '@/routes/profile';
@@ -187,6 +189,25 @@ const recordsMenu: MenuItem[] = [
     profileItem,
 ];
 
+const operationsMenu: MenuItem[] = [
+    {
+        title: 'Job orders',
+        href: operations.jobOrders(),
+        icon: ClipboardList,
+        pages: ['operations/job-orders', 'operations/job-order'],
+        count: 'job_orders',
+    },
+    {
+        title: 'Inquiries',
+        href: operations.inquiries(),
+        icon: FileText,
+        pages: ['operations/inquiries', 'operations/inquiry'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -237,6 +258,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return accountingMenu;
         case 'Records Coordinator':
             return recordsMenu;
+        case 'Operations Coordinator':
+            return operationsMenu;
         default:
             return [
                 {

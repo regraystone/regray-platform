@@ -22,7 +22,7 @@ class RecordsDemoSeeder extends AccountingDemoSeeder
 {
     private const array STONE = [0, 'Imperial Gold', '20 mm', 'sqm'];
 
-    private User $tess;
+    protected User $tess;
 
     public function run(): void
     {

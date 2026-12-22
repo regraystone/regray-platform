@@ -7,6 +7,7 @@ use App\Enums\QuotationState;
 use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
+use App\Models\JobOrder;
 use App\Models\Message;
 use App\Models\Quotation;
 use App\Models\QuotationResponse;
@@ -46,6 +47,13 @@ class FilePolicy
 
         if ($answer !== null) {
             return $user->can(Permission::ApprovalsRecord->value) || $user->can('view', $answer);
+        }
+
+        // The job order is internal: staff who can open the inquiry read it, never the client.
+        $jobOrder = JobOrder::query()->where('file_id', $file->id)->with(['inquiry.lead', 'inquiry.staff.user', 'inquiry.statusHistory', 'inquiry.quotations.response'])->first();
+
+        if ($jobOrder !== null) {
+            return $user->isStaff() && $user->can('view', $jobOrder->inquiry);
         }
 
         $paidFor = Inquiry::query()
