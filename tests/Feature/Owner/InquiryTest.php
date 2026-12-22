@@ -42,18 +42,29 @@ test('the Owner sees every inquiry, and what needs them comes first', function (
     expect(($this->rows)())->toBe(['Andrea Villanueva', 'Ramil Ong', 'Oscar Medina'])
         ->and(($this->rows)(['sort' => 'oldest']))->toBe(['Andrea Villanueva', 'Oscar Medina', 'Ramil Ong'])
         ->and(($this->rows)(['status' => 'on_hold']))->toBe(['Oscar Medina'])
-        ->and(($this->rows)(['sales' => $this->paolo->id]))->toBe(['Andrea Villanueva'])
         ->and(($this->rows)(['q' => 'ramil']))->toBe(['Ramil Ong'])
         ->and(($this->rows)(['status' => 'cancelled']))->toBe(['Tina Go']);
 
     $this->get(route('owner.inquiries'))->assertInertia(fn (Assert $page) => $page
         ->missing('tabs')
         ->missing('steps')
-        ->where('inquiries.0.total', '₱39,782.40')
+        ->missing('sales_people')
         ->where('inquiries.0.review.button', 'Review R1')
-        ->where('inquiries.1.sales', null)
-        ->where('inquiries.1.total', null)
-        ->where('inquiries.2.why', 'The client is away.'));
+        ->where('inquiries.1.review', null)
+        ->where('inquiries.2.badges.0.label', 'On hold')
+        ->where('paging.total', 3));
+});
+
+test('the list opens one page at a time, in the same columns as Sales', function () {
+    $lead = leadOf($this->bea, 'Elena Cruz', phone: '09175550119');
+    $references = collect(range(1, 11))->map(fn () => inquiryOf($lead)->reference);
+
+    $this->actingAs($this->rafael)->get(route('owner.inquiries', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+        ->has('inquiries', 1)
+        ->where('inquiries.0.reference', $references->first())
+        ->where('inquiries.0.contact', '0917 555 0119')
+        ->where('inquiries.0.badges.0.label', 'Pending')
+        ->where('paging', ['page' => 2, 'last' => 2, 'from' => 11, 'to' => 11, 'total' => 11]));
 });
 
 test('an inquiry opens with its history, and without the buttons of Sales', function () {

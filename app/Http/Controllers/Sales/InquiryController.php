@@ -32,6 +32,7 @@ class InquiryController extends Controller
         $user = $request->user();
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
+        $sort = InquiryPresenter::sort($request->string('sort')->toString());
 
         $isPayment = in_array($status, InquiryStatus::payments(), true);
         $options = fn (array $cases): array => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], array_values($cases));
@@ -44,10 +45,12 @@ class InquiryController extends Controller
             // Quoted stays beside the payment status until the order moves on.
             ->when($status !== null && ! $isPayment, fn (Builder $query) => $query->whereIn('status', $status === InquiryStatus::Quoted ? [$status, ...InquiryStatus::payments()] : [$status]));
 
-        $rows = Paging::of($inquiries->with([...SalesWork::STEP, ...SalesInquiryPresenter::ROW])->latest()->latest('id'));
+        $rows = Paging::of($inquiries->with([...SalesWork::STEP, ...SalesInquiryPresenter::ROW])
+            ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
 
         return Inertia::render('sales/inquiries', [
-            'filters' => ['q' => $search, 'status' => $status?->value],
+            'filters' => ['q' => $search, 'status' => $status?->value, 'sort' => $sort],
+            'sorts' => InquiryPresenter::sorts(),
             'statuses' => $options(array_filter([...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled], fn (InquiryStatus $case): bool => ! in_array($case, InquiryStatus::payments(), true))),
             'payments' => $options(InquiryStatus::payments()),
             'paging' => Paging::present($rows),

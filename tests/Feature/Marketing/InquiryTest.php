@@ -147,6 +147,10 @@ test('the list opens one page at a time', function () {
     $this->actingAs($this->bea)->get(route('marketing.inquiries', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->has('inquiries', 1)->where('inquiries.0.reference', $references->first())
         ->where('paging', ['page' => 2, 'last' => 2, 'from' => 11, 'to' => 11, 'total' => 11]));
+
+    $this->get(route('marketing.inquiries', ['sort' => 'oldest']))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.sort', 'oldest')->where('inquiries.0.reference', $references->first())
+        ->missing('salesPeople'));
 });
 
 test('an inquiry of another owner does not open', function () {

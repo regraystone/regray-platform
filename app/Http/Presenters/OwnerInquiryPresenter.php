@@ -2,9 +2,7 @@
 
 namespace App\Http\Presenters;
 
-use App\Enums\InquiryStatus;
 use App\Enums\QuotationState;
-use App\Enums\Role;
 use App\Models\Inquiry;
 use App\Models\Quotation;
 use App\Support\Money;
@@ -13,26 +11,16 @@ use App\Support\Money;
 class OwnerInquiryPresenter
 {
     /**
-     * Needs client, projects, staff.user, statusHistory, and the quotations
+     * The columns Sales sees, and what waits for the Owner. Needs
+     * SalesInquiryPresenter::LISTED, projects, refunds, and the quotations
      * with their approval and response.
      *
      * @return array<string, mixed>
      */
     public static function row(Inquiry $inquiry): array
     {
-        // The last one sent, which is what the inquiry would cost now.
-        $sent = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->submitted_at !== null && $quotation->withdrawn_at === null);
-
         return [
-            'reference' => $inquiry->reference,
-            'title' => $inquiry->title(),
-            'client' => $inquiry->client->full_name,
-            'status' => InquiryPresenter::status($inquiry),
-            'why' => in_array($inquiry->status, [InquiryStatus::OnHold, InquiryStatus::Delayed, InquiryStatus::Cancelled], true)
-                ? $inquiry->statusHistory->last()?->reason
-                : null,
-            'sales' => $inquiry->assigned(Role::Sales)?->name,
-            'total' => $sent === null ? null : Money::pesos($sent->total),
+            ...SalesInquiryPresenter::listed($inquiry),
             'review' => self::review($inquiry),
         ];
     }
