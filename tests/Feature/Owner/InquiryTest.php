@@ -41,18 +41,14 @@ test('the Owner sees every inquiry, and what needs them comes first', function (
 
     expect(($this->rows)())->toBe(['Andrea Villanueva', 'Ramil Ong', 'Oscar Medina'])
         ->and(($this->rows)(['sort' => 'oldest']))->toBe(['Andrea Villanueva', 'Oscar Medina', 'Ramil Ong'])
-        ->and(($this->rows)(['step' => 'new']))->toBe(['Ramil Ong'])
-        ->and(($this->rows)(['step' => 'quotation']))->toBe(['Andrea Villanueva', 'Oscar Medina'])
         ->and(($this->rows)(['status' => 'on_hold']))->toBe(['Oscar Medina'])
         ->and(($this->rows)(['sales' => $this->paolo->id]))->toBe(['Andrea Villanueva'])
         ->and(($this->rows)(['q' => 'ramil']))->toBe(['Ramil Ong'])
-        ->and(($this->rows)(['tab' => 'cancelled']))->toBe(['Tina Go']);
+        ->and(($this->rows)(['status' => 'cancelled']))->toBe(['Tina Go']);
 
     $this->get(route('owner.inquiries'))->assertInertia(fn (Assert $page) => $page
-        ->where('tabs.0.count', 3)
-        ->where('tabs.2.count', 1)
-        ->where('steps.0.count', 1)
-        ->where('steps.1.count', 2)
+        ->missing('tabs')
+        ->missing('steps')
         ->where('inquiries.0.total', '₱39,782.40')
         ->where('inquiries.0.review.name', 'R1')
         ->where('inquiries.1.sales', null)

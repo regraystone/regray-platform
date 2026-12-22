@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronDown, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Select } from '@/components/staff/select';
 import { ShowMore } from '@/components/staff/show-more';
@@ -10,8 +10,6 @@ import {
     inputClass,
     PageHead,
     staffButton,
-    TabCount,
-    tabClass,
     thClass,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
@@ -22,20 +20,14 @@ import type { Option } from '@/types/marketing';
 import type { OwnerInquiryRow } from '@/types/owner';
 
 type Filters = {
-    tab: string;
     q: string;
-    step: string | null;
     status: string | null;
     sales: string | null;
     sort: string;
 };
 
-type Counted = Option & { count: number };
-
 type Props = {
     filters: Filters;
-    tabs: Counted[];
-    steps: Counted[];
     statuses: Option[];
     sales_people: Option[];
     sorts: Option[];
@@ -45,8 +37,6 @@ type Props = {
 
 export default function Inquiries({
     filters,
-    tabs,
-    steps,
     statuses,
     sales_people,
     sorts,
@@ -55,7 +45,6 @@ export default function Inquiries({
 }: Props) {
     const [search, setSearch] = useState(filters.q);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    const isOpen = filters.tab === 'open';
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -65,9 +54,7 @@ export default function Inquiries({
         router.get(
             inquiriesPage({
                 query: {
-                    ...(next.tab !== 'open' ? { tab: next.tab } : {}),
                     ...(next.q ? { q: next.q } : {}),
-                    ...(next.step ? { step: next.step } : {}),
                     ...(next.status ? { status: next.status } : {}),
                     ...(next.sales ? { sales: next.sales } : {}),
                     ...(next.sort !== 'needs' ? { sort: next.sort } : {}),
@@ -84,37 +71,6 @@ export default function Inquiries({
         timer.current = setTimeout(() => filter({ q }), 300);
     };
 
-    const stepButtons = (className: string) =>
-        steps.map((step) => (
-            <button
-                key={step.value}
-                type="button"
-                aria-pressed={filters.step === step.value}
-                onClick={() =>
-                    filter({
-                        tab: 'open',
-                        step: filters.step === step.value ? null : step.value,
-                        // One status is in one step only.
-                        status: null,
-                    })
-                }
-                className={cn(
-                    'cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset',
-                    filters.step === step.value
-                        ? 'bg-neutral-900 text-neutral-50'
-                        : 'hover:bg-neutral-50',
-                    className,
-                )}
-            >
-                <span className="font-display font-semibold lg:block lg:text-2xl">
-                    {step.count}
-                </span>
-                <span className="text-sm lg:mt-1 lg:block lg:text-[13px]">
-                    {step.label}
-                </span>
-            </button>
-        ));
-
     return (
         <>
             <Head title="Inquiries" />
@@ -126,98 +82,26 @@ export default function Inquiries({
                 <SearchField value={search} onSearch={find} />
             </div>
 
-            <section
-                aria-label="Open inquiries by step"
-                className="hidden divide-x divide-neutral-200 overflow-hidden rounded-md border border-neutral-200 lg:grid lg:grid-cols-5"
-            >
-                {stepButtons('p-4')}
-            </section>
-
-            <div
-                role="group"
-                aria-label="Which inquiries"
-                className="order-2 -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:mt-7 lg:gap-1 lg:border-b lg:border-neutral-200 lg:px-0"
-            >
-                {tabs.map((tab) => (
-                    <button
-                        key={tab.value}
-                        type="button"
-                        aria-pressed={filters.tab === tab.value}
-                        onClick={() =>
-                            filter({
-                                tab: tab.value,
-                                step: null,
-                                status: null,
-                            })
-                        }
-                        className={cn(
-                            'cursor-pointer',
-                            tabClass(filters.tab === tab.value),
-                        )}
-                    >
-                        {tab.label}
-                        <TabCount count={tab.count} />
-                    </button>
-                ))}
-            </div>
-
-            <details
-                className="group order-3 rounded-md border border-neutral-200 lg:hidden"
-                open={filters.step !== null}
-            >
-                <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 px-4 [&::-webkit-details-marker]:hidden">
-                    <span>
-                        <span className="block font-semibold">
-                            Open inquiries by step
-                        </span>
-                        <span className="block text-[13px] text-quiet">
-                            Tap a step to see only those
-                        </span>
-                    </span>
-                    <ChevronDown
-                        aria-hidden={true}
-                        className="size-5 shrink-0 transition-transform group-open:rotate-180"
-                    />
-                </summary>
-                <div className="flex flex-col divide-y divide-neutral-200 border-t border-neutral-200">
-                    {stepButtons(
-                        'flex min-h-11 flex-row-reverse items-center justify-between px-4 py-2',
-                    )}
-                </div>
-            </details>
-
-            <div
-                className={cn(
-                    'order-4 grid gap-4 lg:my-6',
-                    isOpen
-                        ? 'grid-cols-2 lg:grid-cols-[1.65fr_1fr_1fr_1fr]'
-                        : 'grid-cols-2 lg:grid-cols-[1.65fr_1fr_1fr]',
-                )}
-            >
+            <div className="order-4 grid grid-cols-2 gap-4 lg:my-6 lg:grid-cols-[1.65fr_1fr_1fr_1fr]">
                 <div className="relative hidden lg:block lg:self-end">
                     <SearchField value={search} onSearch={find} />
                 </div>
-                {isOpen && (
-                    <Field id="status" label="Status">
-                        <Select
-                            id="status"
-                            value={filters.status ?? ''}
-                            onChange={(event) =>
-                                filter({
-                                    status: event.target.value || null,
-                                    step: null,
-                                })
-                            }
-                        >
-                            <option value="">All statuses</option>
-                            {statuses.map((status) => (
-                                <option key={status.value} value={status.value}>
-                                    {status.label}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                )}
+                <Field id="status" label="Status">
+                    <Select
+                        id="status"
+                        value={filters.status ?? ''}
+                        onChange={(event) =>
+                            filter({ status: event.target.value || null })
+                        }
+                    >
+                        <option value="">All open</option>
+                        {statuses.map((status) => (
+                            <option key={status.value} value={status.value}>
+                                {status.label}
+                            </option>
+                        ))}
+                    </Select>
+                </Field>
                 <Field id="sales" label="Sales person">
                     <Select
                         id="sales"
@@ -234,11 +118,7 @@ export default function Inquiries({
                         ))}
                     </Select>
                 </Field>
-                <Field
-                    id="sort"
-                    label="Sort by"
-                    className={cn(isOpen && 'max-lg:col-span-2')}
-                >
+                <Field id="sort" label="Sort by" className="max-lg:col-span-2">
                     <Select
                         id="sort"
                         value={filters.sort}
