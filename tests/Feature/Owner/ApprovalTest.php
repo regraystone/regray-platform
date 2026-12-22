@@ -9,6 +9,7 @@ use App\Models\ApprovalBackup;
 use App\Models\AuditLog;
 use App\Models\Quotation;
 use App\Notifications\WorkNotice;
+use App\Services\ApprovalBackups;
 use App\Services\PrivateFiles;
 use App\Services\QuotationService;
 use App\Services\WaitingWorkReminder;
@@ -26,11 +27,9 @@ beforeEach(function () {
     $this->inquiry = qualifiedFor($this->paolo);
     $this->quotations = app(QuotationService::class);
     $this->answer = fn (Quotation $quotation, array $data) => $this->post(route('owner.approvals.decide', $quotation), ['version' => $quotation->refresh()->submitted_at->getTimestamp(), ...$data]);
-    $this->nameBackup = fn ($person, int $from = 0, int $to = 3) => $this->actingAs($this->rafael)->post(route('owner.backup.store'), [
-        'backup_id' => $person->id,
-        'from' => LocalTime::now()->addDays($from)->format('Y-m-d'),
-        'to' => LocalTime::now()->addDays($to)->format('Y-m-d'),
-    ]);
+    // The Administrator names the backup. Their pages are not built yet.
+    $this->nameBackup = fn ($person, int $from = 0, int $to = 3) => app(ApprovalBackups::class)
+        ->name($this->rafael, $person, LocalTime::now()->addDays($from), LocalTime::now()->addDays($to));
 });
 
 test('the Owner lands on the approvals, and the one that waited longest is open', function () {
@@ -136,7 +135,7 @@ test('nobody else opens the approvals', function (Role $role) {
 
 test('a backup approves for the Owner on the days they were named for', function () {
     $kim = staff(Role::Sales, 'Kim Abad');
-    ($this->nameBackup)($kim, 1, 2)->assertSessionHasNoErrors();
+    ($this->nameBackup)($kim, 1, 2);
     $quotation = submittedFor($this->inquiry, $this->paolo);
 
     // The day before.
@@ -145,7 +144,7 @@ test('a backup approves for the Owner on the days they were named for', function
     $this->travelTo(LocalTime::parse(LocalTime::now()->addDays(2)->format('Y-m-d'), '23:30'));
     $this->get(route('owner.approvals'))->assertInertia(fn (Assert $page) => $page
         ->where('quotation.id', $quotation->id)
-        ->where('names_backup', false)
+        ->missing('names_backup')
         ->where('staff.approves', true)
         ->where('staff.counts.approvals', 1));
     $this->get(route('dashboard'))->assertRedirect(route('sales.home'));
@@ -200,9 +199,8 @@ test('naming another backup takes the place of the first, and ending one stops i
 
     $this->actingAs($kim)->get(route('owner.approvals'))->assertForbidden();
     $this->actingAs($lea)->get(route('owner.approvals'))->assertOk();
-    $this->actingAs($this->rafael)->get(route('owner.approvals'))->assertInertia(fn (Assert $page) => $page->where('backup.name', 'Lea Gomez')->where('backup.started', true));
 
-    $this->delete(route('owner.backup.destroy'));
+    app(ApprovalBackups::class)->end($this->rafael);
     $this->actingAs($lea)->get(route('owner.approvals'))->assertForbidden();
 
     expect(ApprovalBackup::query()->count())->toBe(2)
@@ -210,13 +208,13 @@ test('naming another backup takes the place of the first, and ending one stops i
         ->and(AuditLog::query()->where('event', 'backup.named')->latest('id')->first()->values->firstWhere('field', 'backup')->old_value)->toBe('Kim Abad');
 });
 
-test('only a member of the staff can be named, from today on', function () {
-    $client = $this->inquiry->client->user;
-
-    ($this->nameBackup)($client)->assertSessionHasErrors('backup_id');
-    ($this->nameBackup)($this->rafael)->assertSessionHasErrors('backup_id');
-    ($this->nameBackup)($this->paolo, -1)->assertSessionHasErrors('from');
-    ($this->nameBackup)($this->paolo, 3, 2)->assertSessionHasErrors('to');
+test('only the Administrator names or ends a backup, never the Owner', function () {
+    $this->actingAs($this->rafael)->post(route('owner.backup.store'), [
+        'backup_id' => $this->paolo->id,
+        'from' => LocalTime::now()->format('Y-m-d'),
+        'to' => LocalTime::now()->addDays(3)->format('Y-m-d'),
+    ])->assertForbidden();
+    $this->delete(route('owner.backup.destroy'))->assertForbidden();
 
     expect(ApprovalBackup::query()->exists())->toBeFalse();
 });

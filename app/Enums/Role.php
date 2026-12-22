@@ -64,7 +64,6 @@ enum Role: string
             self::Owner => [
                 Permission::InquiriesViewAll,
                 Permission::QuotationsDecide,
-                Permission::ApprovalsNameBackup,
                 Permission::ChatsReadAll,
                 Permission::ReportsView,
                 Permission::AuditView,
