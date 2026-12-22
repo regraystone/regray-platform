@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Send a billing statement</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@300;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 12px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;min-height:44px;padding:8px 18px;box-sizing:border-box;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.cap{font-size:11px;line-height:16px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#6b6b6b}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.opt{display:flex;gap:12px;border:2px solid #e5e5e5;border-radius:6px;padding:12px 14px;font-size:14px;cursor:pointer}
+.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:14px}
+</style>
+</helmet>
+<div style="width: 720px; height: 860px; box-sizing: border-box; display: grid; place-items: center; padding: 32px; background: rgba(10, 10, 10, 0.5); font-family: 'Hanken Grotesk', sans-serif; font-size: 14px; line-height: 1.45; color: #0a0a0a">
+  <section role="dialog" aria-modal="true" aria-labelledby="t" style="width: 640px; box-sizing: border-box; background: #ffffff; border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2)">
+    <div style="display: flex; justify-content: space-between; gap: 16px">
+      <div>
+        <h2 id="t" style="margin: 0; font-family: Lexend, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -0.03em">Update payment</h2>
+        <p style="margin: 4px 0 0">INQ-1008, Marco Reyes</p>
+      </div>
+      <button type="button" aria-label="Close" style="width: 44px; height: 44px; margin: -10px -10px 0 0; border: 0; background: none; display: grid; place-items: center; color: #525252; flex-shrink: 0"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+    <div>
+      <p class="cap" style="margin: 0 0 8px">Current payment status</p>
+      <span class="badge" style="color: #166534; border-color: #bbf7d0; background: #f0fdf4">Partially paid</span>
+    </div>
+    <fieldset style="border: 0; margin: 0; padding: 0; min-width: 0">
+      <legend class="cap" style="padding: 0; margin-bottom: 8px">Move to</legend>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+        <label class="opt" style="border-color: #171717"><input type="radio" name="to" checked style="width: 20px; height: 20px; margin: 0; accent-color: #171717; flex-shrink: 0"><span><b style="display: block">Awaiting payment</b><span style="font-size: 13px; color: #6b6b6b">Send the next bill</span></span></label>
+        <label class="opt" style="background: #fafafa; color: #6b6b6b; cursor: not-allowed"><input type="radio" name="to" disabled style="width: 20px; height: 20px; margin: 0; flex-shrink: 0"><span><b style="display: block">Partially paid</b><span style="font-size: 13px">Send a bill first</span></span></label>
+        <label class="opt" style="background: #fafafa; color: #6b6b6b; cursor: not-allowed"><input type="radio" name="to" disabled style="width: 20px; height: 20px; margin: 0; flex-shrink: 0"><span><b style="display: block">Fully paid</b><span style="font-size: 13px">Send a bill first</span></span></label>
+      </div>
+    </fieldset>
+    <div style="border-top: 1px solid #e5e5e5; padding-top: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="background: #f5f5f5; border-radius: 6px; padding: 12px 16px">
+        <div class="row"><span style="color: #525252">Step to bill</span><b>2 of 3, Upon delivery (30%)</b></div>
+        <div class="row"><span style="color: #525252">Amount billed</span><b>₱161,125.44</b></div>
+        <div class="row"><span style="color: #525252">Or everything left</span><b>₱268,542.40</b></div>
+      </div>
+      <div>
+        <p class="cap" style="margin: 0 0 6px">Billing statement</p>
+        <div style="display: flex; align-items: center; gap: 12px; border: 1px solid #e5e5e5; border-radius: 6px; padding: 10px 12px">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4"></path></svg>
+          <span style="flex: 1; min-width: 0"><b style="display: block">Billing-INQ-1008-2.pdf</b><span style="font-size: 13px; color: #6b6b6b">Made by the system from this step</span></span>
+          <a href="#" style="font-size: 13px; font-weight: 700; color: #0a0a0a">Preview</a>
+          <button type="button" class="btn" style="min-height: 36px; padding: 6px 12px">Use my own file</button>
+        </div>
+        <p style="margin: 6px 0 0; font-size: 13px; color: #6b6b6b">PDF, JPG or PNG, up to 10 MB. Your file replaces the one made by the system.</p>
+      </div>
+      <p style="margin: 0; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 6px; padding: 10px 14px">Marco Reyes gets the bill in the chat and by email, and can pay online or in person. The payment status moves to Awaiting payment.</p>
+    </div>
+    <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e5e5e5; padding-top: 20px">
+      <button type="button" class="btn">Cancel</button>
+      <button type="button" class="btn solid">Send billing statement</button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

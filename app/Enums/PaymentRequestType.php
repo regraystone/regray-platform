@@ -2,20 +2,19 @@
 
 namespace App\Enums;
 
-/** What a payment request asks for. */
+/** What a billing statement asks for. */
 enum PaymentRequestType: string
 {
-    case Initial = 'initial';
+    /** One step of the quotation's payment schedule. */
+    case Step = 'step';
     /** A revision after the payment asks for a higher initial payment. */
     case AddedInitial = 'added_initial';
-    case Balance = 'balance';
 
     public function label(): string
     {
         return match ($this) {
-            self::Initial => 'Initial payment',
+            self::Step => 'Payment step',
             self::AddedInitial => 'Added initial payment',
-            self::Balance => 'Balance',
         };
     }
 }

@@ -26,9 +26,9 @@ final readonly class SalesStep
             InquiryStatus::ForApproval => $quotation?->state() === QuotationState::Returned
                 ? new self("Correct {$quotation->name()} and submit it again", true)
                 : new self('The owner approves '.($quotation?->name() ?? 'the quotation')),
-            InquiryStatus::Quoted => $quotation?->state() === QuotationState::Expired
+            InquiryStatus::Quoted => $inquiry->isApprovedUnbilled() ? self::revision($quotation) ?? self::payment($inquiry) : ($quotation?->state() === QuotationState::Expired
                 ? new self("{$quotation->name()} expired, send a new revision", true)
-                : new self('The client decides'),
+                : new self('The client decides')),
             InquiryStatus::AwaitingPayment => self::revision($quotation) ?? self::payment($inquiry),
             InquiryStatus::PartiallyPaid, InquiryStatus::FullyPaid => self::revision($quotation) ?? (PaymentLedger::of($inquiry)->due() === null
                 ? new self('Records checks the order')
@@ -68,10 +68,9 @@ final readonly class SalesStep
         $ledger = PaymentLedger::of($inquiry);
 
         return match (true) {
-            $ledger->clearing !== null => new self('The bank clears the check'),
             $inquiry->status === InquiryStatus::AwaitingPayment && $ledger->net() === 0 && $ledger->quotation?->isPastValidity() => new self("{$ledger->quotation->name()} expired before it was paid. Cancel it, or send a new revision", true),
-            $ledger->request === null => new self('Accounting requests the payment'),
-            default => new self('The client pays the '.lcfirst($ledger->request->type->label())),
+            $ledger->request === null => new self('Accounting sends the billing statement'),
+            default => new self('The client pays the '.lcfirst($ledger->request->name())),
         };
     }
 

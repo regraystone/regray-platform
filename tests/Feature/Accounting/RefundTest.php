@@ -58,7 +58,7 @@ test('Sales asks for a refund, and the inquiry waits at For refund for the owner
     $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->where('sales.update.actions', fn ($actions): bool => collect($actions)->contains(fn (array $action): bool => $action['action'] === 'refund' && $action['amount']['paid'] === '₱19,891.20'))
         ->where('sales.payments.received', '₱19,891.20')
-        ->where('sales.documents', fn ($groups): bool => collect($groups)->contains(fn (array $group): bool => $group['title'] === 'Payments' && count($group['files']) === 2)));
+        ->where('sales.documents', fn ($groups): bool => collect($groups)->contains(fn (array $group): bool => $group['title'] === 'Payments' && count($group['files']) === 3)));
     ($this->ask)('15000')->assertSessionHasNoErrors();
 
     $refund = Refund::query()->sole();
@@ -139,6 +139,21 @@ test('Accounting pays an approved refund by bank transfer, and the inquiry is ca
         ->and($this->paolo->notifications()->where('type', 'refund.paid')->count())->toBe(1);
 });
 
+test('a refund can be paid in cash, with the receipt the client signed as its proof, and only by Accounting', function () {
+    paidBy($this->inquiry, $this->carla);
+    ($this->ask)('15000');
+    ($this->decide)(['decision' => 'approved']);
+
+    $this->actingAs($this->paolo)->post(route('accounting.refunds.store', Refund::query()->sole()), [
+        'method' => 'cash', 'reference_number' => 'OR-9', 'paid_on' => LocalTime::now()->format('Y-m-d'), 'proof' => UploadedFile::fake()->create('signed.pdf', 10, 'application/pdf'),
+    ])->assertForbidden();
+    ($this->transfer)(['method' => 'cash', 'proof' => null])->assertSessionHasErrors('proof');
+    ($this->transfer)(['method' => 'cash', 'reference_number' => 'OR-9'])->assertSessionHasNoErrors();
+
+    expect(RefundPayment::query()->sole()->method)->toBe(PaymentMethod::Cash)
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled);
+});
+
 test('nothing to give back cancels the inquiry once the owner approves', function () {
     paidBy($this->inquiry, $this->carla);
     ($this->ask)('0')->assertSessionHasNoErrors();
@@ -179,7 +194,7 @@ test('what PayMongo refuses is paid by bank transfer', function () {
     Http::fake(['*/refunds' => Http::response(['errors' => [['detail' => 'The payment is too old.']]], 400)]);
     $this->actingAs($this->carla)->post(route('accounting.refunds.online', Refund::query()->sole()));
 
-    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('refund.online.0.refused', true)->where('refund.by_hand', '₱15,000.00'));
+    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('rows.0.payout.online.0.refused', true)->where('rows.0.payout.by_hand', '₱15,000.00'));
     ($this->transfer)()->assertSessionHasNoErrors();
 
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled)->and(($this->ledger)()->refunded)->toBe(1_500_000);
@@ -218,9 +233,9 @@ test('money paid both ways goes back both ways', function () {
     ($this->decide)(['decision' => 'approved']);
 
     $this->actingAs($this->carla)->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page
-        ->where('refund.online_total', '₱19,891.20')
-        ->where('refund.by_hand', '₱10,108.80')
-        ->where('tiles.0.value', '₱30,000.00'));
+        ->where('rows.0.payout.online_total', '₱19,891.20')
+        ->where('rows.0.payout.by_hand', '₱10,108.80')
+        ->where('rows.0.amount', '₱30,000.00'));
 });
 
 test('a lower revision gives back the difference once the client approves it, and the work goes on', function () {
@@ -229,7 +244,9 @@ test('a lower revision gives back the difference once the client approves it, an
 
     // It waits for the client first.
     expect(Refund::query()->count())->toBe(0);
-    $this->actingAs($this->carla)->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('coming.0.amount', '₱17,382.40')->where('coming.0.name', 'R2'));
+    $this->actingAs($this->carla)->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('rows', []));
+    $this->get(route('accounting.refunds', ['status' => 'waiting']))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.0.amount', '₱17,382.40')->where('rows.0.reason', 'Revision R2')->where('rows.0.payout', null));
 
     app(QuotationService::class)->respond($second, $this->inquiry->client->user, QuotationResponseDecision::Approved);
     $refund = Refund::query()->sole();
@@ -254,14 +271,11 @@ test('a revision that costs less than the balance only makes the balance smaller
     expect(Refund::query()->count())->toBe(0)->and(($this->ledger)()->balance())->toBe(250_880);
 });
 
-test('a refund waits while a check is clearing', function () {
-    paidBy($this->inquiry, $this->carla);
-    $this->inquiry->update(['status' => InquiryStatus::Completed]);
+test('a check counts toward a refund once it is recorded', function () {
     paidBy($this->inquiry, $this->carla, method: PaymentMethod::Check);
-    $this->inquiry->update(['status' => InquiryStatus::Production]);
 
     ($this->ask)('15000');
-    expect(Refund::query()->count())->toBe(0);
+    expect(Refund::query()->sole()->amount)->toBe('15000.00');
 });
 
 test('asking for a refund takes back what the client was asked to pay', function () {

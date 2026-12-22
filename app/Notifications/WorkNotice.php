@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -39,9 +40,17 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
         $this->afterCommit();
     }
 
-    /** @return list<string> */
-    public function via(User $user): array
+    /**
+     * A client with no account is only emailed, at the address on their client record.
+     *
+     * @return list<string>
+     */
+    public function via(User|AnonymousNotifiable $user): array
     {
+        if ($user instanceof AnonymousNotifiable) {
+            return ['mail'];
+        }
+
         $channels = ['database', 'broadcast'];
 
         if ($user->hasVerifiedEmail() && ($this->alwaysMail || ($user->isStaff() && $user->wantsEmail()))) {
@@ -62,7 +71,7 @@ class WorkNotice extends Notification implements ShouldQueue, ShouldRescue
         return ['title' => $this->title, 'body' => $this->body, 'url' => $this->url, 'subject' => $this->subject];
     }
 
-    public function toMail(User $user): MailMessage
+    public function toMail(User|AnonymousNotifiable $user): MailMessage
     {
         $mail = (new MailMessage)
             ->subject($this->title)

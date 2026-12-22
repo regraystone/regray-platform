@@ -8,6 +8,7 @@ use App\Enums\SiteVisitDecision;
 use App\Models\InquiryProject;
 use App\Services\ApprovalBackups;
 use App\Services\InquiryService;
+use App\Services\PaymentService;
 use App\Services\PrivateFiles;
 use App\Services\QuotationService;
 use App\Services\SiteVisitService;
@@ -35,9 +36,13 @@ beforeEach(function () {
     $this->listed = fn (array $query): array => array_column($this->actingAs($this->paolo)->get(route('sales.inquiries', $query))->inertiaProps('inquiries'), 'reference');
 });
 
-test('the payment status shows beside Quoted, and the list filters by either', function () {
+test('the payment status shows beside Quoted once Accounting bills, and the list filters by either', function () {
     ($this->accept)();
     $other = qualifiedFor($this->paolo, 'Marco Reyes');
+    expect(array_column(($this->sales)()['update']['badges'], 'label'))->toBe(['Quoted']);
+
+    app(PaymentService::class)->request($this->inquiry, staff(Role::Accounting));
+    $this->inquiry->refresh();
 
     expect(array_column(($this->sales)()['update']['badges'], 'label'))->toBe(['Quoted', 'Awaiting payment'])
         ->and(($this->listed)(['status' => 'quoted']))->toBe([$this->inquiry->reference])

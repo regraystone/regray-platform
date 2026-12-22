@@ -10,7 +10,13 @@ export type TotalsInput = {
     vatRate: number;
     /** A finished file says its own total. */
     uploadedTotal: string | null;
-    initial: { type: 'percent' | 'amount'; value: string };
+    /** The payment schedule, first to last. The last step is what is left. */
+    steps: PaymentStepInput[];
+};
+
+export type PaymentStepInput = {
+    value_type: 'percent' | 'amount';
+    value: string | null;
 };
 
 export type Totals = {
@@ -21,6 +27,8 @@ export type Totals = {
     total: number;
     initial: number;
     balance: number;
+    /** What each step of the payment schedule comes to. */
+    steps: number[];
 };
 
 const number = (value: string): number => Number(value) || 0;
@@ -49,12 +57,19 @@ export function quotationTotals(input: TotalsInput): Totals {
         input.uploadedTotal === null
             ? subtotal - discount + fees + vat
             : centavos(input.uploadedTotal);
-    const initial = Math.min(
-        total,
-        input.initial.type === 'percent'
-            ? Math.round((total * number(input.initial.value)) / 100)
-            : centavos(input.initial.value),
-    );
+    let left = total;
+    const steps = input.steps.map((step, index) => {
+        const asked =
+            step.value_type === 'percent'
+                ? Math.round((total * number(step.value ?? '')) / 100)
+                : centavos(step.value ?? '');
+        const amount =
+            index === input.steps.length - 1 ? left : Math.min(left, asked);
+        left -= amount;
+
+        return amount;
+    });
+    const initial = steps[0] ?? 0;
 
     return {
         subtotal,
@@ -64,6 +79,7 @@ export function quotationTotals(input: TotalsInput): Totals {
         total,
         initial,
         balance: total - initial,
+        steps,
     };
 }
 

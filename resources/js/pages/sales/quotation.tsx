@@ -158,10 +158,7 @@ export default function QuotationPage({
                                 quotation.source === 'upload'
                                     ? quotation.total_value
                                     : null,
-                            initial: {
-                                type: quotation.initial_payment_type,
-                                value: quotation.initial_payment_value,
-                            },
+                            steps: quotation.payment_steps,
                         })}
                     />
                 </>

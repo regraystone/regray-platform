@@ -55,7 +55,7 @@ test('a quotation of a client with no account waits to be recorded, and records 
         ->and($response->recorded_by)->toBe($this->tess->id)
         ->and($response->responded_at->equalTo($this->earlier->startOfMinute()))->toBeTrue()
         ->and($response->proof->original_name)->toBe('quotation-R1-signed.pdf')
-        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment)
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::Quoted)
         // Accounting hears of it as of any approval.
         ->and($this->carla->notifications()->where('type', 'quotation.client_approved')->count())->toBe(1);
 

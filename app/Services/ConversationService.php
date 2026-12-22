@@ -189,10 +189,11 @@ class ConversationService
         }
     }
 
-    public function addMember(Conversation $conversation, ?int $userId, string $role = ConversationMember::MEMBER): void
+    /** @return bool Whether they joined just now. */
+    public function addMember(Conversation $conversation, ?int $userId, string $role = ConversationMember::MEMBER): bool
     {
         if ($userId === null) {
-            return;
+            return false;
         }
 
         $member = ConversationMember::query()->firstOrNew(['conversation_id' => $conversation->id, 'user_id' => $userId]);
@@ -201,6 +202,16 @@ class ConversationService
 
         if ($joins) {
             $this->audit->record(Auth::user(), 'chat.member_added', $conversation, ['member' => [null, $member->user->name]]);
+        }
+
+        return $joins;
+    }
+
+    /** Staff join when their part of the inquiry starts, and everyone in the chat sees who joined: "Rhea Santos (Records) joined the chat." */
+    public function join(?Conversation $conversation, User $user, string $team): void
+    {
+        if ($conversation !== null && $this->addMember($conversation, $user->id)) {
+            $this->post($conversation, "{$user->name} ({$team}) joined the chat.");
         }
     }
 

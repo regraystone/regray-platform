@@ -5,9 +5,9 @@ namespace Database\Seeders;
 use App\Enums\BookingStatus;
 use App\Enums\ContactType;
 use App\Enums\DeliveryMethod;
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
 use App\Enums\LeadSource;
+use App\Enums\PaymentStepType;
 use App\Enums\PropertyType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
@@ -397,8 +397,10 @@ class SalesDemoSeeder extends Seeder
 
         return [
             'source' => QuotationSource::Form->value,
-            'initial_payment_type' => InitialPaymentType::Percent->value,
-            'initial_payment_value' => 50,
+            'payment_steps' => [
+                ['name' => 'Initial payment', 'value_type' => PaymentStepType::Percent->value, 'value' => '50'],
+                ['name' => 'After completion', 'value_type' => PaymentStepType::Percent->value, 'value' => null],
+            ],
             'valid_days' => $quotation->valid_days,
             'letter_subject' => $quotation->letter_subject,
             'opening_message' => $quotation->opening_message,

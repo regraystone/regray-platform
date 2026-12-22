@@ -3,6 +3,7 @@
 namespace App\Queries;
 
 use App\Enums\InquiryStatus;
+use App\Http\Presenters\PaymentPresenter;
 use App\Models\Inquiry;
 use App\Models\Refund;
 use App\Models\User;
@@ -20,7 +21,7 @@ class AccountingWork
     public const string TOTAL = "(select q.total from quotations q join quotation_responses a on a.quotation_id = q.id and a.decision = 'approved' where q.inquiry_id = inquiries.id order by q.revision desc limit 1)";
 
     /** Its initial payment. */
-    private const string INITIAL = "(select least(q.total, case when q.initial_payment_type = 'percent' then round(q.total * q.initial_payment_value / 100, 2) else q.initial_payment_value end) from quotations q join quotation_responses a on a.quotation_id = q.id and a.decision = 'approved' where q.inquiry_id = inquiries.id order by q.revision desc limit 1)";
+    private const string INITIAL = "(select least(q.total, case when s.value is null then q.total when s.value_type = 'percent' then round(q.total * s.value / 100, 2) else s.value end) from quotations q join quotation_responses a on a.quotation_id = q.id and a.decision = 'approved' join quotation_payment_steps s on s.quotation_id = q.id and s.position = 1 where q.inquiry_id = inquiries.id order by q.revision desc limit 1)";
 
     /** What the client paid, less what went back. */
     public const string NET = '((select coalesce(sum(p.amount), 0) from payments p join payment_requests r on r.id = p.payment_request_id join quotations q on q.id = r.quotation_id where q.inquiry_id = inquiries.id and p.confirmed_at is not null and not exists (select 1 from payments c where c.corrects_payment_id = p.id))'
@@ -58,14 +59,33 @@ class AccountingWork
     {
         return Collection::make($this->toPay()->with([...PaymentLedger::LOAD, 'client.user', 'projects', 'staff.user', 'statusHistory'])->orderBy('id')->get()->all())
             ->map(fn (Inquiry $inquiry): array => ['inquiry' => $inquiry, 'ledger' => PaymentLedger::of($inquiry)])
-            ->filter(fn (array $row): bool => $row['ledger']->due() !== null || $row['ledger']->clearing !== null)
+            ->filter(fn (array $row): bool => $row['ledger']->due() !== null)
+            ->values();
+    }
+
+    /**
+     * Every inquiry whose client approved a quotation, with its ledger: what
+     * Accounting bills, waits for, or has been paid.
+     *
+     * shortcut: the ledger is worked out in PHP for each one, so filtering and paging happen after; move them to SQL once there are thousands.
+     *
+     * @return Collection<int, array{inquiry: Inquiry, ledger: PaymentLedger}>
+     */
+    public function billed(string $search = ''): Collection
+    {
+        return Collection::make(Inquiry::query()->accepted()
+            ->whereNot('status', InquiryStatus::Cancelled)
+            ->when($search !== '', fn (Builder $query) => $query->search($search))
+            ->with([...PaymentLedger::LOAD, ...PaymentPresenter::MORE, 'client.user', 'projects', 'staff.user', 'statusHistory'])
+            ->orderBy('id')->get()->all())
+            ->map(fn (Inquiry $inquiry): array => ['inquiry' => $inquiry, 'ledger' => PaymentLedger::of($inquiry)])
             ->values();
     }
 
     /** Whether Accounting has to act: ask for the money, clear a check, or chase a late balance. */
     public static function needsAction(PaymentLedger $ledger): bool
     {
-        return $ledger->request === null || $ledger->clearing !== null || $ledger->isLate();
+        return $ledger->request === null || $ledger->isLate();
     }
 
     /**

@@ -49,7 +49,7 @@ test('an order reaches the Records Coordinator once its initial payment is in', 
     $this->actingAs($this->tess)->get(route('records.inquiries.show', $this->inquiry))->assertForbidden();
     $this->get(route('records.checks'))->assertInertia(fn (Assert $page) => $page->where('check', null)->where('queue.total', 0));
 
-    paidBy($this->inquiry, $this->carla);
+    paidBy($this->inquiry, $this->carla)->update(['invoice_file_id' => null]);
     $notice = $this->tess->notifications()->sole();
 
     expect($notice->data['title'])->toBe("{$this->inquiry->reference} is ready for its order check")
@@ -91,7 +91,10 @@ test('approving needs every line ticked, and moves the order to For job order wi
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForJobOrder)
         ->and($check->note)->toBe($note)
         ->and($check->verified_by)->toBe($this->tess->id)
-        ->and(AuditLog::query()->where('event', 'order.verified')->sole()->role)->toBe('records_coordinator');
+        ->and(AuditLog::query()->where('event', 'order.verified')->sole()->role)->toBe('records_coordinator')
+        // Whoever approves joins the group chat.
+        ->and($this->inquiry->conversation->members()->where('user_id', $this->tess->id)->exists())->toBeTrue()
+        ->and($this->inquiry->conversation->messages()->where('body', 'Tess Aquino (Records) joined the chat.')->count())->toBe(1);
 
     // Done once.
     $this->post(route('records.checks.store', $this->inquiry), ['checks' => $this->all]);

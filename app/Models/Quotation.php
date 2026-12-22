@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\InitialPaymentType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\QuotationSource;
@@ -30,8 +29,6 @@ use Illuminate\Support\Carbon;
  * @property string $discount
  * @property string $vat_rate
  * @property string $total
- * @property InitialPaymentType $initial_payment_type
- * @property string|null $initial_payment_value
  * @property int $valid_days
  * @property Carbon|null $valid_until
  * @property string|null $letter_subject
@@ -47,13 +44,14 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $createdBy
  * @property-read Collection<int, QuotationItem> $items
  * @property-read Collection<int, QuotationFee> $fees
+ * @property-read Collection<int, QuotationPaymentStep> $paymentSteps
  * @property-read Collection<int, QuotationTerm> $terms
  * @property-read Collection<int, File> $drawings
  * @property-read Collection<int, File> $letters
  * @property-read QuotationApproval|null $approval
  * @property-read QuotationResponse|null $response
  */
-#[Fillable(['inquiry_id', 'revision', 'source', 'discount', 'vat_rate', 'total', 'initial_payment_type', 'initial_payment_value', 'valid_days', 'valid_until', 'letter_subject', 'opening_message', 'revision_reason', 'owner_note', 'created_by', 'submitted_at', 'withdrawn_at'])]
+#[Fillable(['inquiry_id', 'revision', 'source', 'discount', 'vat_rate', 'total', 'valid_days', 'valid_until', 'letter_subject', 'opening_message', 'revision_reason', 'owner_note', 'created_by', 'submitted_at', 'withdrawn_at'])]
 class Quotation extends Model
 {
     public const string DRAWING = 'drawing';
@@ -71,8 +69,6 @@ class Quotation extends Model
             'discount' => 'decimal:2',
             'vat_rate' => 'decimal:2',
             'total' => 'decimal:2',
-            'initial_payment_type' => InitialPaymentType::class,
-            'initial_payment_value' => 'decimal:2',
             'valid_until' => 'date',
             'submitted_at' => 'datetime',
             'withdrawn_at' => 'datetime',
@@ -101,6 +97,16 @@ class Quotation extends Model
     public function fees(): HasMany
     {
         return $this->hasMany(QuotationFee::class)->orderBy('id');
+    }
+
+    /**
+     * The order the client pays in, first to last.
+     *
+     * @return HasMany<QuotationPaymentStep, $this>
+     */
+    public function paymentSteps(): HasMany
+    {
+        return $this->hasMany(QuotationPaymentStep::class)->orderBy('position');
     }
 
     /** @return HasMany<QuotationTerm, $this> */

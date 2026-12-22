@@ -36,7 +36,7 @@
     <table class="top"><tr><td>REGRAY STONE</td><td class="kind">BILLING STATEMENT</td></tr></table>
     <div class="bottom">{{ $inquiry->reference }}. This is a request for payment, not an official receipt or invoice.</div>
 
-    <h1>{{ $request->type->label() }}</h1>
+    <h1>{{ $request->name() }}</h1>
     <table class="facts">
         <tr><td class="label">To</td><td class="strong">{{ $inquiry->client->full_name }}@if ($inquiry->client->company)<br>{{ $inquiry->client->company }}@endif</td></tr>
         <tr><td class="label">Reference</td><td>{{ $inquiry->reference }}, quotation {{ $quotation->name() }}</td></tr>
@@ -61,9 +61,9 @@
     <h2>How to pay</h2>
     <ul>
         <li>Online with a card, GCash, Maya or QR Ph, from your Regray account. QR Ph takes up to {{ Money::signed(\App\Enums\PaymentMethod::QR_PH_MOST) }} for each payment.</li>
-        <li>In person with cash, a bank transfer or a check. A check counts once it clears.</li>
+        <li>In person with cash, a bank transfer or a check.</li>
     </ul>
-    @if ($request->type === PaymentRequestType::Initial)
+    @if ($request->type === PaymentRequestType::Step && $request->isInitial())
         <p style="margin-top: 10pt">Work starts after this payment is confirmed{{ $quotation->valid_until ? ', and the quotation is valid until '.$quotation->valid_until->format('F j, Y') : '' }}.</p>
     @elseif ($request->type === PaymentRequestType::AddedInitial)
         <p style="margin-top: 10pt">Your approved quotation {{ $quotation->name() }} has a higher initial payment. Work continues to its next step after this payment is confirmed.</p>

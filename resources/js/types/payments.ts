@@ -1,28 +1,44 @@
-import type { Option, PrivateFile, StatusBadge } from '@/types/marketing';
+import type { PrivateFile, StatusBadge } from '@/types/marketing';
 
 /** What the client has to pay now, and what Accounting can do about it. */
 export type Due = {
+    /** "Upon delivery" */
     label: string;
-    /** "Initial, 30%" */
-    for: string;
+    step: {
+        position: number;
+        count: number;
+        name: string;
+        /** "30%", "₱100,000.00" or "What is left" */
+        share: string | null;
+    };
     amount: string;
+    /** Everything that is left. */
+    everything: string;
+    received: string;
+    /** "After this, ₱107,416.96 is left, for step 3, After completion." */
+    after: string | null;
     note: string;
     is_late: boolean;
+    /** When the open billing statement was sent. */
+    billed: string | null;
     statement: PrivateFile | null;
     can_send: boolean;
     can_remind: boolean;
     reminded: string | null;
-    /** What was asked for. Clients pay exactly one of the amounts. */
-    request: { id: number; amounts: Option[] } | null;
-    /** A check that has not cleared. */
-    check: {
-        id: number;
-        amount: string;
-        number: string | null;
-        received: string | null;
-        received_on: string;
-        has_receipt: boolean;
-    } | null;
+    /** The open billing statement. Clients pay its amount or everything. */
+    request: { id: number; amount: string; everything: string } | null;
+};
+
+/** One step of the payment schedule, and how far it is. */
+export type ScheduleStep = {
+    name: string;
+    share: string;
+    amount: string;
+    state: StatusBadge;
+    note: string | null;
+    is_current: boolean;
+    statement: PrivateFile | null;
+    sent: string | null;
 };
 
 export type PaymentRow = {
@@ -74,25 +90,22 @@ export type Money = {
     /** Null when nothing is owed any more. */
     balance: string | null;
     due: Due | null;
+    steps: ScheduleStep[];
+    /** "Set by Paolo Santiago on R1" */
+    schedule_by: string;
     payments: PaymentRow[];
     refunds: RefundRow[];
 };
 
-/** An inquiry that has something to pay. */
+/** An inquiry whose client approved a quotation, and where its payment stands. */
 export type DueRow = {
     reference: string;
     title: string;
     client: string;
-    total: string;
+    paid: string;
+    balance: string;
     status: StatusBadge | null;
     due: Due | null;
-};
-
-export type Tile = {
-    label: string;
-    value: string;
-    note: string;
-    tone: 'rose' | null;
 };
 
 export type RefundCard = {
@@ -113,7 +126,28 @@ export type Payout = RefundRow & {
     reference: string;
     title: string;
     left: string;
-    online: { how: string; amount: string; refused: boolean }[];
+    /** "GCash, paid Jan 25", and "Initial payment, ₱120,000.00 online" */
+    online: { how: string; paid: string; amount: string; refused: boolean }[];
     online_total: string | null;
     by_hand: string | null;
+    /** What the client paid in all. */
+    paid: string;
+    is_cancellation: boolean;
+};
+
+/** A refund on Accounting's list, or a lower revision that waits for the client. */
+export type RefundListRow = {
+    id: number | null;
+    reference: string;
+    client: string;
+    title: string;
+    /** "Cancellation" or "Revision R3" */
+    reason: string;
+    reason_note: string;
+    paid: string;
+    amount: string;
+    state: StatusBadge;
+    note: string | null;
+    /** Set while something is left to send. */
+    payout: Payout | null;
 };

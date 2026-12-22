@@ -2,15 +2,14 @@
 
 namespace App\Services;
 
-use App\Enums\PaymentRequestType;
 use App\Exceptions\ActionBlocked;
 use App\Models\PaymentRequest;
 use App\Queries\AccountingWork;
 use App\Support\PaymentLedger;
 
 /**
- * Reminds clients who were asked to pay and have not: of an initial payment
- * after a day, and of a balance once it is overdue. After that, once a week.
+ * Reminds clients of a billing statement they have not paid: a day after it
+ * is sent, then once a week.
  */
 class PaymentReminder
 {
@@ -43,13 +42,8 @@ class PaymentReminder
 
     private static function isTime(PaymentRequest $request, PaymentLedger $ledger): bool
     {
-        // The money is on its way.
-        if ($ledger->clearing !== null) {
-            return false;
-        }
-
         // Sales cancels an inquiry whose quotation expired before it was paid.
-        if ($request->type === PaymentRequestType::Initial && $ledger->quotation?->isPastValidity()) {
+        if ($request->isInitial() && $ledger->quotation?->isPastValidity()) {
             return false;
         }
 
@@ -58,6 +52,6 @@ class PaymentReminder
             return $request->reminded_at->lte(now()->subDays(self::EVERY_DAYS)->addHour());
         }
 
-        return $request->type === PaymentRequestType::Balance ? $request->daysLate() > 0 : $request->created_at->lte(now()->subDay());
+        return $request->created_at->lte(now()->subDay());
     }
 }

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Group chat: negotiation and quotation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+.lbl{margin:0;text-align:center;font-size:11px;line-height:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0a0a0a}
+.lbl span{color:#6b6b6b;font-weight:600}
+.box{display:flex;overflow:hidden;border:1px solid #e5e5e5;border-radius:6px;background:#f5f5f5}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 11px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;min-height:36px;padding:6px 12px;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.why{margin:0;border-radius:6px;background:#fff;border:1px solid #e5e5e5;padding:8px 12px;font-size:13px}
+</style>
+</helmet>
+<div style="width: 760px; min-height: 3172px; box-sizing: border-box; padding: 32px 60px; background: #ffffff; font-family: 'Hanken Grotesk', sans-serif; font-size: 14px; line-height: 1.45; color: #0a0a0a; display: flex; flex-direction: column; gap: 20px">
+<div style="border-bottom: 1px solid #e5e5e5; padding-bottom: 14px">
+<h1 style="margin: 0; font-family: Lexend, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.03em">Group chat: negotiation and quotation</h1>
+<p style="margin: 2px 0 0; font-size: 13px; color: #525252">One chat per inquiry with the client, Sales and the draftsman. Each card shows how things stand now.</p>
+</div>
+<sc-for list="{{items}}" as="c" hint-placeholder-count="6">
+<sc-if value="{{c.isLine}}" hint-placeholder-val="{{false}}"><p style="margin: 0; text-align: center; font-size: 13px; color: #6b6b6b">{{c.text}}</p></sc-if>
+<sc-if value="{{c.isStatus}}" hint-placeholder-val="{{false}}">
+<section aria-label="{{c.label}}" style="display: flex; flex-direction: column; gap: 8px">
+<p class="lbl">{{c.label}} <span>· {{c.time}}</span></p>
+<div style="border: 1px solid #e5e5e5; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<sc-if value="{{c.hasFrom}}" hint-placeholder-val="{{true}}"><span class="badge" style="{{c.fromB.style}}; opacity: .7">{{c.fromB.label}}</span><svg aria-label="to" role="img" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#525252" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></sc-if>
+<span class="badge" style="{{c.toB.style}}">{{c.toB.label}}</span>
+<span style="font-size: 13px; color: #525252">{{c.text}}</span>
+</div>
+<sc-if value="{{c.hasReason}}" hint-placeholder-val="{{false}}"><p class="why"><b>Reason:</b> {{c.reason}}</p></sc-if>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{c.isCard}}" hint-placeholder-val="{{true}}">
+<section aria-label="{{c.label}}" style="display: flex; flex-direction: column; gap: 8px">
+<p class="lbl">{{c.label}} <span>· {{c.time}}</span></p>
+<div class="box">
+<div style="width: 120px; flex-shrink: 0; display: grid; place-items: center; background: #e5e5e5"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{c.icon}}"></path></svg></div>
+<div style="min-width: 0; flex: 1; padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+<div><p style="margin: 0; font-weight: 600">{{c.title}}</p><p style="margin: 0; font-size: 13px; color: #525252">{{c.text}}</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{c.badges}}" as="b" hint-placeholder-count="1"><span class="badge" style="{{b.style}}">{{b.label}}</span></sc-for></div>
+<sc-if value="{{c.hasReason}}" hint-placeholder-val="{{false}}"><p class="why" style="align-self: stretch"><b>Reason:</b> {{c.reason}}</p></sc-if>
+<sc-if value="{{c.hasFile}}" hint-placeholder-val="{{false}}"><div style="display: flex; gap: 8px"><button type="button" class="btn">{{c.file}}</button><button type="button" class="btn">Download</button></div></sc-if>
+<sc-if value="{{c.hasActions}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px"><sc-for list="{{c.actions}}" as="a" hint-placeholder-count="2"><button type="button" class="{{a.cls}}">{{a.label}}</button></sc-for></div></sc-if>
+</div>
+</div>
+</section>
+</sc-if>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":3172}}'>
+class Component extends DCLogic {
+renderVals() {
+return { items: [{"kind": "line", "text": "Marketing created this chat. Paolo Santiago (Sales) and Jun Dela Cruz (Draftsman) joined.", "isLine": true, "isStatus": false, "isCard": false, "badges": [], "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Dec 10, 9:00 AM", "from": ["Pending", "slate"], "to": ["Negotiation", "blue"], "text": "Your inquiry was qualified.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Pending", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}, "hasFrom": true, "toB": {"label": "Negotiation", "style": "color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Site visit to confirm", "time": "Dec 10, 2:15 PM", "icon": "M4 6h16v15H4z M4 10.5h16 M8 3v4 M16 3v4", "title": "Mon, Jan 11, 2027, 9:00 AM to 11:00 AM", "text": "12 Ayala Ave, Makati City. Booked by Paolo Santiago, your sales person.", "badges": [{"label": "To confirm", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}], "actions": [{"label": "Confirm visit", "cls": "btn solid"}, {"label": "Ask for another date", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Another date asked", "time": "Dec 10, 6:30 PM", "icon": "M4 6h16v15H4z M4 10.5h16 M8 3v4 M16 3v4", "title": "Mon, Jan 11, 2027, 9:00 AM to 11:00 AM", "text": "Asked by Marco Reyes. Paolo Santiago will send a new date.", "badges": [{"label": "Another date asked", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}], "reason": "I'm abroad that week.", "isLine": false, "isStatus": false, "isCard": true, "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Site visit moved", "time": "Dec 11, 10:00 AM", "icon": "M4 6h16v15H4z M4 10.5h16 M8 3v4 M16 3v4", "title": "Mon, Jan 18, 2027, 9:00 AM to 11:00 AM", "text": "Moved by Paolo Santiago from Jan 11. Please confirm again.", "badges": [{"label": "To confirm", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}], "actions": [{"label": "Confirm visit", "cls": "btn solid"}, {"label": "Ask for another date", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Site visit confirmed", "time": "Dec 11, 12:40 PM", "icon": "M4 6h16v15H4z M4 10.5h16 M8 3v4 M16 3v4", "title": "Mon, Jan 18, 2027, 9:00 AM to 11:00 AM", "text": "Confirmed by Marco Reyes. Paolo Santiago and Jun Dela Cruz will come to measure.", "badges": [{"label": "Confirmed", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Quotation R1", "time": "Jan 20, 3:00 PM", "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "title": "Kitchen countertop and 2 more", "text": "Total ₱537,084.80. Valid until Feb 10, 2027. Pay 50% initial, 30% upon delivery, 20% after completion.", "badges": [{"label": "Approved by owner", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "file": "View PDF", "actions": [{"label": "Approve quotation", "cls": "btn solid"}, {"label": "Ask for changes", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": true}, {"kind": "status", "label": "Inquiry status", "time": "Jan 20, 3:00 PM", "from": ["Negotiation", "blue"], "to": ["Quoted", "violet"], "text": "Your quotation is ready.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Negotiation", "style": "color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff"}, "hasFrom": true, "toB": {"label": "Quoted", "style": "color:#6d28d9;border-color:#ddd6fe;background:#f5f3ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Jan 21, 9:10 AM", "from": ["Quoted", "violet"], "to": ["For revision", "amber"], "text": "Asked by Marco Reyes.", "reason": "Please change the dining table to Calacatta Gold.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Quoted", "style": "color:#6d28d9;border-color:#ddd6fe;background:#f5f3ff"}, "hasFrom": true, "toB": {"label": "For revision", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Quotation R2", "time": "Jan 22, 5:20 PM", "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "title": "Kitchen countertop and 2 more", "text": "Total ₱562,300.00. Valid until Feb 12, 2027. Replaces R1.", "badges": [{"label": "Approved by owner", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "file": "View PDF", "actions": [{"label": "Approve quotation", "cls": "btn solid"}, {"label": "Ask for changes", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": true}, {"kind": "card", "label": "Quotation R2", "time": "Jan 23, 8:55 AM", "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "title": "Kitchen countertop and 2 more", "text": "Approved by Marco Reyes. Accounting will send the billing statement.", "badges": [{"label": "Approved by client", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "file": "View PDF", "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": false, "hasFile": true, "actions": []}, {"kind": "card", "label": "Quotation R1", "time": "Feb 11, 12:00 AM", "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "title": "Kitchen countertop and 2 more", "text": "Not approved before Feb 10, 2027.", "badges": [{"label": "Expired", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}], "file": "View PDF", "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": false, "hasFile": true, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Feb 2, 10:00 AM", "from": ["Quoted", "violet"], "to": ["On hold", "slate"], "text": "Set by Paolo Santiago, Sales.", "reason": "Waiting for the building permit.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Quoted", "style": "color:#6d28d9;border-color:#ddd6fe;background:#f5f3ff"}, "hasFrom": true, "toB": {"label": "On hold", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Feb 15, 4:30 PM", "from": ["On hold", "slate"], "to": ["Cancelled", "rose"], "text": "Cancelled by Marco Reyes.", "reason": "Project postponed.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "On hold", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}, "hasFrom": true, "toB": {"label": "Cancelled", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}] };
+}
+}
+</script>
+</body>
+</html>

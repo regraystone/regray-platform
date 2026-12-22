@@ -38,12 +38,19 @@ export type QuotationDetail = QuotationSummary & {
     installation: string;
     other_fees: { description: string; amount: string }[];
     total_value: string;
-    initial_payment_type: 'percent' | 'amount';
-    initial_payment_value: string;
+    payment_steps: PaymentStep[];
     valid_days: string;
     letter_subject: string;
     opening_message: string;
     terms: string[];
     owner_note: string;
     units: Option[];
+};
+
+/** One step of the order the client pays a quotation in. */
+export type PaymentStep = {
+    name: string;
+    value_type: 'percent' | 'amount';
+    /** Empty on the last step: it is what is left. */
+    value: string;
 };

@@ -188,7 +188,7 @@ class InquiryService
     /** Pauses the work, until it is resumed at the status it had. */
     public function hold(Inquiry $inquiry, User $by, string $reason): void
     {
-        $this->changeFrom($inquiry, InquiryStatus::canBeHeld(), InquiryStatus::OnHold, $by, $reason);
+        $this->changeFrom($inquiry, InquiryStatus::canBeHeld(), InquiryStatus::OnHold, $by, $reason, whileNegotiating: true);
     }
 
     public function resume(Inquiry $inquiry, User $by, ?string $note = null): void
@@ -202,7 +202,7 @@ class InquiryService
     /** The client asked for changes to the quotation they were sent. */
     public function askForRevision(Inquiry $inquiry, User $by, string $reason): void
     {
-        $this->changeFrom($inquiry, [InquiryStatus::Quoted], InquiryStatus::ForRevision, $by, $reason);
+        $this->changeFrom($inquiry, [InquiryStatus::Quoted], InquiryStatus::ForRevision, $by, $reason, whileNegotiating: true);
     }
 
     /**
@@ -212,13 +212,15 @@ class InquiryService
     public function cancelUnpaid(Inquiry $inquiry, User $by, string $reason): void
     {
         DB::transaction(function () use ($inquiry, $by, $reason): void {
-            $inquiry = $this->locked($inquiry, InquiryStatus::salesCancels($inquiry->client->user_id !== null));
+            $inquiry = $this->locked($inquiry, InquiryStatus::salesCancels(false));
             $ledger = PaymentLedger::of($inquiry->load(PaymentLedger::LOAD));
 
-            if ($ledger->net() > 0 || $ledger->clearing !== null) {
-                throw new ActionBlocked($ledger->clearing === null
-                    ? 'The client already paid. Request a refund instead.'
-                    : 'The client gave a check that is still clearing. Accounting confirms or corrects it first.');
+            if (! $inquiry->salesCanCancel()) {
+                throw new ActionBlocked('The client decides on the quotation themselves, so they cancel it until they approve it.');
+            }
+
+            if ($ledger->net() > 0) {
+                throw new ActionBlocked('The client already paid. Request a refund instead.');
             }
 
             $this->changeStatus($inquiry, InquiryStatus::Cancelled, $by, $reason);
@@ -238,10 +240,14 @@ class InquiryService
     }
 
     /** @param  list<InquiryStatus>  $from */
-    private function changeFrom(Inquiry $inquiry, array $from, InquiryStatus $to, User $by, string $reason): Inquiry
+    private function changeFrom(Inquiry $inquiry, array $from, InquiryStatus $to, User $by, string $reason, bool $whileNegotiating = false): Inquiry
     {
-        return DB::transaction(function () use ($inquiry, $from, $to, $by, $reason): Inquiry {
+        return DB::transaction(function () use ($inquiry, $from, $to, $by, $reason, $whileNegotiating): Inquiry {
             $inquiry = $this->locked($inquiry, $from);
+
+            if ($whileNegotiating && ! $inquiry->load('quotations.response')->isNegotiating()) {
+                throw new ActionBlocked("The client approved the quotation for {$inquiry->reference}. It waits for Accounting's billing statement.");
+            }
             $this->changeStatus($inquiry, $to, $by, $reason);
 
             return $inquiry;

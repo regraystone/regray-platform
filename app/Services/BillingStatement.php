@@ -29,6 +29,6 @@ class BillingStatement
             'due' => $request->dueOn()?->format('F j, Y'),
         ]);
 
-        return $this->pdf->store($bytes, 'payments', "{$inquiry->reference} Billing statement, ".strtolower($request->type->label()).'.pdf');
+        return $this->pdf->store($bytes, 'payments', "{$inquiry->reference} Billing statement, ".strtolower($request->name()).'.pdf');
     }
 }

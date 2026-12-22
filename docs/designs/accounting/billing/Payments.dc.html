@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Payments</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@300;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 12px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;white-space:nowrap;min-height:40px;padding:8px 14px;box-sizing:border-box;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.nav{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 24px;font-size:14px;letter-spacing:.02em;text-transform:uppercase;text-decoration:none;color:#0a0a0a}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.cap{font-size:12px;line-height:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.lbl{font-size:12px;line-height:16px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.in{display:block;font:inherit;font-size:14px;border:1px solid #d4d4d4;min-height:44px;padding:8px 12px;box-sizing:border-box;width:100%;background:#fff;color:#0a0a0a}
+td{padding:14px 12px;vertical-align:middle}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 900px; font-family: 'Hanken Grotesk', sans-serif; font-size: 15px; line-height: 1.45; color: #0a0a0a; background: #ffffff">
+  <nav aria-label="Main" style="flex: 1 1 256px; max-width: 256px; border-right: 1px solid #e5e5e5; box-sizing: border-box">
+    <div style="height: 64px; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #e5e5e5; font-family: Lexend, sans-serif; font-size: 17px"><span style="font-weight: 500; letter-spacing: .12em">REGRAY</span>&#160;<span style="font-weight: 300">Design Group</span></div>
+    <div style="padding: 24px 4px 0">
+      <a class="nav" href="#" aria-current="page" style="background: #171717; color: #fafafa">Payments <span style="margin-left: auto; font-size: 12px">3</span></a>
+      <a class="nav" href="#">Refunds</a>
+      <a class="nav" href="#">Inquiries</a>
+      <a class="nav" href="#">Reports</a>
+      <a class="nav" href="#">Calendar</a>
+      <a class="nav" href="#">Inbox</a>
+      <a class="nav" href="#">Profile</a>
+    </div>
+  </nav>
+  <div style="flex: 999 1 560px; min-width: 0">
+    <header style="height: 64px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #e5e5e5">
+      <span style="font-size: 13px; letter-spacing: .05em; text-transform: uppercase; font-weight: 600">Payments</span>
+      <span style="display: flex; align-items: center; gap: 12px"><span style="width: 36px; height: 36px; border-radius: 50%; background: #171717; color: #fafafa; display: grid; place-items: center; font-size: 12px; font-weight: 700">CM</span><span style="font-size: 13px; line-height: 1.3"><b style="display: block">Carla Mendoza</b><span style="color: #6b6b6b">Accounting</span></span></span>
+    </header>
+    <main style="padding: 40px 32px 48px; max-width: 1184px; box-sizing: border-box">
+      <div style="padding-bottom: 16px; border-bottom: 1px solid #e5e5e5; margin-bottom: 32px">
+        <h1 style="margin: 0; font-family: Lexend, sans-serif; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.04em">Payments</h1>
+        <p style="margin: 4px 0 0; font-size: 14px">Bill each step of the payment schedule, and record what clients pay in person.</p>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px">
+        <div style="position: relative; flex: 0 1 400px; min-width: 240px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%)"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+          <input class="in" placeholder="Search payments" aria-label="Search payments" style="padding-left: 40px">
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 24px">
+          <div style="display: flex; align-items: center; gap: 10px; width: 260px"><label for="st" class="lbl">Status</label><select id="st" class="in" style="flex: 1; min-width: 0"><option>Needs action</option><option>To bill</option><option>Awaiting payment</option><option>Overdue</option><option>Partially paid</option><option>Fully paid</option><option>All</option></select></div>
+          <div style="display: flex; align-items: center; gap: 10px; width: 260px"><label for="so" class="lbl" style="white-space: nowrap">Sort by</label><select id="so" class="in" style="flex: 1; min-width: 0"><option>Oldest bill first</option><option>Newest first</option><option>Largest amount</option></select></div>
+        </div>
+      </div>
+      <div style="border: 1px solid #e5e5e5">
+      <div style="overflow-x: auto">
+        <table style="width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px">
+          <thead><tr style="border-bottom: 1px solid #e5e5e5; background: #fafafa">
+            <th scope="col" class="cap" style="text-align: left; padding: 14px 12px">Inquiry</th>
+            <th scope="col" class="cap" style="text-align: left; padding: 14px 12px">Step</th>
+            <th scope="col" class="cap" style="text-align: right; padding: 14px 12px">Paid amount</th>
+            <th scope="col" class="cap" style="text-align: right; padding: 14px 12px">Balance</th>
+            <th scope="col" class="cap" style="text-align: left; padding: 14px 12px">Status</th>
+            <th scope="col" style="padding: 14px 12px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Actions</span></th>
+          </tr></thead>
+          <tbody>
+            <tr style="border-bottom: 1px solid #e5e5e5">
+              <td><b style="display: block">INQ-1033, Ben Co</b><span style="font-size: 13px; color: #6b6b6b">Lobby floor and 1 more</span></td>
+              <td>2 of 3, Upon delivery<span style="display: block; font-size: 13px; color: #6b6b6b">30%, ₱215,476.80, delivered Dec 21</span></td>
+              <td style="text-align: right; font-weight: 600">₱359,128.00</td>
+              <td style="text-align: right">₱359,128.00</td>
+              <td><span class="badge" style="color: #166534; border-color: #bbf7d0; background: #f0fdf4">Partially paid</span><span style="display: block; font-size: 13px; color: #6b6b6b; margin-top: 4px">Not billed yet</span></td>
+              <td style="text-align: right"><a href="BillWindow.dc.html" class="btn solid">Update payment</a></td>
+            </tr>
+            <tr style="border-bottom: 1px solid #e5e5e5">
+              <td><b style="display: block">INQ-1014, Rina Flores</b><span style="font-size: 13px; color: #6b6b6b">Dining table</span></td>
+              <td>2 of 2, After completion<span style="display: block; font-size: 13px; color: #6b6b6b">What is left, ₱39,748.80</span></td>
+              <td style="text-align: right; font-weight: 600">₱39,748.80</td>
+              <td style="text-align: right">₱39,748.80</td>
+              <td><span class="badge" style="color: #be123c; border-color: #fecdd3; background: #fff1f2">Overdue</span><span style="display: block; font-size: 13px; color: #6b6b6b; margin-top: 4px">12 days late</span></td>
+              <td style="text-align: right; white-space: nowrap"><button type="button" class="btn">Remind</button> <a href="PaidWindow.dc.html" class="btn">Update payment</a></td>
+            </tr>
+            <tr style="border-bottom: 1px solid #e5e5e5">
+              <td><b style="display: block">INQ-1031, Luis Ferrer</b><span style="font-size: 13px; color: #6b6b6b">Bar top</span></td>
+              <td>1 of 2, Initial payment<span style="display: block; font-size: 13px; color: #6b6b6b">50%, ₱91,963.20</span></td>
+              <td style="text-align: right; font-weight: 600">₱0.00</td>
+              <td style="text-align: right">₱183,926.40</td>
+              <td><span class="badge" style="color: #92400e; border-color: #fde68a; background: #fffbeb">Awaiting payment</span><span style="display: block; font-size: 13px; color: #6b6b6b; margin-top: 4px">Billed Dec 17</span></td>
+              <td style="text-align: right; white-space: nowrap"><button type="button" class="btn">Remind</button> <a href="PaidWindow.dc.html" class="btn">Update payment</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <nav aria-label="Pages" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; font-size: 13px; color: #6b6b6b">
+        <span>Showing 1 to 3 of 3</span>
+        <span style="display: flex; gap: 4px"><button type="button" class="btn" aria-label="Previous page" disabled style="min-width: 44px; color: #a3a3a3">‹</button><button type="button" class="btn solid" aria-current="page" style="min-width: 44px">1</button><button type="button" class="btn" aria-label="Next page" disabled style="min-width: 44px; color: #a3a3a3">›</button></span>
+      </nav>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

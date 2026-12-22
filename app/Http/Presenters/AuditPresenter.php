@@ -94,6 +94,7 @@ class AuditPresenter
         'received' => 'Date received',
         'received_total' => 'Kept by Regray',
         'type' => 'For',
+        'step' => 'Step',
         'answered_at' => 'Client said yes',
         'note' => 'Note for operations',
     ];
@@ -168,7 +169,7 @@ class AuditPresenter
             'order.verified' => ['Order checked', 'It goes on to the job order'],
             'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
             'quotation.declined' => ["Client declined {$revision}", null],
-            'payment.requested' => [($type ?? 'Payment').' requested', $amount],
+            'payment.requested' => [isset($new['step']) ? "Billing statement sent, {$new['step']}" : ($type ?? 'Payment').' requested', $amount],
             'payment.request_cancelled' => [($type ?? 'Payment').' no longer asked for', isset($old['amount']) ? Money::pesos($old['amount']) : null],
             'payment.recorded' => ["{$method} payment recorded", $amount],
             'payment.confirmed' => ['Payment confirmed', "{$amount} by {$method}. {$balance}"],

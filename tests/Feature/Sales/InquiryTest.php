@@ -65,7 +65,7 @@ test('Sales cancels only between the client’s approval and the payment', funct
     $quotation = submittedFor($this->inquiry, $this->paolo);
     $quotations->decide($quotation, staff(Role::Owner), QuotationDecision::Approved);
     $quotations->respond($quotation, $this->inquiry->client->user, QuotationResponseDecision::Approved);
-    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Quoted);
 
     ($this->status)('cancel', 'They never paid.');
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled);

@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Sales;
 
-use App\Enums\InitialPaymentType;
+use App\Enums\PaymentStepType;
 use App\Enums\QuotationSource;
 use App\Enums\QuotationUnit;
 use App\Models\Inquiry;
@@ -17,6 +17,9 @@ use Illuminate\Validation\Validator;
 class QuotationRequest extends FormRequest
 {
     private const string MONEY = 'decimal:0,2';
+
+    /** Steps in a payment schedule, the last being what is left. */
+    public const int MOST_STEPS = 6;
 
     public function authorize(): bool
     {
@@ -44,7 +47,6 @@ class QuotationRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $percent = $this->input('initial_payment_type') === InitialPaymentType::Percent->value;
         $complete = $this->isSubmitting() ? 'required' : 'nullable';
         $project = Rule::exists('inquiry_projects', 'id')->where(fn (Builder $query) => $query->where('inquiry_id', $this->inquiry()->id));
 
@@ -72,8 +74,10 @@ class QuotationRequest extends FormRequest
             'other_fees.*.description' => ['required', 'string', 'max:150'],
             'other_fees.*.amount' => ['required', 'numeric', self::MONEY, 'gt:0', 'max:99999999'],
 
-            'initial_payment_type' => ['required', Rule::enum(InitialPaymentType::class)],
-            'initial_payment_value' => [$complete, 'numeric', self::MONEY, 'gt:0', $percent ? 'max:100' : 'max:999999999'],
+            'payment_steps' => ['required', 'array', 'min:1', 'max:'.self::MOST_STEPS],
+            'payment_steps.*.name' => ['required', 'string', 'max:60'],
+            'payment_steps.*.value_type' => ['required', Rule::enum(PaymentStepType::class)],
+            'payment_steps.*.value' => ['nullable', 'numeric', self::MONEY, 'gt:0', 'max:999999999'],
             'valid_days' => ['required', 'integer', 'between:1,365'],
 
             'letter_subject' => ['nullable', 'string', 'max:255'],
@@ -88,6 +92,24 @@ class QuotationRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
+            $steps = array_values((array) $this->input('payment_steps'));
+            $last = count($steps) - 1;
+
+            foreach ($steps as $index => $step) {
+                // The last step is what is left, so it has no value of its own.
+                if ($index === $last || ! is_array($step)) {
+                    continue;
+                }
+
+                if (($step['value_type'] ?? null) === PaymentStepType::Percent->value && (float) ($step['value'] ?? 0) >= 100) {
+                    $validator->errors()->add("payment_steps.{$index}.value", 'Keep it under 100%, so something is left for the last step.');
+                }
+
+                if ($this->isSubmitting() && blank($step['value'] ?? null)) {
+                    $validator->errors()->add("payment_steps.{$index}.value", 'Enter how much this step is.');
+                }
+            }
+
             if (! $this->isSubmitting() || $validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -128,7 +150,8 @@ class QuotationRequest extends FormRequest
             'items.*.expected_on' => 'expected date',
             'other_fees.*.description' => 'fee',
             'other_fees.*.amount' => 'amount',
-            'initial_payment_value' => 'initial payment',
+            'payment_steps.*.name' => 'step name',
+            'payment_steps.*.value' => 'value',
             'valid_days' => 'days',
             'terms.*' => 'term',
             'letter' => 'file',

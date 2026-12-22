@@ -19,7 +19,6 @@ use App\Support\PaymentLedger;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
-use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -31,18 +30,22 @@ beforeEach(function () {
     $this->ledger = fn (): PaymentLedger => PaymentLedger::of(Inquiry::query()->with(PaymentLedger::LOAD)->findOrFail($this->inquiry->id));
     $this->receipt = fn (): UploadedFile => UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf');
     $this->record = fn (array $data) => $this->actingAs($this->carla)->post(route('accounting.payments.store', ($this->ledger)()->request), [
-        'method' => 'cash', 'amount' => '19891.20', 'reference_number' => 'OR-1001', 'received_on' => LocalTime::now()->format('Y-m-d'), 'receipt' => ($this->receipt)(), ...$data,
+        'method' => 'cash', 'amount' => '19891.20', 'reference_number' => 'OR-1001', 'received_on' => LocalTime::now()->format('Y-m-d'), 'invoice' => ($this->receipt)(), ...$data,
     ]);
 });
 
-test('nothing is due before the client approves, and then the initial payment of the terms', function () {
+test('nothing is due before the client approves, and then the first step of the schedule', function () {
     expect(($this->ledger)()->due())->toBeNull()->and(($this->ledger)()->status())->toBeNull();
 
     acceptedFor($this->inquiry, $this->paolo);
+    $due = ($this->ledger)()->due();
 
-    expect(($this->ledger)()->due())->toBe(['type' => PaymentRequestType::Initial, 'amount' => 1_989_120])
-        ->and(($this->ledger)()->status())->toBe(PaymentStatus::Awaiting)
-        ->and($this->inquiry->status)->toBe(InquiryStatus::AwaitingPayment)
+    expect($due['type'])->toBe(PaymentRequestType::Step)
+        ->and($due['step']->name)->toBe('Initial payment')
+        ->and($due['amount'])->toBe(1_989_120)
+        // Nothing is billed yet, so the inquiry stays at Quoted with no payment status.
+        ->and(($this->ledger)()->status())->toBeNull()
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::Quoted)
         ->and($this->carla->notifications()->where('type', 'quotation.client_approved')->count())->toBe(1);
 });
 
@@ -57,16 +60,42 @@ test('a payment request goes to the client once, with a billing statement by ema
     $client = $this->inquiry->client->user;
 
     expect($request->amount)->toBe('19891.20')
-        ->and($request->type)->toBe(PaymentRequestType::Initial)
+        ->and($request->name())->toBe('Initial payment')
         ->and($request->billingFile->original_name)->toBe("{$this->inquiry->reference} Billing statement, initial payment.pdf")
         ->and(Storage::disk('local')->get($request->billingFile->path))->toStartWith('%PDF')
-        ->and($this->inquiry->conversation->messages()->where('type', 'card')->latest('id')->first()->body)->toBe('Payment request, Initial payment');
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment)
+        ->and(($this->ledger)()->status())->toBe(PaymentStatus::Awaiting)
+        ->and($this->inquiry->conversation->messages()->where('type', 'card')->latest('id')->first()->body)->toBe('Billing statement, Initial payment')
+        // Whoever sends the first bill joins the group chat, once.
+        ->and($this->inquiry->conversation->members()->where('user_id', $this->carla->id)->count())->toBe(1)
+        ->and($this->inquiry->conversation->messages()->where('body', 'Carla Mendoza (Accounting) joined the chat.')->count())->toBe(1);
 
     Notification::assertSentTo($client, WorkNotice::class, function (WorkNotice $notice, array $channels) use ($client, $request): bool {
         return $notice->kind === 'payment.requested' && in_array('mail', $channels, true)
             && $notice->fileId === $request->billing_file_id && count($notice->toMail($client)->rawAttachments) === 1;
     });
 });
+
+test('Accounting can send their own file as the billing statement', function () {
+    acceptedFor($this->inquiry, $this->paolo);
+
+    $this->actingAs($this->carla)->post(route('accounting.payments.ask', $this->inquiry), ['statement' => UploadedFile::fake()->create('Our bill.pdf', 30, 'application/pdf')])
+        ->assertSessionHasNoErrors();
+
+    expect(PaymentRequest::query()->sole()->billingFile->original_name)->toBe('Our bill.pdf');
+});
+
+test('only Accounting sends a billing statement or records a payment', function (Role $role) {
+    acceptedFor($this->inquiry, $this->paolo);
+    $request = $this->payments->request($this->inquiry, $this->carla);
+    $someone = staff($role);
+
+    $this->actingAs($someone)->post(route('accounting.payments.store', $request), ['method' => 'cash', 'amount' => '19891.20', 'reference_number' => 'OR-1', 'received_on' => LocalTime::now()->format('Y-m-d'), 'invoice' => ($this->receipt)()])->assertForbidden();
+    $request->update(['cancelled_at' => now()]);
+    $this->post(route('accounting.payments.ask', $this->inquiry))->assertForbidden();
+
+    expect(Payment::query()->count())->toBe(0)->and(PaymentRequest::query()->whereNull('cancelled_at')->count())->toBe(0);
+})->with([Role::Sales, Role::Marketing, Role::RecordsCoordinator]);
 
 test('a client who did not verify their email gets no email', function () {
     Notification::fake();
@@ -77,7 +106,7 @@ test('a client who did not verify their email gets no email', function () {
     Notification::assertSentTo($this->inquiry->client->user->refresh(), WorkNotice::class, fn (WorkNotice $notice, array $channels): bool => $notice->kind === 'payment.requested' && ! in_array('mail', $channels, true));
 });
 
-test('the initial payment moves the inquiry to Partially paid, and the full amount to Fully paid', function (string $amount, InquiryStatus $status, PaymentStatus $payment) {
+test('the initial payment moves the inquiry to Partially paid, and the full amount to Fully paid', function (string $amount, InquiryStatus $status, PaymentStatus $payment, ?string $next) {
     acceptedFor($this->inquiry, $this->paolo);
     $this->payments->request($this->inquiry, $this->carla);
 
@@ -86,11 +115,11 @@ test('the initial payment moves the inquiry to Partially paid, and the full amou
     expect($this->inquiry->refresh()->status)->toBe($status)
         ->and(($this->ledger)()->status())->toBe($payment)
         ->and(($this->ledger)()->request)->toBeNull()
-        ->and(($this->ledger)()->due())->toBeNull()
+        ->and((($this->ledger)()->due()['step'] ?? null)?->name)->toBe($next)
         ->and($this->paolo->notifications()->where('type', 'payment.confirmed')->count())->toBe(1);
 })->with([
-    'initial' => ['19891.20', InquiryStatus::PartiallyPaid, PaymentStatus::PartiallyPaid],
-    'full' => ['39782.40', InquiryStatus::FullyPaid, PaymentStatus::FullyPaid],
+    'initial' => ['19891.20', InquiryStatus::PartiallyPaid, PaymentStatus::PartiallyPaid, 'After completion'],
+    'full' => ['39782.40', InquiryStatus::FullyPaid, PaymentStatus::FullyPaid, null],
 ]);
 
 test('a client pays exactly the initial payment or everything', function (string $amount) {
@@ -102,39 +131,25 @@ test('a client pays exactly the initial payment or everything', function (string
     expect(Payment::query()->count())->toBe(0)->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment);
 })->with(['10000', '19891.19', '39782.41']);
 
-test('cash and transfers need a receipt, a number and a day that has come', function () {
+test('every payment needs its invoice, a number and a day that has come', function () {
     acceptedFor($this->inquiry, $this->paolo);
     $this->payments->request($this->inquiry, $this->carla);
 
-    ($this->record)(['receipt' => null, 'reference_number' => '', 'received_on' => LocalTime::now()->addDay()->format('Y-m-d')])
-        ->assertSessionHasErrors(['receipt', 'reference_number', 'received_on']);
+    ($this->record)(['invoice' => null, 'reference_number' => '', 'received_on' => LocalTime::now()->addDay()->format('Y-m-d')])
+        ->assertSessionHasErrors(['invoice', 'reference_number', 'received_on']);
     ($this->record)(['method' => 'gcash'])->assertSessionHasErrors('method');
 
     expect(Payment::query()->count())->toBe(0);
 });
 
-test('a check counts only once it clears', function () {
+test('a check counts once it is recorded', function () {
     acceptedFor($this->inquiry, $this->paolo);
     $this->payments->request($this->inquiry, $this->carla);
 
-    ($this->record)(['method' => 'check', 'receipt' => null])->assertSessionHasNoErrors();
-    $check = Payment::query()->sole();
+    ($this->record)(['method' => 'check'])->assertSessionHasNoErrors();
 
-    expect($check->confirmed_at)->toBeNull()
-        ->and(($this->ledger)()->status())->toBe(PaymentStatus::Awaiting)
-        ->and(($this->ledger)()->clearing->id)->toBe($check->id)
-        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment);
-
-    // Nothing else is paid, and Sales cannot cancel, while the bank clears it.
-    ($this->record)([]);
-    expect(Payment::query()->count())->toBe(1)
-        ->and(fn () => app(InquiryService::class)->cancelUnpaid($this->inquiry, $this->paolo, 'Changed their mind'))->toThrow(ActionBlocked::class);
-
-    $clear = fn (array $data) => $this->post(route('accounting.payments.clear', $check), ['cleared_on' => LocalTime::now()->format('Y-m-d'), ...$data]);
-    $clear([])->assertSessionHasErrors('receipt');
-    $clear(['receipt' => ($this->receipt)()])->assertSessionHasNoErrors();
-
-    expect($check->refresh()->confirmed_at)->not->toBeNull()
+    expect(Payment::query()->sole()->confirmed_at)->not->toBeNull()
+        ->and(($this->ledger)()->status())->toBe(PaymentStatus::PartiallyPaid)
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::PartiallyPaid);
 });
 
@@ -151,8 +166,8 @@ test('a correction is a new entry, and the wrong one stays', function () {
     expect($payment->refresh()->amount)->toBe('19891.20')
         ->and($correction->amount)->toBe('15000.00')
         ->and(($this->ledger)()->received)->toBe(1_500_000)
-        ->and(($this->ledger)()->status())->toBe(PaymentStatus::PartiallyPaid)
-        // The initial payment is short again, so the rest of it is due.
+        // The initial payment is short again, so its bill is open for the rest.
+        ->and(($this->ledger)()->status())->toBe(PaymentStatus::Awaiting)
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment)
         ->and(($this->ledger)()->due()['amount'])->toBe(489_120)
         ->and(fn () => $this->payments->correct($payment, $this->carla, ['amount' => 0, 'reference_number' => 'x', 'received_on' => LocalTime::now()->format('Y-m-d'), 'reason' => 'Again']))->toThrow(ActionBlocked::class);
@@ -167,33 +182,38 @@ test('a check that bounced is corrected to nothing, and the request is open agai
 
     $this->payments->correct($check, $this->carla, ['amount' => 0, 'reference_number' => 'CHK-1', 'received_on' => LocalTime::now()->format('Y-m-d'), 'reason' => 'It bounced.']);
 
-    expect(($this->ledger)()->clearing)->toBeNull()
-        ->and(($this->ledger)()->received)->toBe(0)
+    expect(($this->ledger)()->received)->toBe(0)
         ->and(($this->ledger)()->payable())->toBe([1_989_120, 3_978_240]);
 
     paidBy($this->inquiry, $this->carla);
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PartiallyPaid);
 });
 
-test('the balance is asked for once the work is completed, and changes only the payment status', function () {
-    acceptedFor($this->inquiry, $this->paolo);
+test('the later steps are billed in order, and change only the payment status', function () {
+    acceptedFor($this->inquiry, $this->paolo, ['payment_steps' => [
+        ['name' => 'Initial payment', 'value_type' => 'percent', 'value' => '50'],
+        ['name' => 'Upon delivery', 'value_type' => 'percent', 'value' => '30'],
+        ['name' => 'After completion', 'value_type' => 'percent'],
+    ]]);
     paidBy($this->inquiry, $this->carla);
-    expect(fn () => $this->payments->request($this->inquiry, $this->carla))->toThrow(ActionBlocked::class);
+    app(InquiryService::class)->changeStatus($this->inquiry, InquiryStatus::Production, null);
 
-    app(InquiryService::class)->changeStatus($this->inquiry, InquiryStatus::Completed, null);
-    expect($this->carla->notifications()->where('type', 'inquiry.completed')->count())->toBe(1);
-    $request = $this->payments->request($this->inquiry, $this->carla);
-
-    expect($request->type)->toBe(PaymentRequestType::Balance)
-        ->and($request->amount)->toBe('19891.20')
-        ->and($request->dueOn()->format('Y-m-d'))->toBe(LocalTime::now()->addDays(7)->format('Y-m-d'));
-    $this->actingAs($this->carla)->get(route('accounting.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
-        ->where('progress.next.text', 'The balance of ₱19,891.20 is still to be paid.')
-        ->where('progress.steps.4.when', LocalTime::shortDay(now())));
+    $delivery = $this->payments->request($this->inquiry, $this->carla);
+    expect($delivery->name())->toBe('Upon delivery')
+        ->and($delivery->amount)->toBe('11934.72')
+        ->and($delivery->dueOn()->format('Y-m-d'))->toBe(LocalTime::now()->addDays(7)->format('Y-m-d'))
+        ->and(($this->ledger)()->status())->toBe(PaymentStatus::Awaiting)
+        ->and(fn () => $this->payments->request($this->inquiry, $this->carla))->toThrow(ActionBlocked::class);
 
     paidBy($this->inquiry, $this->carla);
-    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Completed)
-        ->and(($this->ledger)()->status())->toBe(PaymentStatus::FullyPaid);
+    expect(($this->ledger)()->status())->toBe(PaymentStatus::PartiallyPaid)
+        ->and(($this->ledger)()->due()['step']->name)->toBe('After completion')
+        ->and(($this->ledger)()->due()['amount'])->toBe(795_648);
+
+    paidBy($this->inquiry, $this->carla);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Production)
+        ->and(($this->ledger)()->status())->toBe(PaymentStatus::FullyPaid)
+        ->and(($this->ledger)()->due())->toBeNull();
 });
 
 test('a higher revision asks for the added initial payment, and the inquiry keeps its status', function () {
@@ -208,10 +228,11 @@ test('a higher revision asks for the added initial payment, and the inquiry keep
 
     expect(($this->ledger)()->total)->toBe(5_600_000)
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::PartiallyPaid)
-        ->and(($this->ledger)()->due())->toBe(['type' => PaymentRequestType::AddedInitial, 'amount' => 810_880]);
+        ->and(($this->ledger)()->due()['type'])->toBe(PaymentRequestType::AddedInitial)
+        ->and(($this->ledger)()->due()['amount'])->toBe(810_880);
 
     paidBy($this->inquiry, $this->carla);
-    expect(($this->ledger)()->due())->toBeNull()->and(($this->ledger)()->received)->toBe(2_800_000);
+    expect(($this->ledger)()->due()['step']->name)->toBe('After completion')->and(($this->ledger)()->received)->toBe(2_800_000);
 });
 
 test('a higher revision of a fully paid inquiry leaves the rest as the balance', function () {
@@ -221,8 +242,8 @@ test('a higher revision of a fully paid inquiry leaves the rest as the balance',
 
     expect(($this->ledger)()->status())->toBe(PaymentStatus::PartiallyPaid)
         ->and($this->inquiry->status)->toBe(InquiryStatus::PartiallyPaid)
-        ->and(($this->ledger)()->due())->toBeNull()
-        ->and(($this->ledger)()->balance())->toBe(1_621_760);
+        ->and(($this->ledger)()->due()['step']->name)->toBe('After completion')
+        ->and(($this->ledger)()->due()['amount'])->toBe(1_621_760);
 });
 
 test('a new revision takes back what was asked for the old one', function () {
@@ -231,8 +252,9 @@ test('a new revision takes back what was asked for the old one', function () {
     acceptedFor($this->inquiry, $this->paolo, ['items' => lineAt($this->inquiry, '50000')]);
 
     expect($request->refresh()->cancelled_at)->not->toBeNull()
-        ->and($this->inquiry->status)->toBe(InquiryStatus::AwaitingPayment)
-        ->and(($this->ledger)()->due())->toBe(['type' => PaymentRequestType::Initial, 'amount' => 2_800_000]);
+        // Back to approved and not billed: Accounting sends a new bill for the revision.
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::Quoted)
+        ->and(($this->ledger)()->due()['amount'])->toBe(2_800_000);
 });
 
 test('paying during a revision moves the inquiry on, and the revision goes on beside it', function () {
@@ -267,7 +289,7 @@ test('the history keeps every payment, with the balance after each', function ()
     $titles = collect($history)->pluck('detail', 'title');
 
     expect($titles)->toMatchArray([
-        'Initial payment requested' => '₱19,891.20',
+        'Billing statement sent, Initial payment' => '₱19,891.20',
         'Payment confirmed' => '₱19,891.20 by Bank transfer. Balance ₱19,891.20',
         'Payment corrected' => '₱19,891.20 to ₱39,782.40. Balance ₱0.00',
         'Payment status is fully paid' => 'From partially paid',

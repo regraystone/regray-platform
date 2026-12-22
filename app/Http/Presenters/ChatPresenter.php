@@ -211,7 +211,7 @@ class ChatPresenter
             return [
                 'kind' => 'payment',
                 'title' => Money::pesos($subject->amount),
-                'text' => "{$subject->type->label()} for {$subject->quotation->inquiry->title()}.",
+                'text' => "{$subject->name()} for {$subject->quotation->inquiry->title()}.",
                 'badges' => [match (true) {
                     $isPaid => ['label' => 'Paid', 'tone' => 'green'],
                     $subject->cancelled_at !== null => ['label' => 'Cancelled', 'tone' => 'slate'],
@@ -225,7 +225,7 @@ class ChatPresenter
             return [
                 'kind' => 'payment',
                 'title' => Money::pesos($subject->amount),
-                'text' => "{$subject->request->type->label()}, {$subject->howPaid()}".($subject->received_at === null ? '' : ', '.LocalTime::shortDay($subject->received_at)).'.',
+                'text' => "{$subject->request->name()}, {$subject->howPaid()}".($subject->received_at === null ? '' : ', '.LocalTime::shortDay($subject->received_at)).'.',
                 'badges' => [$subject->correction === null ? ['label' => 'Received', 'tone' => 'green'] : ['label' => 'Corrected', 'tone' => 'slate']],
                 'file' => $subject->receipt === null ? null : PrivateFiles::present($subject->receipt),
             ];

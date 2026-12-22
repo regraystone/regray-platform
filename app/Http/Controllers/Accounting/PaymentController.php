@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Accounting;
 
 use App\Enums\PaymentMethod;
-use App\Enums\PaymentRequestType;
+use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\PaymentPresenter;
 use App\Http\Requests\Accounting\PaymentDetails;
@@ -18,7 +18,6 @@ use App\Support\Paging;
 use App\Support\PaymentLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,53 +25,79 @@ use Inertia\Response;
 /** Asking clients to pay, and what they paid. */
 class PaymentController extends Controller
 {
-    private const array PAYMENT = ['request.quotation.inquiry.client', 'request.quotation.inquiry.projects', 'checkout', 'recordedBy', 'receipt', 'invoice', 'refunds'];
-
     public function __construct(private readonly PaymentService $payments) {}
 
+    /** The statuses Accounting filters by, "Needs action" first. */
+    private const array STATUSES = [
+        'needs' => 'Needs action',
+        'to_bill' => 'To bill',
+        'awaiting' => 'Awaiting payment',
+        'overdue' => 'Overdue',
+        'partially_paid' => 'Partially paid',
+        'fully_paid' => 'Fully paid',
+        'all' => 'All',
+    ];
+
+    private const array SORTS = ['oldest' => 'Oldest bill first', 'newest' => 'Newest first', 'largest' => 'Largest amount'];
+
+    /** Every inquiry the client approved, with where its payment stands. Billing and recording happen in the Update payment window. */
     public function index(Request $request, AccountingWork $work): Response
     {
-        $open = $work->open();
-        [$needs, $waiting] = $open->partition(fn (array $row): bool => AccountingWork::needsAction($row['ledger']));
-        $tab = $request->string('tab')->toString();
-        $tab = in_array($tab, ['waiting', 'received'], true) ? $tab : 'needs';
-        $received = Payment::query()->counted();
-        $today = LocalTime::now()->startOfDay();
+        $search = trim($request->string('q')->toString());
+        $status = array_key_exists($key = $request->string('status')->toString(), self::STATUSES) ? $key : 'needs';
+        $sort = array_key_exists($key = $request->string('sort')->toString(), self::SORTS) ? $key : 'oldest';
 
-        // A late balance first, then what has waited longest.
-        $asked = Paging::slice(($tab === 'waiting' ? $waiting : $needs)->sortByDesc(fn (array $row): int => $row['ledger']->request?->daysLate() ?? 0)->values());
-        $paid = $tab === 'received'
-            ? Paging::of($received->clone()->with(self::PAYMENT)->orderByRaw(Payment::COUNTED.' desc')->orderByDesc('id'))
-            : null;
+        $rows = $work->billed($search)
+            ->filter(fn (array $row): bool => self::matches($row['ledger'], $status))
+            ->sortBy(fn (array $row): int => match ($sort) {
+                'largest' => -($row['ledger']->due()['amount'] ?? 0),
+                'newest' => -($row['ledger']->request->id ?? $row['inquiry']->id),
+                default => $row['ledger']->request?->created_at->getTimestamp() ?? $row['inquiry']->updated_at->getTimestamp(),
+            })->values();
+        $page = Paging::slice($rows);
 
         return Inertia::render('accounting/payments', [
-            'tab' => $tab,
-            'tabs' => [
-                ['value' => 'needs', 'label' => 'Needs action', 'count' => $needs->count()],
-                ['value' => 'waiting', 'label' => 'Waiting for client', 'count' => $waiting->count()],
-                ['value' => 'received', 'label' => 'Received', 'count' => $received->clone()->count()],
-            ],
-            'tiles' => $this->tiles($open),
-            'rows' => $paid !== null ? [] : $asked->getCollection()->map(fn (array $row): array => $this->row($row['inquiry'], $row['ledger'])),
-            'received' => $paid === null ? [] : $paid->getCollection()->map(fn (Payment $payment): array => $this->received($payment)),
-            'paging' => Paging::present($paid ?? $asked),
-            'today_received' => $received->clone()->with(self::PAYMENT)->where('confirmed_at', '>=', $today->utc())->latest('confirmed_at')->get()
-                ->map(fn (Payment $payment): array => $this->received($payment)),
-            // What "Record payment" can be about.
-            'choices' => $open->filter(fn (array $row): bool => $row['ledger']->request !== null || $row['ledger']->clearing !== null)
-                ->map(fn (array $row): array => $this->row($row['inquiry'], $row['ledger']))->values(),
-            'record' => $request->string('record')->toString() ?: null,
+            'filters' => ['q' => $search, 'status' => $status, 'sort' => $sort],
+            'statuses' => self::options(self::STATUSES),
+            'sorts' => self::options(self::SORTS),
+            'rows' => $page->getCollection()->map(fn (array $row): array => $this->row($row['inquiry'], $row['ledger'])),
+            'paging' => Paging::present($page),
             'methods' => PaymentPresenter::methods(...PaymentMethod::inPerson()),
-            'today' => $today->format('Y-m-d'),
+            'today' => LocalTime::now()->format('Y-m-d'),
         ]);
     }
 
-    /** Sends the client a payment request with its billing statement. */
+    private static function matches(PaymentLedger $ledger, string $status): bool
+    {
+        $due = $ledger->due();
+
+        return match ($status) {
+            'needs' => $due !== null && AccountingWork::needsAction($ledger),
+            'to_bill' => $due !== null && $ledger->request === null,
+            'awaiting' => $ledger->request !== null,
+            'overdue' => $ledger->isLate(),
+            'partially_paid' => $ledger->status() === PaymentStatus::PartiallyPaid,
+            'fully_paid' => $ledger->status() === PaymentStatus::FullyPaid,
+            default => true,
+        };
+    }
+
+    /**
+     * @param  array<string, string>  $labels
+     * @return list<array{value: string, label: string}>
+     */
+    private static function options(array $labels): array
+    {
+        return array_map(fn (string $value): array => ['value' => $value, 'label' => $labels[$value]], array_keys($labels));
+    }
+
+    /** Bills the client the next step, with the system's billing statement or Accounting's own file. */
     public function ask(Request $request, Inquiry $inquiry): RedirectResponse
     {
-        $sent = $this->payments->request($inquiry, $request->user());
+        $data = $request->validate(['statement' => ['nullable', ...PaymentDetails::file()]], [], ['statement' => 'billing statement']);
+        $sent = $this->payments->request($inquiry, $request->user(), $data['statement'] ?? null);
 
-        return $this->done('Payment request of '.Money::pesos($sent->amount)." sent to {$inquiry->client->full_name}.");
+        return $this->done("The billing statement for {$sent->name()}, ".Money::pesos($sent->amount).", is sent to {$inquiry->client->full_name}.");
     }
 
     public function remind(Request $request, PaymentRequest $paymentRequest): RedirectResponse
@@ -82,20 +107,16 @@ class PaymentController extends Controller
         return $this->done("{$paymentRequest->quotation->inquiry->client->full_name} was reminded.");
     }
 
+    /** Records a payment made in person, with its invoice. The payment status follows from it. */
     public function store(Request $request, PaymentRequest $paymentRequest): RedirectResponse
     {
-        $isCheck = $request->input('method') === PaymentMethod::Check->value;
-        $day = PaymentDetails::day();
-
         $data = $request->validate([
             'method' => ['required', Rule::enum(PaymentMethod::class)->only(PaymentMethod::inPerson())],
             'amount' => PaymentDetails::amount(),
             'reference_number' => PaymentDetails::number(),
-            'received_on' => ['required', ...$day],
-            'cleared_on' => $isCheck ? ['nullable', ...$day, 'after_or_equal:received_on'] : ['exclude'],
-            // Money that is in needs its receipt. A check can wait until it clears.
-            'receipt' => [$isCheck ? 'required_with:cleared_on' : 'required', 'nullable', ...PaymentDetails::file()],
-            'invoice' => ['nullable', ...PaymentDetails::file()],
+            'received_on' => ['required', ...PaymentDetails::day()],
+            'invoice' => ['required', ...PaymentDetails::file()],
+            'receipt' => ['nullable', ...PaymentDetails::file()],
         ], PaymentDetails::messages(), PaymentDetails::names());
 
         $payment = $this->payments->record($paymentRequest, $request->user(), [
@@ -103,34 +124,11 @@ class PaymentController extends Controller
             'amount' => Money::centavos($data['amount']),
             'reference_number' => $data['reference_number'],
             'received_on' => $data['received_on'],
-            'cleared_on' => $data['cleared_on'] ?? null,
-            'receipt' => $request->file('receipt'),
             'invoice' => $request->file('invoice'),
+            'receipt' => $request->file('receipt'),
         ]);
 
-        return $this->done($payment->confirmed_at === null
-            ? 'The check is recorded. Confirm it once the bank clears it.'
-            : Money::pesos($payment->amount).' is confirmed.');
-    }
-
-    /** The bank cleared a check. */
-    public function clear(Request $request, Payment $payment): RedirectResponse
-    {
-        $received = $payment->received_at === null ? [] : ['after_or_equal:'.LocalTime::from($payment->received_at)->format('Y-m-d')];
-
-        $data = $request->validate([
-            'cleared_on' => ['required', ...PaymentDetails::day(), ...$received],
-            'receipt' => [Rule::requiredIf($payment->receipt_file_id === null), 'nullable', ...PaymentDetails::file()],
-            'invoice' => ['nullable', ...PaymentDetails::file()],
-        ], PaymentDetails::messages(), PaymentDetails::names());
-
-        $this->payments->clear($payment, $request->user(), [
-            'cleared_on' => $data['cleared_on'],
-            'receipt' => $request->file('receipt'),
-            'invoice' => $request->file('invoice'),
-        ]);
-
-        return $this->done('The check is confirmed.');
+        return $this->done(Money::pesos($payment->amount).' is recorded.');
     }
 
     public function correct(Request $request, Payment $payment): RedirectResponse
@@ -166,32 +164,6 @@ class PaymentController extends Controller
         return $this->done($data['kind'] === PaymentService::INVOICE ? 'The BIR invoice is attached.' : 'The receipt is attached.');
     }
 
-    /**
-     * The four figures at the top.
-     *
-     * @param  Collection<int, array{inquiry: Inquiry, ledger: PaymentLedger}>  $open
-     * @return list<array{label: string, value: string, note: string, tone: string|null}>
-     */
-    private function tiles(Collection $open): array
-    {
-        $asked = $open->filter(fn (array $row): bool => $row['ledger']->request !== null);
-        $toAsk = $open->filter(fn (array $row): bool => $row['ledger']->request === null && $row['ledger']->clearing === null);
-        $late = $asked->filter(fn (array $row): bool => $row['ledger']->isLate());
-        $sum = fn (Collection $rows): string => Money::signed((int) $rows->sum(fn (array $row): int => $row['ledger']->due()['amount'] ?? 0));
-        $balances = $toAsk->filter(fn (array $row): bool => ($row['ledger']->due()['type'] ?? null) === PaymentRequestType::Balance)->count();
-        $days = (int) $late->max(fn (array $row): int => $row['ledger']->request?->daysLate() ?? 0);
-
-        $month = LocalTime::now()->startOfMonth();
-        $received = Payment::query()->counted()->whereRaw(Payment::COUNTED.' >= ?', [$month->utc()]);
-
-        return [
-            ['label' => 'To request', 'value' => (string) $toAsk->count(), 'note' => $this->many($toAsk->count() - $balances, 'initial payment').', '.$this->many($balances, 'balance'), 'tone' => null],
-            ['label' => 'Waiting for', 'value' => $sum($asked), 'note' => $this->many($asked->count(), 'inquiry', 'inquiries'), 'tone' => null],
-            ['label' => 'Overdue', 'value' => $sum($late), 'note' => $late->isEmpty() ? 'No late balance' : $this->many($late->count(), 'balance').', '.$this->many($days, 'day').' late', 'tone' => $late->isEmpty() ? null : 'rose'],
-            ['label' => "Received in {$month->format('F')}", 'value' => Money::pesos((string) $received->clone()->sum('amount')), 'note' => $this->many($received->count(), 'payment'), 'tone' => null],
-        ];
-    }
-
     /** @return array<string, mixed> */
     private function row(Inquiry $inquiry, PaymentLedger $ledger): array
     {
@@ -199,21 +171,11 @@ class PaymentController extends Controller
             'reference' => $inquiry->reference,
             'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
-            'total' => Money::signed($ledger->total),
-            'status' => PaymentPresenter::status($ledger),
+            'paid' => Money::signed($ledger->net()),
+            'balance' => Money::signed($ledger->balance()),
+            'status' => $ledger->isLate() ? ['label' => 'Overdue', 'tone' => 'rose'] : PaymentPresenter::status($ledger),
             'due' => PaymentPresenter::due($ledger),
         ];
-    }
-
-    /** @return array<string, mixed> */
-    private function received(Payment $payment): array
-    {
-        return PaymentPresenter::payment($payment, $payment->request->quotation->inquiry, false);
-    }
-
-    private function many(int $count, string $one, ?string $many = null): string
-    {
-        return "{$count} ".($count === 1 ? $one : $many ?? "{$one}s");
     }
 
     private function done(string $message): RedirectResponse

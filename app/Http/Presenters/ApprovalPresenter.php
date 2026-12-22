@@ -2,7 +2,6 @@
 
 namespace App\Http\Presenters;
 
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationSource;
@@ -108,7 +107,7 @@ class ApprovalPresenter
         $before = $inquiry->quotations->first(fn (Quotation $other): bool => $other->revision < $quotation->revision);
         $totals = QuotationTotals::of($quotation);
         $letter = $quotation->letters->first();
-        $isPercent = $quotation->initial_payment_type === InitialPaymentType::Percent;
+        $share = (string) QuotationPresenter::initial($quotation);
 
         return [
             ...self::card($quotation),
@@ -123,7 +122,7 @@ class ApprovalPresenter
             'cost' => self::cost($quotation, $totals),
             'total' => Money::signed($totals->total),
             'initial' => [
-                'label' => 'Initial payment'.($isPercent ? ', '.self::plain($quotation->initial_payment_value).'%' : ''),
+                'label' => 'Initial payment'.(str_ends_with($share, '%') ? ", {$share}" : ''),
                 'amount' => Money::signed($totals->initial),
             ],
             'balance' => Money::signed($totals->balance),

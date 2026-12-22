@@ -172,9 +172,9 @@ class SiteVisitService
 
     private function lockedInquiry(Inquiry $inquiry, bool $anyStatus = false): Inquiry
     {
-        $inquiry = Inquiry::query()->lockForUpdate()->with(['client.user', 'projects', 'staff.user', 'address', 'conversation', 'siteVisits.response'])->findOrFail($inquiry->id);
+        $inquiry = Inquiry::query()->lockForUpdate()->with(['client.user', 'projects', 'staff.user', 'address', 'conversation', 'siteVisits.response', 'quotations.response'])->findOrFail($inquiry->id);
 
-        if (! $anyStatus && ! in_array($inquiry->status, InquiryStatus::inNegotiation(), true)) {
+        if (! $anyStatus && ! $inquiry->isNegotiating()) {
             throw new ActionBlocked("{$inquiry->reference} is at {$inquiry->status->label()}, so a site visit cannot be booked.");
         }
 
