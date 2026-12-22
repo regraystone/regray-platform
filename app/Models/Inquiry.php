@@ -27,7 +27,7 @@ use Illuminate\Support\Carbon;
  * @property int $client_id
  * @property LeadSource $source
  * @property PropertyType|null $property_type
- * @property DeliveryMethod $delivery_method
+ * @property DeliveryMethod|null $delivery_method Null when every project is installed
  * @property Carbon|null $target_date
  * @property InquiryStatus $status
  * @property int|null $created_by
@@ -49,6 +49,12 @@ use Illuminate\Support\Carbon;
 class Inquiry extends Model
 {
     public const int MAX_PROJECTS = 5;
+
+    /** How far ahead the client may ask for the work. */
+    public const int TARGET_YEARS_AHEAD = 2;
+
+    /** The most stone rows a project holds. */
+    public const int MAX_STONE_ROWS = 20;
 
     protected function casts(): array
     {

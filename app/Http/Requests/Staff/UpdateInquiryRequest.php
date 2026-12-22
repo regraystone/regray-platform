@@ -27,6 +27,8 @@ class UpdateInquiryRequest extends InquiryDetailsRequest
     {
         return [
             ...parent::rules(),
+            // What the details were when the page opened.
+            'version' => ['required', 'string', 'size:64'],
             'projects.*.id' => ['nullable', 'integer'],
             'projects.*.items.*.id' => ['nullable', 'integer'],
             'projects.*.kept_files' => ['array'],

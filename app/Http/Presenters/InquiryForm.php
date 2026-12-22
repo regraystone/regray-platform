@@ -3,10 +3,12 @@
 namespace App\Http\Presenters;
 
 use App\Enums\DeliveryMethod;
+use App\Enums\ProductType;
 use App\Enums\PropertyType;
 use App\Models\Brand;
 use App\Models\DetailField;
 use App\Models\DetailFieldOption;
+use App\Models\DetailFieldSuggestion;
 use App\Models\EdgeProfile;
 use App\Models\File;
 use App\Models\Finish;
@@ -16,7 +18,9 @@ use App\Models\InquiryItem;
 use App\Models\InquiryProject;
 use App\Models\Ph\PhCity;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Service;
+use App\Models\StoneType;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,53 +29,91 @@ use Illuminate\Database\Eloquent\Builder;
 class InquiryForm
 {
     /**
-     * An inquiry being edited keeps the products it already has, even ones no
-     * longer shown.
+     * What the form asks, from the services' settings and questions, as
+     * Regray's Inquire page asks it. An inquiry being edited keeps the stones
+     * it already has, even ones no longer shown.
      *
      * @return array<string, mixed>
      */
     public static function options(?Inquiry $inquiry = null): array
     {
         $used = $inquiry?->projects->flatMap(fn (InquiryProject $project) => $project->items->pluck('product_id'))->all() ?? [];
+        $today = LocalTime::now();
+        $advisory = fn (string $model) => $model::query()->where('is_active', true)->where('is_advisory', true)->orderBy('sort_order')->pluck('id')->all();
 
         return [
             'propertyTypes' => array_map(fn (PropertyType $case): array => ['value' => $case->value, 'label' => $case->label()], PropertyType::cases()),
             'deliveryMethods' => array_map(fn (DeliveryMethod $case): array => ['value' => $case->value, 'label' => $case->label()], DeliveryMethod::cases()),
-            'services' => Service::query()->where('is_active', true)->with(['serviceType', 'questions'])->orderBy('service_type_id')->orderBy('sort_order')->get()
+            'services' => Service::query()->where('is_active', true)->with(['serviceType', 'questions', 'features', 'stoneTypes'])->orderBy('service_type_id')->orderBy('sort_order')->get()
                 ->map(fn (Service $service): array => [
                     'id' => $service->id,
                     'name' => $service->name,
                     'type' => $service->serviceType->name,
+                    'description' => $service->description,
+                    'features' => $service->features->pluck('text')->all(),
                     'requires_stones' => $service->requires_stones,
                     'is_application' => $service->is_application,
                     'has_applications' => $service->has_applications,
+                    'service_type_id' => $service->service_type_id,
+                    'is_installed' => $service->isInstalled(),
+                    'delivery_note' => $service->delivery_note,
+                    'schedule_note' => $service->schedule_note,
+                    'lead_days' => $service->lead_days ?? 0,
+                    'offers_backlit' => $service->offers_backlit,
+                    'asks_property_type' => $service->asks_property_type,
+                    'stone_type_ids' => $service->stoneTypes->modelKeys(),
                     'questions' => $service->questions->map(fn (DetailField $question): array => [
                         'id' => $question->id,
                         'required' => (bool) $question->getRelationValue('pivot')->is_required,
                     ]),
                 ]),
-            'questions' => DetailField::query()->with('options')->orderBy('sort_order')->get()->map(fn (DetailField $question): array => [
+            'questions' => DetailField::query()->with(['options.choice.services', 'suggestions'])->orderBy('sort_order')->get()->map(fn (DetailField $question): array => [
                 'id' => $question->id,
+                'slug' => $question->slug,
                 'name' => $question->name,
+                'scope' => $question->scope->value,
                 'type' => $question->answer_type->value,
-                'hint' => $question->hint,
-                'options' => $question->options->where('is_active', true)->map(fn (DetailFieldOption $option): array => [
+                'allows_custom' => $question->allows_custom,
+                'custom_label' => $question->custom_label,
+                'custom_hint' => $question->custom_hint,
+                'options' => $question->options->filter(fn (DetailFieldOption $option): bool => $option->choice->is_active)->map(fn (DetailFieldOption $option): array => [
                     'id' => $option->id,
-                    'name' => $option->name,
-                    'description' => $option->description,
-                    'is_custom' => $option->is_custom,
+                    'name' => $option->choice->name,
+                    'description' => $option->choice->description,
+                    'kind' => $option->choice->kind?->value,
+                    'size_kind' => $option->choice->size_kind?->value,
+                    'service_ids' => $option->choice->services->modelKeys(),
                 ])->values(),
+                'suggestions' => $question->suggestions->map(fn (DetailFieldSuggestion $suggestion): array => $suggestion->only(['value', 'note'])),
             ]),
-            'products' => Product::query()->where(fn (Builder $query) => $query->shown()->orWhereIn('id', $used))->with('brand')->get()->map(fn (Product $product): array => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'type' => $product->type->value,
-                'brand' => $product->brand?->name,
+            'products' => Product::query()
+                ->where(fn (Builder $query) => $query->shown()->where('type', ProductType::Stone)->orWhereIn('id', $used))
+                ->with(['brand', 'stone', 'variants.size', 'variants.thickness'])
+                ->get()
+                ->map(fn (Product $product): array => [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'type' => $product->type->value,
+                    'brand' => $product->brand?->name,
+                    'brand_id' => $product->brand_id,
+                    'stone_type_id' => $product->stone?->stone_type_id,
+                    'size_note' => $product->stone?->size_note,
+                    'slabs' => $product->variants->map(fn (ProductVariant $variant): array => [
+                        'size' => $variant->size?->only(['width', 'length', 'unit']),
+                        'thickness' => $variant->thickness?->only(['value', 'unit']),
+                    ]),
+                ]),
+            'stoneTypes' => StoneType::query()->with(['finishes', 'edgeProfiles'])->get()->map(fn (StoneType $type): array => [
+                'id' => $type->id,
+                'is_backlit' => $type->is_backlit,
+                'finish_ids' => [...$type->finishes->where('is_active', true)->modelKeys(), ...$advisory(Finish::class)],
+                'edge_ids' => [...$type->edgeProfiles->where('is_active', true)->modelKeys(), ...$advisory(EdgeProfile::class)],
             ]),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name']),
-            'finishes' => Finish::query()->orderBy('id')->get(['id', 'name']),
-            'edges' => EdgeProfile::query()->orderBy('id')->get(['id', 'name']),
-            'today' => LocalTime::now()->format('Y-m-d'),
+            'brands' => Brand::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
+            'finishes' => Finish::query()->orderBy('sort_order')->get(['id', 'name', 'description']),
+            'edges' => EdgeProfile::query()->orderBy('sort_order')->get(['id', 'name', 'description']),
+            'today' => $today->format('Y-m-d'),
+            'latest' => $today->addYears(Inquiry::TARGET_YEARS_AHEAD)->format('Y-m-d'),
         ];
     }
 
@@ -86,7 +128,7 @@ class InquiryForm
             'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
             'property_type' => $inquiry->property_type->value ?? '',
-            'delivery_method' => $inquiry->delivery_method->value,
+            'delivery_method' => $inquiry->delivery_method->value ?? '',
             'target_date' => $inquiry->target_date?->format('Y-m-d') ?? '',
             'address' => $address === null ? null : array_map(
                 fn (mixed $value): string => (string) $value,
@@ -101,6 +143,7 @@ class InquiryForm
                 'wants_stone_advice' => $project->wants_stone_advice,
                 'notes' => (string) $project->notes,
                 'brand_ids' => $project->brands->modelKeys(),
+                'brand_no_preference' => $project->brands->isEmpty(),
                 'items' => $project->items->map(fn (InquiryItem $item): array => [
                     'id' => $item->id,
                     'product_id' => $item->product_id,
@@ -109,7 +152,10 @@ class InquiryForm
                     'edge_profile_id' => (string) $item->edge_profile_id,
                     'width' => self::number($item->width),
                     'length' => self::number($item->length),
+                    'size_unit' => (string) $item->size_unit,
                     'thickness' => self::number($item->thickness),
+                    'thickness_unit' => (string) $item->thickness_unit,
+                    'is_backlit' => $item->is_backlit === null ? '' : ($item->is_backlit ? '1' : '0'),
                     'quantity' => (string) $item->quantity,
                 ]),
                 'answers' => (object) $project->answers->mapWithKeys(fn (InquiryAnswer $answer): array => [

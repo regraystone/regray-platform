@@ -55,16 +55,21 @@ export function ProjectPanel({
                         >
                             <div>
                                 <p className="font-semibold">{item.name}</p>
-                                {item.details && (
-                                    <p className="text-[13px] text-quiet">
-                                        {item.details}
+                                {item.answers.map((line) => (
+                                    <p
+                                        key={line}
+                                        className="text-[13px] text-quiet"
+                                    >
+                                        {line}
                                     </p>
-                                )}
+                                ))}
                             </div>
-                            <p className="shrink-0">
-                                {item.quantity}{' '}
-                                {item.quantity === 1 ? 'piece' : 'pieces'}
-                            </p>
+                            {item.quantity !== null && (
+                                <p className="shrink-0">
+                                    {item.quantity}{' '}
+                                    {item.quantity === 1 ? 'piece' : 'pieces'}
+                                </p>
+                            )}
                         </li>
                     ))}
                 </ul>

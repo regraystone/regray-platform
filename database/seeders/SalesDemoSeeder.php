@@ -305,10 +305,11 @@ class SalesDemoSeeder extends Seeder
         $inquiry = $this->on($daysAgo + 1, '10:00', fn (): Inquiry => $this->inquiries->create($client, $client->user ?? $this->bea, [
             'source' => ($account ? LeadSource::Form : LeadSource::Phone)->value,
             'property_type' => $property->value,
-            'delivery_method' => ($barangay === null ? DeliveryMethod::Pickup : DeliveryMethod::Delivery)->value,
+            // Installed, so it asks no delivery method.
+            'delivery_method' => null,
             'target_date' => now()->addDays(75)->format('Y-m-d'),
-            'address' => [
-                'barangay_code' => $barangay?->code,
+            'address' => $barangay === null ? null : [
+                'barangay_code' => $barangay->code,
                 'house_number' => '27',
                 'street' => 'Sampaguita Street',
                 'contact_name' => $name,
@@ -344,7 +345,7 @@ class SalesDemoSeeder extends Seeder
         $product = Product::query()->firstWhere('name', $name);
 
         if ($product !== null) {
-            $inquiry->projects->firstOrFail()->items()->create(['product_id' => $product->id, 'width' => $width, 'length' => $length, 'thickness' => 20, 'quantity' => 1]);
+            $inquiry->projects->firstOrFail()->items()->create(['product_id' => $product->id, 'width' => $width, 'length' => $length, 'size_unit' => 'cm', 'thickness' => 20, 'thickness_unit' => 'mm', 'quantity' => 1]);
         }
     }
 

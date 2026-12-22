@@ -38,7 +38,7 @@ class InquiryAnswer extends Model
     public function text(): string
     {
         return match ($this->field->answer_type) {
-            AnswerType::Choice => ($this->option->name ?? '').(filled($this->value) ? ": {$this->value}" : ''),
+            AnswerType::Choice => ($this->option->choice->name ?? '').(filled($this->value) ? ": {$this->value}" : ''),
             AnswerType::Boolean => $this->value === '1' ? 'Yes' : 'No',
             default => (string) $this->value,
         };

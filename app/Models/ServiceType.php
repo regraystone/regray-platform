@@ -12,5 +12,5 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $slug
  * @property string $name
  */
-#[Fillable(['slug', 'name', 'sort_order', 'is_active'])]
+#[Fillable(['slug', 'name', 'image_file_id', 'sort_order', 'is_active', 'archived_at'])]
 class ServiceType extends Model {}

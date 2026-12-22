@@ -51,14 +51,23 @@ export function InquiryProjects({
                                     <span className="block font-semibold">
                                         {item.name}
                                     </span>
-                                    <span className="block text-[13px] text-quiet">
-                                        {item.details}
+                                    {item.answers.map((line) => (
+                                        <span
+                                            key={line}
+                                            className="block text-[13px] text-quiet"
+                                        >
+                                            {line}
+                                        </span>
+                                    ))}
+                                </span>
+                                {item.quantity !== null && (
+                                    <span className="font-semibold whitespace-nowrap">
+                                        {item.quantity}{' '}
+                                        {item.quantity === 1
+                                            ? 'piece'
+                                            : 'pieces'}
                                     </span>
-                                </span>
-                                <span className="font-semibold whitespace-nowrap">
-                                    {item.quantity}{' '}
-                                    {item.quantity === 1 ? 'piece' : 'pieces'}
-                                </span>
+                                )}
                             </li>
                         ))}
                         {project.wants_stone_advice && (
@@ -121,6 +130,7 @@ export function InquiryProjects({
                     <h3 className={`mb-2.5 ${captionClass}`}>What they need</h3>
                     <Details
                         rows={[
+                            ['Service type', project.service_type],
                             ['Service', project.service_name],
                             ['Used for', project.used_for],
                             ...project.answers.map((row): [string, string] => [
