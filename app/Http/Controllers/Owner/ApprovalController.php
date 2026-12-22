@@ -12,10 +12,7 @@ use App\Models\Quotation;
 use App\Models\Refund;
 use App\Models\User;
 use App\Queries\ApprovalWork;
-use App\Services\ApprovalBackups;
 use App\Services\QuotationService;
-use App\Support\LocalTime;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -26,7 +23,7 @@ use Inertia\Response;
 /** What waits for the owner, or for their backup. App\Http\Controllers\Owner\RefundController decides on the refunds. */
 class ApprovalController extends Controller
 {
-    public function __construct(private readonly ApprovalWork $work, private readonly ApprovalBackups $backups) {}
+    public function __construct(private readonly ApprovalWork $work) {}
 
     /** Opens the one that has waited longest. */
     public function index(Request $request): Response|RedirectResponse
@@ -80,31 +77,10 @@ class ApprovalController extends Controller
     /** @param  array<string, mixed>|null  $refund */
     public function page(User $user, ?Quotation $selected = null, ?array $refund = null): Response
     {
-        $namesBackup = $user->can(Permission::ApprovalsNameBackup->value);
-        $backup = $namesBackup ? $this->backups->of($user) : null;
-
         return Inertia::render('owner/approvals', [
             'waiting' => $this->waiting($user),
             'refund' => $refund,
             'quotation' => $selected === null ? null : ApprovalPresenter::detail($selected),
-            'names_backup' => $namesBackup,
-            'backup' => $backup === null ? null : [
-                'id' => $backup->backup_id,
-                'name' => $backup->backup->name,
-                'from' => LocalTime::from($backup->starts_at)->format('Y-m-d'),
-                'to' => LocalTime::from($backup->ends_at)->subSecond()->format('Y-m-d'),
-                'days' => LocalTime::shortDay($backup->starts_at).' to '.LocalTime::shortDay($backup->ends_at->copy()->subSecond()),
-                'started' => $backup->starts_at->isPast(),
-            ],
-            'today' => LocalTime::now()->format('Y-m-d'),
-            'colleagues' => ! $namesBackup ? [] : User::query()
-                ->whereHas('roles', fn (Builder $role) => $role->where('name', '!=', 'client'))
-                ->whereKeyNot($user->id)
-                ->active()
-                ->with('roles')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (User $person): array => ['value' => (string) $person->id, 'label' => $person->name.', '.ucfirst((string) $person->getRoleNames()->first())]),
         ]);
     }
 

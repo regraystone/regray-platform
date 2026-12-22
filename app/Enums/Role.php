@@ -68,7 +68,6 @@ enum Role: string
                 Permission::InquiriesViewAll,
                 Permission::QuotationsDecide,
                 Permission::RefundsDecide,
-                Permission::ApprovalsNameBackup,
                 Permission::ChatsReadAll,
                 Permission::ReportsView,
                 Permission::AuditView,

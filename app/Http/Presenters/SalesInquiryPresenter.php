@@ -414,7 +414,7 @@ class SalesInquiryPresenter
 
         $ledger = PaymentLedger::of($inquiry);
 
-        if ($inquiry->status === InquiryStatus::AwaitingPayment && $ledger->net() === 0) {
+        if (in_array($inquiry->status, InquiryStatus::salesCancels($inquiry->client->user_id !== null), true) && $ledger->net() === 0) {
             $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?', $ledger->clearing === null ? null : 'The client gave a check that is still clearing. Accounting confirms or corrects it first.');
         } elseif ($ledger->refundable() > 0 && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Completed], true)) {
             $add('refund', 'For refund', 'The client asked to cancel after paying. The owner decides on the refund.', 'Why does the client want it?', RefundService::blockedBecause($inquiry, $ledger), [

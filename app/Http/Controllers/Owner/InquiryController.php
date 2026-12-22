@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Owner;
 
-use App\Enums\InquiryStage;
 use App\Enums\InquiryStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -31,37 +30,20 @@ class InquiryController extends Controller
     {
         $show = max(self::PAGE, min(500, $request->integer('show', self::PAGE)));
         $search = trim($request->string('q')->toString());
-        $tab = $request->string('tab')->toString();
-        $tab = in_array($tab, ['completed', 'cancelled'], true) ? $tab : 'open';
-        // Only the open ones have a step and a status to choose.
-        $stage = $tab === 'open' ? InquiryStage::tryFrom($request->string('step')->toString()) : null;
-        $status = $tab === 'open' ? InquiryStatus::tryFrom($request->string('status')->toString()) : null;
+        $status = InquiryStatus::tryFrom($request->string('status')->toString());
         $sales = $request->integer('sales') ?: null;
         $sort = $request->string('sort')->toString();
         $sort = isset(self::SORTS[$sort]) ? $sort : 'needs';
 
-        $counts = Inquiry::query()->toBase()->groupBy('status')->selectRaw('status, count(*) as total')->pluck('total', 'status');
-        $count = fn (array $statuses): int => (int) collect($statuses)->sum(fn (InquiryStatus $case): int => (int) ($counts[$case->value] ?? 0));
-
         $inquiries = Inquiry::query()
-            ->whereIn('status', match ($tab) {
-                'completed' => [InquiryStatus::Completed],
-                'cancelled' => [InquiryStatus::Cancelled],
-                default => $stage?->statuses() ?? InquiryStatus::open(),
-            })
-            ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
+            // With no status chosen, the open ones.
+            ->whereIn('status', $status === null ? InquiryStatus::open() : [$status])
             ->when($search !== '', fn (Builder $query) => $query->search($search))
             ->when($sales !== null, fn (Builder $query) => $query->whereHas('staff', fn (Builder $row) => $row->where('role', Role::Sales)->where('user_id', $sales)));
 
         return Inertia::render('owner/inquiries', [
-            'filters' => ['tab' => $tab, 'q' => $search, 'step' => $stage?->value, 'status' => $status?->value, 'sales' => $sales === null ? null : (string) $sales, 'sort' => $sort],
-            'tabs' => [
-                ['value' => 'open', 'label' => 'Open', 'count' => $count(InquiryStatus::open())],
-                ['value' => 'completed', 'label' => 'Completed', 'count' => $count([InquiryStatus::Completed])],
-                ['value' => 'cancelled', 'label' => 'Cancelled', 'count' => $count([InquiryStatus::Cancelled])],
-            ],
-            'steps' => array_map(fn (InquiryStage $case): array => ['value' => $case->value, 'label' => $case->label(), 'count' => $count($case->statuses())], InquiryStage::cases()),
-            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], InquiryStatus::open()),
+            'filters' => ['q' => $search, 'status' => $status?->value, 'sales' => $sales === null ? null : (string) $sales, 'sort' => $sort],
+            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
             'sales_people' => User::role(Role::Sales->value)->orderBy('name')->get()->map(fn (User $person): array => ['value' => (string) $person->id, 'label' => $person->name]),
             'sorts' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label], array_keys(self::SORTS), self::SORTS),
             'total' => $inquiries->clone()->count(),

@@ -75,6 +75,26 @@ test('Sales cancels only between the client’s approval and the payment', funct
     expect($notice->data['body'])->not->toContain('They never paid.');
 });
 
+test('for a client with no account, Sales cancels at any time before payment, but not while the owner decides', function () {
+    $offline = qualifiedFor($this->paolo, 'Ernesto Pineda', account: false);
+    $cancel = fn () => $this->actingAs($this->paolo)->post(route('sales.inquiries.status', $offline), ['action' => 'cancel', 'reason' => 'They found another supplier.']);
+
+    $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $offline))->assertInertia(fn (Assert $page) => $page
+        ->where('sales.update.actions', fn ($actions) => collect($actions)->contains('action', 'cancel')));
+
+    $quotation = submittedFor($offline, $this->paolo);
+    $cancel();
+    expect($offline->refresh()->status)->toBe(InquiryStatus::ForApproval);
+
+    app(QuotationService::class)->withdraw($quotation, $this->paolo);
+    $cancel()->assertSessionHasNoErrors();
+    expect($offline->refresh()->status)->toBe(InquiryStatus::Cancelled);
+    $this->assertDatabaseHas('audit_logs', ['event' => 'inquiry.status_changed', 'reason' => 'They found another supplier.', 'user_id' => $this->paolo->id]);
+
+    // Nobody else on the inquiry cancels it for them.
+    $this->actingAs(staff(Role::Sales))->post(route('sales.inquiries.status', qualifiedFor($this->paolo, 'Lito Cruz', account: false)), ['action' => 'cancel', 'reason' => 'No.'])->assertForbidden();
+});
+
 test('notes are kept only for a client with no group chat', function () {
     $this->actingAs($this->paolo)->post(route('sales.inquiries.notes', $this->inquiry), ['body' => 'Called them.'])->assertForbidden();
 
