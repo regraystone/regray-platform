@@ -7,12 +7,15 @@ use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\Inquiry;
 use App\Models\User;
+use App\Services\InstallerService;
 
 /**
  * Marketing opens the inquiries of unclaimed leads and of their own. Sales and
  * the draftsman open only those they are assigned to, and the owner all of them.
  * Accounting opens one once the client approves its quotation, and the
- * Records Coordinator once its initial payment is in.
+ * Records Coordinator once its initial payment is in. Operations opens one
+ * once its order is approved, and the Installation Coordinator once its job
+ * order sends it to them.
  */
 class InquiryPolicy
 {
@@ -23,6 +26,7 @@ class InquiryPolicy
             || ($user->can(Permission::PaymentsManage->value) && $inquiry->acceptedQuotation() !== null)
             || ($user->can(Permission::OrdersVerify->value) && self::reachedOrderCheck($inquiry))
             || ($user->can(Permission::JobOrdersCreate->value) && self::reachedJobOrder($inquiry))
+            || ($user->can(Permission::InstallersAssign->value) && InstallerService::reached($inquiry))
             || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 

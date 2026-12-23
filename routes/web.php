@@ -92,3 +92,4 @@ require __DIR__.'/owner.php';
 require __DIR__.'/accounting.php';
 require __DIR__.'/records.php';
 require __DIR__.'/operations.php';
+require __DIR__.'/installation.php';

@@ -19,6 +19,7 @@ use App\Models\Holiday;
 use App\Models\Inquiry;
 use App\Models\Message;
 use App\Models\Ph\PhBarangay;
+use App\Models\Ph\PhCity;
 use App\Models\Service;
 use App\Models\ShowroomBooking;
 use App\Models\User;
@@ -243,7 +244,7 @@ class MarketingDemoSeeder extends Seeder
         $inquiry->update(['reference' => 'INQ-'.(1000 + $inquiry->id)]);
 
         // A barangay of Pasig.
-        $barangay = PhBarangay::query()->whereHas('city', fn ($city) => $city->where('search_name', 'pasig'))->orderBy('code')->first();
+        $barangay = PhBarangay::query()->where('city_code', PhCity::query()->where('search_name', 'pasig')->value('code'))->orderBy('code')->first();
 
         if ($barangay !== null) {
             $inquiry->address()->create([

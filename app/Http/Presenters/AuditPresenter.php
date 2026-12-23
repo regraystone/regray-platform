@@ -15,6 +15,7 @@ use App\Models\AuditLogValue;
 use App\Models\Client;
 use App\Models\Conversation;
 use App\Models\Inquiry;
+use App\Models\Installer;
 use App\Models\Lead;
 use App\Models\Quotation;
 use App\Models\ShowroomBooking;
@@ -56,6 +57,7 @@ class AuditPresenter
         'schedule' => [
             'booking.created', 'booking.assigned', 'booking.approved', 'booking.declined', 'booking.moved', 'booking.cancelled', 'booking.attended', 'booking.missed', 'booking.expired',
             'site_visit.booked', 'site_visit.moved', 'site_visit.cancelled', 'site_visit.visited',
+            'installer.added', 'installer.updated', 'installer.assigned', 'installer.lead', 'installer.removed', 'installer.reassigned',
         ],
         'file' => ['file.added', 'file.replaced', 'file.removed'],
         'chat' => ['chat.member_added', 'chat.member_removed', 'chat.message_edited', 'chat.message_deleted'],
@@ -98,6 +100,14 @@ class AuditPresenter
         'answered_at' => 'Client said yes',
         'note' => 'Note for operations',
         'number' => 'Job order',
+        'installer' => 'Installer',
+        'project' => 'Project',
+        'is_lead' => 'Lead installer',
+        'lead' => 'Lead installer',
+        'is_active' => 'Working with Regray',
+        'supply' => 'Supply',
+        'installers' => 'Installers',
+        'supplies' => 'Supplies',
     ];
 
     public static function kind(string $event): string
@@ -126,6 +136,8 @@ class AuditPresenter
         $at = $starts === null ? null : self::value($log->event, 'starts_at', $starts);
         $file = $new['file'] ?? $old['file'] ?? '';
         $number = $new['number'] ?? '';
+        $installer = $new['installer'] ?? $old['installer'] ?? '';
+        $project = $new['project'] ?? '';
         // The owner's backup, or the Administrator, decides under their own name.
         $owner = in_array($log->role, [null, 'owner'], true) ? 'by the owner' : 'for the owner';
 
@@ -172,6 +184,15 @@ class AuditPresenter
             'job_order.created' => ["Job order {$number} started", null],
             'job_order.issued' => ["Job order {$number} submitted", null],
             'job_order.updated' => ["Job order {$number} updated for {$revision}", null],
+            'installer.added' => ["Installer {$new['name']} added", null],
+            'installer.updated' => ["Installer {$log->subject?->getAttribute('name')} changed", $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
+            'installer.assigned' => ["{$installer} assigned to {$project}", ($new['is_lead'] ?? null) === '1' ? 'Lead installer' : null],
+            'installer.lead' => ["{$new['lead']} leads {$project}", isset($old['lead']) ? "Instead of {$old['lead']}" : null],
+            'installer.removed' => ["{$installer} taken off {$project}", isset($new['lead']) ? "{$new['lead']} leads it now" : null],
+            'installer.reassigned' => ["{$new['installer']} replaced {$old['installer']} on {$project}", null],
+            'supply.added' => ['Supply added', "{$new['supply']} for {$project}"],
+            'supply.removed' => ['Supply removed', "{$old['supply']} for {$project}"],
+            'materials.submitted' => ['Materials list submitted', $new['installers'] ?? null],
             'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
             'quotation.declined' => ["Client declined {$revision}", null],
             'payment.requested' => [isset($new['step']) ? "Billing statement sent, {$new['step']}" : ($type ?? 'Payment').' requested', $amount],
@@ -236,7 +257,7 @@ class AuditPresenter
             'ip' => $log->ip_address,
             'values' => $values,
             'reason' => $log->reason,
-            'about' => $inquiry->reference ?? self::client($log)?->full_name,
+            'about' => $inquiry->reference ?? self::client($log)->full_name ?? self::other($log),
             'reference' => $inquiry?->reference,
         ];
     }
@@ -294,6 +315,7 @@ class AuditPresenter
             'from', 'to' => LocalTime::shortDay(LocalTime::parse($value)),
             'minutes' => "{$value} minutes",
             'is_on' => $value === '1' ? 'On' : 'Off',
+            'is_lead', 'is_active' => $value === '1' ? 'Yes' : 'No',
             default => $value,
         };
     }
@@ -315,5 +337,11 @@ class AuditPresenter
             $log->subject instanceof ShowroomBooking => $log->subject->lead->client,
             default => null,
         };
+    }
+
+    /** What an entry is about when it is not an inquiry or a client, such as an installer. */
+    private static function other(AuditLog $log): ?string
+    {
+        return $log->subject instanceof Installer ? $log->subject->name : null;
     }
 }

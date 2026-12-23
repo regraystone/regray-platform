@@ -18,6 +18,7 @@ use App\Models\Client;
 use App\Models\Inquiry;
 use App\Models\Message;
 use App\Models\Ph\PhBarangay;
+use App\Models\Ph\PhCity;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
@@ -300,7 +301,7 @@ class SalesDemoSeeder extends Seeder
     protected function qualified(string $name, string $phone, array $projects, int $daysAgo, PropertyType $property = PropertyType::Residential, bool $account = true, ?User $sales = null): Inquiry
     {
         $client = $this->client($name, $phone, $daysAgo + 1, $account);
-        $barangay = PhBarangay::query()->whereHas('city', fn ($city) => $city->where('search_name', 'pasig'))->orderBy('code')->first();
+        $barangay = PhBarangay::query()->where('city_code', PhCity::query()->where('search_name', 'pasig')->value('code'))->orderBy('code')->first();
 
         $inquiry = $this->on($daysAgo + 1, '10:00', fn (): Inquiry => $this->inquiries->create($client, $client->user ?? $this->bea, [
             'source' => ($account ? LeadSource::Form : LeadSource::Phone)->value,

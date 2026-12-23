@@ -6,6 +6,7 @@ import {
     ClipboardList,
     ChartColumn,
     FileText,
+    HardHat,
     House,
     MessageCircleMore,
     ScrollText,
@@ -14,11 +15,13 @@ import {
     Target,
     Undo2,
     UserRound,
+    Users,
     Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
+import * as installation from '@/routes/installation';
 import * as marketing from '@/routes/marketing';
 import * as owner from '@/routes/owner';
 import * as operations from '@/routes/operations';
@@ -208,6 +211,35 @@ const operationsMenu: MenuItem[] = [
     profileItem,
 ];
 
+const installationMenu: MenuItem[] = [
+    {
+        title: 'Assignments',
+        href: installation.assignments(),
+        icon: HardHat,
+        pages: [
+            'installation/assignments',
+            'installation/assign',
+            'installation/materials',
+        ],
+        count: 'assignments',
+    },
+    {
+        title: 'Installers',
+        href: installation.installers(),
+        icon: Users,
+        pages: ['installation/installers'],
+    },
+    {
+        title: 'Inquiries',
+        href: installation.inquiries(),
+        icon: FileText,
+        pages: ['installation/inquiries', 'installation/inquiry'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -260,6 +292,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return recordsMenu;
         case 'Operations Coordinator':
             return operationsMenu;
+        case 'Installation Coordinator':
+            return installationMenu;
         default:
             return [
                 {

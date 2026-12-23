@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  */
 class OperationsDemoSeeder extends RecordsDemoSeeder
 {
-    private User $dennis;
+    protected User $dennis;
 
     public function run(): void
     {
@@ -129,7 +129,7 @@ class OperationsDemoSeeder extends RecordsDemoSeeder
      * @param  list<array{0: int, 1: string, 2: string|null, 3: string, 4: int|float, 5: int, 6?: int}>  $lines
      * @param  array<string, mixed>  $fees
      */
-    private function checked(string $name, string $phone, array $projects, array $lines, array $fees, int $daysAgo, ?string $note): Inquiry
+    protected function checked(string $name, string $phone, array $projects, array $lines, array $fees, int $daysAgo, ?string $note): Inquiry
     {
         $inquiry = $this->qualified($name, $phone, $projects, $daysAgo + 8);
         $this->accepted($inquiry, $daysAgo + 6, $lines, $fees);

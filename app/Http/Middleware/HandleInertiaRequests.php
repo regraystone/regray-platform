@@ -9,6 +9,7 @@ use App\Models\Quotation;
 use App\Models\User;
 use App\Queries\AccountingWork;
 use App\Queries\ApprovalWork;
+use App\Queries\InstallationWork;
 use App\Queries\MarketingWork;
 use App\Queries\OperationsWork;
 use App\Queries\RecordsWork;
@@ -90,6 +91,7 @@ class HandleInertiaRequests extends Middleware
                     $user->can(Permission::PaymentsManage->value) => app(AccountingWork::class)->counts($user),
                     $user->can(Permission::OrdersVerify->value) => app(RecordsWork::class)->counts($user),
                     $user->can(Permission::JobOrdersCreate->value) => app(OperationsWork::class)->counts($user),
+                    $user->can(Permission::InstallersAssign->value) => app(InstallationWork::class)->counts($user),
                     default => ['inbox' => app(UnreadChats::class)->total($user)],
                 },
                 ...($approves ? ['approvals' => app(ApprovalWork::class)->count($user)] : []),

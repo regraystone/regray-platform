@@ -13,6 +13,7 @@ use App\Models\Refund;
 use App\Models\ShowroomBooking;
 use App\Notifications\WorkNotice;
 use App\Queries\AccountingWork;
+use App\Queries\InstallationWork;
 use App\Queries\OperationsWork;
 use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
@@ -28,14 +29,15 @@ use Illuminate\Database\Eloquent\Builder;
  * no sales person, Sales about a visit to approve or a step of theirs, the
  * owner, or their backup, about a quotation or refund to decide, and
  * Accounting about a payment to ask for or a refund to pay, the Records
- * Coordinator about an order to check or an approval to record, and the Operations Coordinator about a
- * job order to submit or update. Once for each.
+ * Coordinator about an order to check or an approval to record, the Operations Coordinator about a
+ * job order to submit or update, and the Installation Coordinator about an
+ * order still waiting for its installers. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations, private readonly InstallationWork $installation) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -120,7 +122,7 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before) + $this->installers($before);
     }
 
     private function orderChecks(CarbonInterface $before): int
@@ -186,6 +188,23 @@ class WaitingWorkReminder
                 "{$inquiry->reference}, {$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('operations.job-orders.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:job_order:{$quotation->id}",
+            ));
+        }
+
+        return $sent;
+    }
+
+    private function installers(CarbonInterface $before): int
+    {
+        $sent = 0;
+
+        foreach ($this->installation->toAssign()->whereRaw(InstallationWork::ISSUED_AT.' <= ?', [$before])->with(['client', 'projects'])->get() as $inquiry) {
+            $sent += $this->notifier->remindOnce($this->notifier->installation(), new WorkNotice(
+                'reminder.installers',
+                "{$inquiry->reference} still waits for its installers",
+                "{$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('installation.assignments.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:installers",
             ));
         }
 

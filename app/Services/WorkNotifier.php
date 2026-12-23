@@ -200,6 +200,14 @@ class WorkNotifier
     }
 
     /** The client always gets this by email, with the billing statement. */
+    /** The job order is out and the order is installed on site, so its installers come next. */
+    public function jobOrderIssued(Inquiry $inquiry, JobOrder $jobOrder, User $by): void
+    {
+        $target = $inquiry->target_date === null ? '' : ' Target date '.$inquiry->target_date->format('M j, Y').'.';
+
+        $this->tell($this->installation(), $inquiry, 'job_order.issued', "{$inquiry->reference} is ready for its installers", "Job order {$jobOrder->number} for {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
+    }
+
     public function paymentRequested(PaymentRequest $request, Inquiry $inquiry, User $by): void
     {
         $amount = Money::pesos($request->amount);
@@ -429,6 +437,12 @@ class WorkNotifier
         return User::role(Role::OperationsCoordinator->value)->active()->get();
     }
 
+    /** @return Collection<int, User> */
+    public function installation(): Collection
+    {
+        return User::role(Role::InstallationCoordinator->value)->active()->get();
+    }
+
     /** The page of an inquiry that this person can open. */
     public function inquiryUrl(User $user, Inquiry $inquiry): ?string
     {
@@ -440,6 +454,10 @@ class WorkNotifier
             // An order waiting for its job order, or for its update, opens on it.
             $user->can(Permission::JobOrdersCreate->value) => $inquiry->statusHistory()->where('status', InquiryStatus::ForJobOrder)->exists()
                 ? route('operations.job-orders.show', $inquiry, absolute: false)
+                : null,
+            // An order that reached its installers opens on them.
+            $user->can(Permission::InstallersAssign->value) => $inquiry->statusHistory()->where('status', InquiryStatus::AssigningInstallers)->exists()
+                ? route('installation.assignments.show', $inquiry, absolute: false)
                 : null,
             // An order waiting for its check opens on the checklist.
             $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()
