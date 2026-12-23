@@ -1160,41 +1160,41 @@ All of these appear in the app. Some also go by email, as listed under Email not
 
 When a step waits for 24 hours, the system reminds the person or role it is waiting for.
 
-| Event                                                    | Who is notified                                                            |
-| -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| New chat or inquiry with no owner                        | All Marketing                                                              |
-| Lead qualified and staff assigned                        | Sales, Draftsman, Client                                                   |
-| Quotation or revision submitted                          | Owner, or their named backup                                               |
-| Quotation returned by the owner                          | Sales                                                                      |
+| Event                                                    | Who is notified                                                                    |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| New chat or inquiry with no owner                        | All Marketing                                                                      |
+| Lead qualified and staff assigned                        | Sales, Draftsman, Client                                                           |
+| Quotation or revision submitted                          | Owner, or their named backup                                                       |
+| Quotation returned by the owner                          | Sales                                                                              |
 | Quotation approved by the owner                          | Client, Sales, Draftsman, and the Records Coordinator if the client has no account |
-| Quotation approved by the client                         | Accounting, Sales                                                          |
-| Client asks for changes to the quotation, or declines it | Sales, Draftsman                                                           |
-| Inquiry cancelled                                        | Client, Marketing, Sales, Draftsman                                        |
-| Billing statement sent                                   | Client                                                                     |
-| Payment confirmed                                        | Client, Sales, and the Records Coordinator for an initial payment          |
-| Order verified                                           | Operations Coordinator                                                     |
-| Job order uploaded                                       | Installation Coordinator, or Supply Operations if there is no installation |
-| Installers assigned and materials list submitted         | Supply Operations                                                          |
-| Supplies added after the materials are released          | Supply Operations                                                          |
-| Preorder arrival date changed                            | Client, Sales                                                              |
-| A saved stone is back in stock                           | Every client who saved it                                                  |
-| Preorder item arrived                                    | Operations Coordinator, Sales                                              |
-| Materials released                                       | Project Coordinator                                                        |
-| Schedule set or changed                                  | Client, Installation Coordinator, Sales                                    |
-| Schedule approved, or another date requested             | Project Coordinator, Installation Coordinator, Sales                       |
-| Inquiry delayed                                          | Client, Owner, Sales                                                       |
-| Inquiry completed                                        | Client, Owner, Sales, Accounting                                           |
-| Showroom visit booked by a client, or declined by Sales  | Lead owner, or all Marketing if the lead is unclaimed                      |
-| Showroom visit assigned                                  | Sales                                                                      |
-| Showroom visit approved, changed or cancelled            | Client, Marketing, Sales                                                   |
-| Holiday added on a date with a showroom visit            | Lead owner, or all Marketing if the lead is unclaimed                      |
-| Site visit booked or changed                             | Client, Draftsman, and the Records Coordinator if the client has no account |
-| Site visit confirmed, or another date requested          | Sales, Draftsman                                                           |
-| Installer change requested                               | Installation Coordinator                                                   |
-| Refund requested                                         | Owner, or their named backup                                               |
-| Refund approved or declined                              | Client, Sales, Accounting, Supply Operations                               |
-| Refund paid                                              | Client, Sales                                                              |
-| A client already on file registers an account            | Administrator                                                              |
+| Quotation approved by the client                         | Accounting, Sales                                                                  |
+| Client asks for changes to the quotation, or declines it | Sales, Draftsman                                                                   |
+| Inquiry cancelled                                        | Client, Marketing, Sales, Draftsman                                                |
+| Billing statement sent                                   | Client                                                                             |
+| Payment confirmed                                        | Client, Sales, and the Records Coordinator for an initial payment                  |
+| Order verified                                           | Operations Coordinator                                                             |
+| Job order uploaded                                       | Installation Coordinator, or Supply Operations if there is no installation         |
+| Installers assigned and materials list submitted         | Supply Operations                                                                  |
+| Supplies added after the materials are released          | Supply Operations                                                                  |
+| Preorder arrival date changed                            | Client, Sales                                                                      |
+| A saved stone is back in stock                           | Every client who saved it                                                          |
+| Preorder item arrived                                    | Operations Coordinator, Sales                                                      |
+| Materials released                                       | Project Coordinator                                                                |
+| Schedule set or changed                                  | Client, Installation Coordinator, Sales                                            |
+| Schedule approved, or another date requested             | Project Coordinator, Installation Coordinator, Sales                               |
+| Inquiry delayed                                          | Client, Owner, Sales                                                               |
+| Inquiry completed                                        | Client, Owner, Sales, Accounting                                                   |
+| Showroom visit booked by a client, or declined by Sales  | Lead owner, or all Marketing if the lead is unclaimed                              |
+| Showroom visit assigned                                  | Sales                                                                              |
+| Showroom visit approved, changed or cancelled            | Client, Marketing, Sales                                                           |
+| Holiday added on a date with a showroom visit            | Lead owner, or all Marketing if the lead is unclaimed                              |
+| Site visit booked or changed                             | Client, Draftsman, and the Records Coordinator if the client has no account        |
+| Site visit confirmed, or another date requested          | Sales, Draftsman                                                                   |
+| Installer change requested                               | Installation Coordinator                                                           |
+| Refund requested                                         | Owner, or their named backup                                                       |
+| Refund approved or declined                              | Client, Sales, Accounting, Supply Operations                                       |
+| Refund paid                                              | Client, Sales                                                                      |
+| A client already on file registers an account            | Administrator                                                                      |
 
 ### Email notifications
 
