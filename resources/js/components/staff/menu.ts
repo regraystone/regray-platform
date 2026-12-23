@@ -197,7 +197,7 @@ const operationsMenu: MenuItem[] = [
         title: 'Job orders',
         href: operations.jobOrders(),
         icon: ClipboardList,
-        pages: ['operations/job-orders', 'operations/job-order'],
+        pages: ['operations/job-order'],
         count: 'job_orders',
     },
     {

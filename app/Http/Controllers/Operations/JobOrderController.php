@@ -2,55 +2,34 @@
 
 namespace App\Http\Controllers\Operations;
 
-use App\Enums\InquiryStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\JobOrderPresenter;
 use App\Models\Inquiry;
 use App\Queries\OperationsWork;
 use App\Services\JobOrderService;
 use App\Services\PrivateFiles;
-use App\Support\Paging;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The Operations Coordinator's job orders: those to make or update, and those out. */
+/** The Operations Coordinator's job orders to make or update, one at a time. */
 class JobOrderController extends Controller
 {
-    private const array TABS = ['waiting' => 'To do', 'issued' => 'Submitted', 'all' => 'All'];
-
     public function __construct(private readonly OperationsWork $work) {}
 
-    public function index(Request $request): Response
+    /** The order that has waited longest, or none. */
+    public function index(): Response
     {
-        $search = trim($request->string('q')->toString());
-        $tab = $request->string('tab')->toString();
-        $tab = isset(self::TABS[$tab]) ? $tab : 'waiting';
-
-        $inquiries = $this->tab($tab)->when($search !== '', fn (Builder $query) => $query->search($search));
-        $rows = Paging::of($inquiries->with([...JobOrderService::LOAD, 'client', 'orderVerification.verifiedBy'])
-            ->orderByRaw(OperationsWork::VERIFIED_AT.($tab === 'waiting' ? ' asc' : ' desc').' nulls last')->orderBy('id'));
-
-        return Inertia::render('operations/job-orders', [
-            'filters' => ['tab' => $tab, 'q' => $search],
-            'tabs' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label, 'count' => $this->tab($value)->count()], array_keys(self::TABS), self::TABS),
-            'paging' => Paging::present($rows),
-            'job_orders' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => JobOrderPresenter::row($inquiry)),
-        ]);
+        return $this->page($this->work->waiting()->first());
     }
 
     public function show(Inquiry $inquiry): Response
     {
         Gate::authorize('view', $inquiry);
-        $inquiry->load(JobOrderPresenter::LOAD);
 
-        return Inertia::render('operations/job-order', [
-            'job_order' => JobOrderPresenter::of($inquiry),
-            'inquiry_url' => route('operations.inquiries.show', $inquiry, absolute: false),
-        ]);
+        return $this->page($inquiry);
     }
 
     public function store(Request $request, Inquiry $inquiry, JobOrderService $jobOrders): RedirectResponse
@@ -91,15 +70,14 @@ class JobOrderController extends Controller
         return to_route('operations.job-orders.show', $inquiry);
     }
 
-    /** @return Builder<Inquiry> */
-    private function tab(string $tab): Builder
+    private function page(?Inquiry $inquiry): Response
     {
-        return match ($tab) {
-            'waiting' => Inquiry::query()->where(fn (Builder $query) => $query
-                ->whereIn('id', $this->work->toCreate()->reorder()->select('inquiries.id'))
-                ->orWhereIn('id', $this->work->toUpdate()->pluck('id')->all())),
-            'issued' => Inquiry::query()->whereHas('jobOrder', fn (Builder $jobOrder) => $jobOrder->whereNotNull('issued_at')),
-            default => Inquiry::query()->whereHas('statusHistory', fn (Builder $row) => $row->where('status', InquiryStatus::ForJobOrder)),
-        };
+        $inquiry?->load(JobOrderPresenter::LOAD);
+
+        return Inertia::render('operations/job-order', [
+            'waiting' => $this->work->waiting()->map(fn (Inquiry $row): array => JobOrderPresenter::card($row)),
+            'job_order' => $inquiry === null ? null : JobOrderPresenter::of($inquiry),
+            'inquiry_url' => $inquiry === null ? null : route('operations.inquiries.show', $inquiry, absolute: false),
+        ]);
     }
 }

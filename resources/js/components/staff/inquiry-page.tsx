@@ -22,7 +22,7 @@ const tones: Record<InquiryProgress['next']['tone'], string> = {
     green: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 };
 
-/** The page of an inquiry, for Sales and for the Owner. Each gives it their own buttons. */
+/** The page of an inquiry, for every role. Each gives it their own buttons. */
 export function InquiryPage({
     tab,
     inquiry,
@@ -32,9 +32,11 @@ export function InquiryPage({
     listHref,
     tabHref,
     actions,
+    keepActions = false,
     bar,
     nextActions,
     addNote,
+    noteAction,
     quote,
     money,
     payments,
@@ -47,12 +49,16 @@ export function InquiryPage({
     listHref: InertiaLinkProps['href'];
     tabHref: TabHref;
     actions?: ReactNode;
+    /** They stay beside the title on a phone. */
+    keepActions?: boolean;
     /** The same actions on a phone, at the bottom. */
     bar?: ReactNode;
     /** The buttons for what happens next. */
     nextActions?: ReactNode;
     /** Where a new note goes, for who can add one. */
     addNote?: { url: string; method: 'post' };
+    /** The button that opens a window for a new note, instead of addNote. */
+    noteAction?: ReactNode;
     /** For its sales person. Anyone else only reads the quotations. */
     quote?: QuoteAction;
     /** Takes the place of the plain payments box on the overview. */
@@ -121,6 +127,8 @@ export function InquiryPage({
             <PageHead
                 title={reference}
                 plain
+                keepAction={keepActions}
+                wideText={keepActions}
                 badge={
                     <span className="flex flex-wrap gap-1.5">
                         {progress.badges.map((badge) => (
@@ -177,6 +185,7 @@ export function InquiryPage({
                         history={history}
                         tabHref={tabHref}
                         addNote={addNote}
+                        noteAction={noteAction}
                         money={
                             money ??
                             (progress.payments && (

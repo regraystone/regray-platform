@@ -36,22 +36,29 @@ class InquiryController extends Controller
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
         $sort = InquiryPresenter::sort($request->string('sort')->toString());
 
+        $options = fn (array $cases): array => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], $cases);
+
         $inquiries = Inquiry::query()
             ->whereHas('statusHistory', fn (Builder $row) => $row->where('status', InquiryStatus::ForJobOrder))
             // With no status chosen, the open ones.
-            ->whereIn('status', $status === null ? InquiryStatus::open() : [$status])
+            ->when($status === null, fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()))
+            ->when($status !== null, fn (Builder $query) => in_array($status, InquiryStatus::payments(), true) ? $query->withPaymentStatus($status) : $query->where('status', $status))
             ->when($search !== '', fn (Builder $query) => $query->search($search));
 
         $rows = Paging::of($inquiries
-            ->with([...SalesInquiryPresenter::LISTED, 'projects'])
+            ->with([...SalesInquiryPresenter::LISTED, ...JobOrderService::LOAD, 'projects'])
             ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
 
         return Inertia::render('operations/inquiries', [
             'filters' => ['q' => $search, 'status' => $status?->value, 'sort' => $sort],
-            'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], self::STATUSES),
+            'statuses' => $options(self::STATUSES),
+            'payments' => $options(InquiryStatus::paidAndWaiting()),
             'sorts' => InquiryPresenter::sorts(),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => SalesInquiryPresenter::listed($inquiry)),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [
+                ...SalesInquiryPresenter::listed($inquiry),
+                'job_order' => $this->toDo($inquiry),
+            ]),
         ]);
     }
 
@@ -64,8 +71,8 @@ class InquiryController extends Controller
 
         return Inertia::render('operations/inquiry', [
             'tab' => SalesInquiryPresenter::tab($request->query('tab')),
-            // The group chat is for the client and their team.
-            'inquiry' => [...InquiryPresenter::detail($inquiry), 'group_chat_id' => null],
+            // Whoever worked on the job order is in the group chat.
+            'inquiry' => [...InquiryPresenter::detail($inquiry), 'group_chat_id' => $inquiry->chatIdFor($request->user())],
             'progress' => OwnerInquiryPresenter::progress($inquiry, forOwner: false),
             'history' => $history->of($inquiry),
             'histories' => InquiryHistory::KINDS,
@@ -80,5 +87,18 @@ class InquiryController extends Controller
                 'checked_by' => $check?->verifiedBy->name,
             ],
         ]);
+    }
+
+    /** What is left to do on its job order: "Create", "Continue" or "Update". Null when nothing is. */
+    private function toDo(Inquiry $inquiry): ?string
+    {
+        $isClosed = in_array($inquiry->status, [InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund], true);
+
+        return match (JobOrderPresenter::state($inquiry)) {
+            'new' => $inquiry->status === InquiryStatus::ForJobOrder ? 'Create' : null,
+            'draft' => $inquiry->status === InquiryStatus::ForJobOrder ? 'Continue' : null,
+            'update' => $isClosed ? null : 'Update',
+            default => null,
+        };
     }
 }

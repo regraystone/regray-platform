@@ -1,35 +1,62 @@
 import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/react';
 import {
+    ArrowRight,
     FileText,
+    ImageIcon,
     MessageSquareText,
-    Trash2,
     TriangleAlert,
+    Upload,
+    X,
 } from 'lucide-react';
-import { useEffect } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+    decisionBox,
+    decisionGrid,
+    DialogButtons,
+    NextInLine,
+    NextWaiting,
+    Rows,
+    sheetClass,
+    WaitingCount,
+    WaitingQueue,
+} from '@/components/staff/decision-parts';
 import { FileField } from '@/components/staff/file-field';
 import { ProjectPhoto } from '@/components/staff/project-photo';
 import {
     ActionBar,
     Badge,
+    dialogClass,
+    dialogTitleClass,
     EmptyRow,
     FieldError,
+    inputClass,
     labelClass,
     PageHead,
     Panel,
     StaffButton,
     staffButton,
-    thClass,
 } from '@/components/staff/ui';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { jobOrders } from '@/routes/operations';
 import { show, store } from '@/routes/operations/job-orders';
 import { destroy } from '@/routes/operations/job-orders/file';
-import type { JobOrderPage, JobOrderProject } from '@/types/operations';
+import type { WaitingItem } from '@/types/marketing';
+import type {
+    JobOrderFile,
+    JobOrderPage,
+    JobOrderProject,
+} from '@/types/operations';
 
 type Props = {
-    job_order: JobOrderPage;
-    inquiry_url: string;
+    waiting: WaitingItem[];
+    job_order: JobOrderPage | null;
+    inquiry_url: string | null;
 };
 
 type Form = {
@@ -37,20 +64,81 @@ type Form = {
     file: File | null;
 };
 
-const textareaClass =
-    'block w-full resize-y border border-neutral-300 px-3 py-2 text-base outline-none placeholder:text-quiet focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950 lg:text-sm';
-
-/** The job order of one checked order, which the Operations Coordinator makes and submits. */
+/** The checked orders that the Operations Coordinator makes job orders for, one at a time. */
 export default function JobOrderScreen({
+    waiting,
     job_order: order,
     inquiry_url,
 }: Props) {
-    const { reference, state, blocker } = order;
+    const name = order?.job_order?.number ?? order?.reference;
+    const url = order ? show(order.reference).url : undefined;
+
+    useEffect(() => {
+        setLayoutProps({
+            breadcrumbs: [
+                { title: 'Job orders', href: jobOrders() },
+                ...(name && url ? [{ title: name, href: url }] : []),
+            ],
+        });
+    }, [name, url]);
+
+    return (
+        <>
+            <Head title={name ? `Job order ${name}` : 'Job orders'} />
+            <PageHead
+                title="Job orders"
+                badge={<WaitingCount count={waiting.length} />}
+                action={
+                    <NextWaiting items={waiting} url={url} label="Next order" />
+                }
+                keepAction
+            >
+                <span className="max-lg:hidden">
+                    An order appears here once the Records Coordinator approves
+                    it.
+                </span>
+            </PageHead>
+
+            {order && inquiry_url ? (
+                <div className={decisionGrid}>
+                    <WaitingQueue items={waiting} url={url} />
+                    <Order
+                        // New notes and a new file for each order, and after a revision.
+                        key={`${order.reference} ${order.revision}`}
+                        order={order}
+                        inquiry_url={inquiry_url}
+                    />
+                </div>
+            ) : (
+                <div className="rounded-md border border-neutral-200">
+                    <EmptyRow>No orders wait for a job order.</EmptyRow>
+                </div>
+            )}
+
+            <NextInLine
+                items={waiting}
+                url={url}
+                className={order ? 'mt-5 mb-14' : undefined}
+            />
+        </>
+    );
+}
+
+/** One order: what to prepare, the notes, the file and submitting it. */
+function Order({
+    order,
+    inquiry_url,
+}: {
+    order: JobOrderPage;
+    inquiry_url: string;
+}) {
+    const { reference, state, blocker, site } = order;
     const number = order.job_order?.number;
+    const saved = order.job_order?.file ?? null;
     // A job order that is out changes only when a revision changed the order.
-    const canEdit = state === 'new' || state === 'draft' || state === 'update';
-    const canSubmit = canEdit && !blocker;
     const isUpdate = state === 'update';
+    const canEdit = state !== 'issued';
+    const [isAsking, setIsAsking] = useState(false);
 
     const form = useForm<Form>({
         notes: Object.fromEntries(
@@ -60,63 +148,93 @@ export default function JobOrderScreen({
         ),
         file: null,
     });
-    const { data, setData, errors } = form;
+    const { data, setData, processing } = form;
+    const errors = form.errors as Record<string, string>;
 
-    useEffect(() => {
-        setLayoutProps({
-            breadcrumbs: [
-                { title: 'Job orders', href: jobOrders() },
-                { title: number ?? reference, href: show(reference) },
-            ],
-        });
-    }, [number, reference]);
+    // An update needs a new file. A draft may have one already.
+    const fileName = data.file?.name ?? (isUpdate ? undefined : saved?.name);
+    const problem =
+        blocker ??
+        (fileName
+            ? null
+            : isUpdate
+              ? 'Upload the job order with what changed.'
+              : 'Upload the job order file first.');
+    const isReady = canEdit && !problem && !processing;
+    const submitLabel = isUpdate ? 'Submit update' : 'Submit job order';
+    const lines = order.projects.flatMap((project) => project.lines);
+    const preorders = lines.filter((line) => line.stock.note).length;
+    const materials = `${lines.length}${preorders > 0 ? `, with ${preorders} preorder${preorders === 1 ? '' : 's'}` : ''}`;
+    const target = site.target_date ?? 'No target date';
+
+    const hasUnsaved =
+        canEdit &&
+        (data.file !== null ||
+            lines.some(
+                (line) =>
+                    (data.notes[line.id] ?? '').trim() !== (line.note ?? ''),
+            ));
 
     const save = (submit: boolean) => {
         form.transform((form) => ({ ...form, submit }));
         form.submit(store(reference), {
-            preserveScroll: true,
+            preserveScroll: submit ? 'errors' : true,
             onSuccess: () => form.reset('file'),
+            // The page shows what is wrong, behind the window.
+            onFinish: () => setIsAsking(false),
         });
     };
 
-    const submitLabel = isUpdate ? 'Submit update' : 'Submit job order';
-    const title =
-        number === undefined ? 'New job order' : `Job order ${number}`;
+    const saveDraft = !isUpdate && (
+        <StaffButton
+            size="bar"
+            variant="outline"
+            disabled={processing}
+            onClick={() => save(false)}
+        >
+            Save draft
+        </StaffButton>
+    );
 
     return (
         <>
-            <Head title={title} />
-            <PageHead
-                title={title}
-                badge={<Badge {...order.status} />}
-                plain
-                action={
+            <div className="flex min-w-0 flex-col gap-5 max-lg:contents">
+                <section
+                    aria-labelledby="order-title"
+                    className="flex flex-col items-start justify-between gap-4 border-b border-neutral-200 pb-5 max-lg:order-1 lg:flex-row"
+                >
+                    <div className="min-w-0 flex-1">
+                        <Badge {...order.badge} />
+                        <h2
+                            id="order-title"
+                            className="mt-2.5 text-xl leading-tight font-bold tracking-[-0.03em] lg:text-[22px]"
+                        >
+                            {reference}, {order.title}
+                        </h2>
+                        <p className="mt-0.5 text-sm text-quiet">
+                            For {order.client}
+                            {number
+                                ? ` · ${number}`
+                                : order.approved_by &&
+                                  ` · order approved by ${order.approved_by}`}
+                            {order.waiting && ` · waiting ${order.waiting}`}
+                        </p>
+                    </div>
                     <Link
                         href={inquiry_url}
-                        className={staffButton({ variant: 'outline' })}
+                        className={staffButton({
+                            variant: 'outline',
+                            size: 'tap',
+                            className: 'shrink-0',
+                        })}
                     >
-                        Open inquiry
+                        <FileText aria-hidden={true} className="size-4" />
+                        View inquiry
                     </Link>
-                }
-            >
-                {reference}, {order.title}, for {order.client}.
-                {order.approved && ` ${order.approved}`}
-            </PageHead>
-            <Link
-                href={inquiry_url}
-                className="mt-2 inline-block text-sm font-semibold underline underline-offset-4 lg:hidden"
-            >
-                Open inquiry
-            </Link>
+                </section>
 
-            <div
-                className={cn(
-                    'flex flex-col gap-3 lg:mb-6',
-                    (order.note || isUpdate) && 'mt-4 lg:mt-0',
-                )}
-            >
                 {order.note && (
-                    <p className="flex items-start gap-3 rounded-md border border-sky-100 bg-sky-50 px-4 py-3.5 text-sm text-sky-900 lg:px-5">
+                    <p className="flex items-start gap-3 rounded-md border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900 max-lg:order-2">
                         <MessageSquareText
                             aria-hidden={true}
                             className="mt-0.5 size-5 shrink-0"
@@ -127,8 +245,8 @@ export default function JobOrderScreen({
                         </span>
                     </p>
                 )}
-                {isUpdate && (
-                    <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 lg:px-5">
+                {order.changes.length > 0 && (
+                    <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 max-lg:order-2">
                         <TriangleAlert
                             aria-hidden={true}
                             className="mt-0.5 size-5 shrink-0"
@@ -138,214 +256,391 @@ export default function JobOrderScreen({
                                 {order.client} approved {order.revision}, which
                                 changed what to prepare.
                             </p>
-                            <ul className="mt-1 list-disc pl-5">
+                            <ul className="my-1 list-disc pl-5">
                                 {order.changes.map((change) => (
                                     <li key={change}>{change}</li>
                                 ))}
                             </ul>
-                            <p className="mt-1">
-                                Upload the job order with these changes, then
-                                submit the update.
+                            <p>
+                                Upload the job order with these changes, then{' '}
+                                {isUpdate ? 'submit the update' : 'submit it'}.
                             </p>
                         </div>
                     </div>
                 )}
+
+                {order.projects.length === 0 ? (
+                    <div className="rounded-md border border-neutral-200 max-lg:order-3">
+                        <EmptyRow>
+                            The approved quotation has no items.
+                        </EmptyRow>
+                    </div>
+                ) : (
+                    order.projects.map((project) => (
+                        <ProjectCard
+                            key={project.key}
+                            project={project}
+                            canEdit={canEdit}
+                            notes={data.notes}
+                            errors={errors}
+                            onNote={(id, note) =>
+                                setData('notes', { ...data.notes, [id]: note })
+                            }
+                        />
+                    ))
+                )}
+
+                <OrderFiles files={order.files} />
             </div>
 
-            <div className="mt-6 grid gap-6 pb-36 lg:mt-0 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:pb-0">
-                <div className="flex min-w-0 flex-col gap-6">
-                    {order.projects.length === 0 ? (
-                        <div className="rounded-md border border-neutral-200">
-                            <EmptyRow>
-                                The approved quotation has no items.
-                            </EmptyRow>
-                        </div>
-                    ) : (
-                        order.projects.map((project) => (
-                            <ProjectCard
-                                key={project.key}
-                                project={project}
-                                canEdit={canEdit}
-                                notes={data.notes}
-                                errors={errors as Record<string, string>}
-                                onNote={(id, note) =>
-                                    setData('notes', {
-                                        ...data.notes,
-                                        [id]: note,
-                                    })
-                                }
-                            />
-                        ))
+            <div className="flex flex-col gap-5 max-lg:contents">
+                <section
+                    aria-labelledby="your-job-order"
+                    className={cn(
+                        decisionBox,
+                        canEdit ? 'max-lg:hidden' : 'max-lg:order-2',
                     )}
-                </div>
-
-                <div className="flex flex-col gap-6">
-                    <Panel
-                        boxed
-                        title="Job order file"
-                        bodyClassName="flex flex-col gap-3 p-5"
-                    >
-                        {order.job_order?.file && (
-                            <div className="flex items-center gap-3 rounded-md border border-neutral-200 p-3">
-                                <FileText
-                                    aria-hidden={true}
-                                    className="size-5 shrink-0"
-                                />
-                                <a
-                                    href={order.job_order.file.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="min-w-0 flex-1"
+                >
+                    <div>
+                        <h2 id="your-job-order" className={labelClass}>
+                            {isUpdate
+                                ? 'Your update'
+                                : canEdit
+                                  ? 'Your job order'
+                                  : 'Job order submitted'}
+                        </h2>
+                        <p className="mt-2.5 font-display text-[30px] leading-[1.1] font-semibold tracking-[-0.04em]">
+                            {target}
+                        </p>
+                        <p className="mt-0.5 text-[13px] text-quiet">
+                            {site.target_date
+                                ? `Target date, ${site.method.charAt(0).toLowerCase()}${site.method.slice(1)}`
+                                : site.method}
+                        </p>
+                    </div>
+                    <Rows
+                        rows={
+                            isUpdate
+                                ? [
+                                      ['Job order', number ?? ''],
+                                      ['Revision', order.revision ?? ''],
+                                      ['Changes', String(order.changes.length)],
+                                  ]
+                                : [
+                                      [
+                                          'Projects',
+                                          String(order.projects.length),
+                                      ],
+                                      ['Materials', materials],
+                                      ...(canEdit
+                                          ? ([
+                                                [
+                                                    'Job order file',
+                                                    fileName
+                                                        ? 'Added'
+                                                        : 'Not added yet',
+                                                ],
+                                                [
+                                                    'Goes next to',
+                                                    order.next.who.replace(
+                                                        /^the /,
+                                                        '',
+                                                    ),
+                                                ],
+                                            ] as [string, string][])
+                                          : []),
+                                  ]
+                        }
+                        className="rounded-md bg-neutral-100 px-3.5 py-2"
+                    />
+                    {canEdit ? (
+                        <>
+                            <div className="flex flex-col gap-2">
+                                <StaffButton
+                                    size="bar"
+                                    disabled={!isReady}
+                                    onClick={() => setIsAsking(true)}
                                 >
-                                    <span className="block truncate text-sm font-semibold underline-offset-4 hover:underline">
-                                        {order.job_order.file.name}
-                                    </span>
-                                    <span className="block text-[13px] text-quiet">
-                                        {order.job_order.file.size}, uploaded{' '}
-                                        {order.job_order.file.added}
-                                    </span>
-                                </a>
-                                {state === 'draft' && (
-                                    <button
-                                        type="button"
-                                        aria-label={`Remove ${order.job_order.file.name}`}
-                                        onClick={() =>
-                                            router.delete(destroy(reference), {
-                                                preserveScroll: true,
-                                            })
-                                        }
-                                        className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-neutral-100"
-                                    >
-                                        <Trash2
-                                            aria-hidden={true}
-                                            className="size-4"
-                                        />
-                                    </button>
-                                )}
+                                    {submitLabel}
+                                </StaffButton>
+                                {saveDraft}
                             </div>
-                        )}
-                        {canEdit && (
+                            <p
+                                className={cn(
+                                    '-mt-1 text-[13px]',
+                                    problem
+                                        ? 'font-semibold text-amber-800'
+                                        : 'text-quiet',
+                                )}
+                            >
+                                {problem ??
+                                    (isUpdate
+                                        ? 'The update replaces the job order. The status stays the same.'
+                                        : 'It asks you to confirm in a window first.')}
+                            </p>
+                        </>
+                    ) : (
+                        <p className="text-sm">
+                            {order.job_order?.by} submitted it on{' '}
+                            {order.job_order?.issued}. It changes again only if
+                            the client approves a revision that changes the
+                            order.
+                        </p>
+                    )}
+                </section>
+
+                <Panel
+                    boxed
+                    title="Job order file"
+                    className="max-lg:order-4"
+                    bodyClassName="flex flex-col gap-3 p-4 lg:px-5 lg:pb-5"
+                >
+                    {saved && (
+                        <SavedFile
+                            file={saved}
+                            onRemove={
+                                state === 'draft'
+                                    ? () =>
+                                          router.delete(destroy(reference), {
+                                              preserveScroll: true,
+                                          })
+                                    : undefined
+                            }
+                        />
+                    )}
+                    {canEdit && (!saved || isUpdate || data.file) && (
+                        <div
+                            className={cn(
+                                !data.file &&
+                                    'flex flex-col items-center gap-1.5 rounded-md border border-dashed border-neutral-400 px-4 py-6 text-center',
+                            )}
+                        >
+                            {!data.file && (
+                                <>
+                                    <Upload
+                                        aria-hidden={true}
+                                        className="size-5"
+                                    />
+                                    <p className="text-sm font-bold">
+                                        Upload the job order file
+                                    </p>
+                                    <p className="text-[13px] text-quiet">
+                                        Materials, sizes, finishes, cutting
+                                        details and site notes
+                                    </p>
+                                </>
+                            )}
                             <FileField
-                                label={
-                                    order.job_order?.file
-                                        ? 'Replace file'
-                                        : 'Upload file'
-                                }
+                                label="Choose file"
                                 file={data.file}
                                 onChange={(file) => setData('file', file)}
                                 error={errors.file}
+                                className={data.file ? undefined : 'mt-1.5'}
                             />
-                        )}
-                        <p className="text-[13px] text-quiet">
-                            Internal only. The client does not see the job
-                            order.
-                        </p>
-                    </Panel>
+                        </div>
+                    )}
+                    <p className="text-[13px] text-quiet">
+                        Internal only. The client does not see the job order.
+                    </p>
+                </Panel>
 
-                    <Panel boxed title="Site" bodyClassName="px-5 py-2">
-                        <dl className="divide-y divide-dashed divide-neutral-200 text-sm">
-                            <Row label="Address">
-                                {order.site.address ?? 'Picked up'}
-                            </Row>
-                            {order.site.landmark && (
-                                <Row label="Landmark">
-                                    {order.site.landmark}
-                                </Row>
-                            )}
-                            {order.site.contact && (
-                                <Row label="Contact">{order.site.contact}</Row>
-                            )}
-                            <Row label="How they get it">
-                                {order.site.method}
-                            </Row>
-                            {order.site.target_date && (
-                                <Row label="Target date">
-                                    {order.site.target_date}
-                                </Row>
-                            )}
-                            {order.site.preorder && (
-                                <Row label="Preorder arrives">
-                                    {order.site.preorder}
-                                </Row>
-                            )}
-                        </dl>
-                    </Panel>
-
-                    <section
-                        aria-labelledby="submit"
-                        className="flex flex-col gap-3 rounded-md border border-neutral-900 p-5 ring-1 ring-neutral-900"
-                    >
-                        <h2 id="submit" className="sr-only">
-                            {canEdit ? submitLabel : 'Submitted'}
-                        </h2>
-                        {canEdit ? (
-                            <>
-                                <p className="text-sm">
-                                    {isUpdate
-                                        ? `The update replaces the job order for ${order.revision}. The status stays the same.`
-                                        : `Submitting moves the inquiry to ${order.next.status}, for ${order.next.who}.`}
-                                </p>
-                                <div className="hidden flex-col gap-3 lg:flex">
-                                    <StaffButton
-                                        disabled={!canSubmit || form.processing}
-                                        onClick={() => save(true)}
-                                    >
-                                        {submitLabel}
-                                    </StaffButton>
-                                    {!isUpdate && (
-                                        <StaffButton
-                                            variant="outline"
-                                            disabled={form.processing}
-                                            onClick={() => save(false)}
-                                        >
-                                            Save draft
-                                        </StaffButton>
-                                    )}
-                                </div>
-                                {blocker && (
-                                    <p className="text-[13px] font-semibold text-amber-800">
-                                        {blocker}
-                                    </p>
-                                )}
-                            </>
-                        ) : (
-                            <p className="text-sm">
-                                {order.job_order?.by} submitted it on{' '}
-                                {order.job_order?.issued}. It changes again only
-                                if the client approves a revision that changes
-                                the order.
-                            </p>
-                        )}
-                    </section>
-                </div>
+                <Panel
+                    boxed
+                    title="Site"
+                    className="max-lg:order-5"
+                    bodyClassName="px-4 py-2 lg:px-5"
+                >
+                    <Rows
+                        rows={(
+                            [
+                                ['Address', site.address ?? 'Picked up'],
+                                ['Landmark', site.landmark],
+                                ['Contact', site.contact],
+                                ['How they get it', site.method],
+                                ['Target date', site.target_date],
+                                ['Preorder arrives', site.preorder],
+                            ] as [string, string | null][]
+                        ).filter((row): row is [string, string] => !!row[1])}
+                    />
+                </Panel>
             </div>
+
+            <LeaveWarning when={hasUnsaved} />
+
+            <Dialog open={isAsking} onOpenChange={setIsAsking}>
+                <DialogContent className={cn(dialogClass, sheetClass)}>
+                    <DialogTitle className={dialogTitleClass}>
+                        {isUpdate
+                            ? `Submit the update of ${number}?`
+                            : `Submit the job order for ${reference}?`}
+                    </DialogTitle>
+                    <DialogDescription className="text-sm text-neutral-700">
+                        After this, the job order changes only if the client
+                        approves a revision.
+                    </DialogDescription>
+                    <Rows
+                        rows={[
+                            ['Job order file', fileName ?? ''],
+                            ['Projects', String(order.projects.length)],
+                            ['Materials', materials],
+                            ['Target date', target],
+                        ]}
+                        className="rounded-md bg-neutral-100 px-3.5 py-1.5 [&_dd]:min-w-0 [&_dd]:break-words"
+                    />
+                    <p className="flex gap-2.5 text-sm">
+                        <ArrowRight
+                            aria-hidden={true}
+                            className="mt-0.5 size-4 shrink-0"
+                        />
+                        {isUpdate ? (
+                            <span>
+                                The update replaces the job order for{' '}
+                                {order.revision}. The status stays the same.
+                            </span>
+                        ) : (
+                            <span>
+                                The inquiry moves to{' '}
+                                <strong>{order.next.status}</strong>, for{' '}
+                                {order.next.who}.
+                            </span>
+                        )}
+                    </p>
+                    <DialogButtons
+                        confirm={submitLabel}
+                        disabled={!isReady}
+                        onConfirm={() => save(true)}
+                        onCancel={() => setIsAsking(false)}
+                    />
+                </DialogContent>
+            </Dialog>
 
             {canEdit && (
                 <ActionBar>
+                    {problem && (
+                        <p className="text-[13px] font-semibold text-amber-800">
+                            {problem}
+                        </p>
+                    )}
                     <StaffButton
                         size="bar"
-                        disabled={!canSubmit || form.processing}
-                        onClick={() => save(true)}
+                        disabled={!isReady}
+                        onClick={() => setIsAsking(true)}
                     >
                         {submitLabel}
                     </StaffButton>
-                    {!isUpdate && (
-                        <StaffButton
-                            size="bar"
-                            variant="outline"
-                            disabled={form.processing}
-                            onClick={() => save(false)}
-                        >
-                            Save draft
-                        </StaffButton>
-                    )}
+                    {saveDraft}
                 </ActionBar>
             )}
         </>
     );
 }
 
-/** A project, the lines to prepare for it, and their cutting notes. */
+/** Asks before a link or a closed tab loses what was not saved. */
+function LeaveWarning({ when }: { when: boolean }) {
+    const [goingTo, setGoingTo] = useState<URL | null>(null);
+    const isLeaving = useRef(false);
+
+    useEffect(() => {
+        if (!when) {
+            return;
+        }
+
+        const stopListening = router.on('before', ({ detail: { visit } }) => {
+            // Saving, and the page refreshing itself, keep what was typed.
+            if (
+                isLeaving.current ||
+                visit.method !== 'get' ||
+                visit.prefetch ||
+                visit.preserveState === true
+            ) {
+                return;
+            }
+
+            setGoingTo(visit.url);
+
+            return false;
+        });
+        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', warn);
+
+        return () => {
+            stopListening();
+            window.removeEventListener('beforeunload', warn);
+        };
+    }, [when]);
+
+    return (
+        <Dialog
+            open={goingTo !== null}
+            onOpenChange={(open) => !open && setGoingTo(null)}
+        >
+            <DialogContent className={cn(dialogClass, sheetClass)}>
+                <DialogTitle className={dialogTitleClass}>
+                    Leave without saving?
+                </DialogTitle>
+                <DialogDescription className="text-sm text-neutral-700">
+                    The notes or file you added to this job order are not saved.
+                    They will be lost.
+                </DialogDescription>
+                <DialogButtons
+                    confirm="Leave without saving"
+                    disabled={false}
+                    onConfirm={() => {
+                        if (goingTo) {
+                            isLeaving.current = true;
+                            router.visit(goingTo, {
+                                // It may not have opened.
+                                onFinish: () => (isLeaving.current = false),
+                            });
+                            setGoingTo(null);
+                        }
+                    }}
+                    onCancel={() => setGoingTo(null)}
+                />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** The file on the job order. Only a draft can lose it. */
+function SavedFile({
+    file,
+    onRemove,
+}: {
+    file: JobOrderFile;
+    onRemove?: () => void;
+}) {
+    return (
+        <div className="flex items-center gap-3 rounded-md border border-neutral-200 py-1.5 pr-1.5 pl-3.5">
+            <FileText aria-hidden={true} className="size-[18px] shrink-0" />
+            <a
+                href={file.url}
+                target="_blank"
+                rel="noreferrer"
+                className="min-w-0 flex-1 py-1"
+            >
+                <span className="block truncate text-sm font-semibold underline-offset-4 hover:underline">
+                    {file.name}
+                </span>
+                <span className="block text-[13px] text-quiet">
+                    {file.size}, added {file.added}
+                </span>
+            </a>
+            {onRemove && (
+                <button
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={onRemove}
+                    className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-neutral-100"
+                >
+                    <X aria-hidden={true} className="size-4" />
+                </button>
+            )}
+        </div>
+    );
+}
+
+/** A project, the lines to prepare for it, and the notes of each. */
 function ProjectCard({
     project,
     canEdit,
@@ -359,19 +654,17 @@ function ProjectCard({
     errors: Record<string, string>;
     onNote: (id: number, note: string) => void;
 }) {
-    const single = project.lines.length === 1;
-
     return (
         <section
             aria-label={project.name}
-            className="rounded-md border border-neutral-200"
+            className="divide-y divide-neutral-200 rounded-md border border-neutral-200 max-lg:order-3"
         >
-            <header className="flex items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-4 py-3 lg:bg-white lg:px-5 lg:py-4">
-                <ProjectPhoto src={project.photo} className="size-10" />
+            <header className="flex items-center gap-3 px-4 py-3.5 lg:px-5">
+                <ProjectPhoto src={project.photo} className="size-12" />
                 <div className="min-w-0">
-                    <h2 className="truncate font-semibold lg:text-lg">
+                    <h3 className="truncate font-sans text-base font-semibold">
                         {project.name}
-                    </h2>
+                    </h3>
                     {project.service && (
                         <p className="truncate text-[13px] text-quiet">
                             {project.service}
@@ -379,38 +672,27 @@ function ProjectCard({
                     )}
                 </div>
             </header>
+            {project.lines.map((line) => {
+                const id = `note-${line.id}`;
+                const label =
+                    project.lines.length === 1
+                        ? 'Cutting and site notes'
+                        : `Cutting and site notes, ${line.name}`;
 
-            <table className="hidden w-full table-fixed border-collapse lg:table">
-                <thead>
-                    <tr className="border-b border-neutral-200">
-                        <th scope="col" className={cn(thClass, 'w-[34%] pl-5')}>
-                            Material
-                        </th>
-                        <th scope="col" className={thClass}>
-                            Details
-                        </th>
-                        <th
-                            scope="col"
-                            className={cn(thClass, 'w-[16%] text-right')}
-                        >
-                            Qty
-                        </th>
-                        <th scope="col" className={cn(thClass, 'w-[22%] pr-5')}>
-                            Stock
-                        </th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200">
-                    {project.lines.map((line) => (
-                        <tr key={line.id}>
-                            <td className="py-3 pr-3 pl-5 font-semibold">
-                                {line.name}
-                            </td>
-                            <td className="p-3 text-quiet">
-                                {line.details ?? '—'}
-                            </td>
-                            <td className="p-3 text-right">{line.quantity}</td>
-                            <td className="py-3 pr-5 pl-3">
+                return (
+                    <div key={line.id} className="divide-y divide-neutral-200">
+                        <div className="flex items-start justify-between gap-4 px-4 py-3.5 lg:px-5">
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold">
+                                    {line.name}
+                                </p>
+                                <p className="text-[13px] text-quiet">
+                                    {[line.details, line.quantity]
+                                        .filter(Boolean)
+                                        .join(', ')}
+                                </p>
+                            </div>
+                            <div className="shrink-0 text-right">
                                 <Badge
                                     label={line.stock.label}
                                     tone={line.stock.tone}
@@ -420,53 +702,14 @@ function ProjectCard({
                                         {line.stock.note}
                                     </span>
                                 )}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-
-            <ul className="divide-y divide-neutral-200 lg:hidden">
-                {project.lines.map((line) => (
-                    <li
-                        key={line.id}
-                        className="flex items-start justify-between gap-3 p-4"
-                    >
-                        <div className="min-w-0">
-                            <p className="font-semibold">{line.name}</p>
-                            <p className="text-[13px] text-quiet">
-                                {[line.details, line.quantity]
-                                    .filter(Boolean)
-                                    .join(', ')}
-                            </p>
-                            {line.stock.note && (
-                                <p className="text-[13px] text-quiet">
-                                    {line.stock.note}
-                                </p>
-                            )}
+                            </div>
                         </div>
-                        <Badge
-                            label={line.stock.label}
-                            tone={line.stock.tone}
-                        />
-                    </li>
-                ))}
-            </ul>
-
-            <div className="flex flex-col gap-4 border-t border-neutral-200 p-4 lg:px-5">
-                {project.lines.map((line) => {
-                    const id = `note-${line.id}`;
-                    const label = single
-                        ? 'Cutting and site notes'
-                        : `Cutting notes, ${line.name}`;
-
-                    return (
-                        <div key={line.id} className="flex flex-col gap-1.5">
-                            <label htmlFor={id} className={labelClass}>
-                                {label}
-                            </label>
+                        <div className="flex flex-col gap-1.5 px-4 pt-3.5 pb-4 lg:px-5">
                             {canEdit ? (
                                 <>
+                                    <label htmlFor={id} className={labelClass}>
+                                        {label}
+                                    </label>
                                     <textarea
                                         id={id}
                                         rows={3}
@@ -476,33 +719,79 @@ function ProjectCard({
                                         onChange={(event) =>
                                             onNote(line.id, event.target.value)
                                         }
-                                        className={textareaClass}
+                                        className={cn(inputClass, 'resize-y')}
                                     />
                                     <FieldError
                                         message={errors[`notes.${line.id}`]}
                                     />
                                 </>
                             ) : (
-                                <p
-                                    id={id}
-                                    className="text-sm whitespace-pre-line"
-                                >
-                                    {line.note ?? 'No notes.'}
-                                </p>
+                                <>
+                                    <p className={labelClass}>{label}</p>
+                                    <p className="text-sm whitespace-pre-line">
+                                        {line.note ?? 'No notes.'}
+                                    </p>
+                                </>
                             )}
                         </div>
-                    );
-                })}
-            </div>
+                    </div>
+                );
+            })}
         </section>
     );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** What the job order is made from: the approved quotation and what the client sent. */
+function OrderFiles({ files }: { files: JobOrderPage['files'] }) {
     return (
-        <div className="flex justify-between gap-4 py-3">
-            <dt className="shrink-0 text-quiet">{label}</dt>
-            <dd className="text-right font-semibold">{children}</dd>
-        </div>
+        <Panel
+            boxed
+            title="Files for this order"
+            className="max-lg:order-6"
+            aside={`${files.length} ${files.length === 1 ? 'file' : 'files'}`}
+        >
+            {files.length === 0 ? (
+                <EmptyRow>This order has no files.</EmptyRow>
+            ) : (
+                <ul className="divide-y divide-neutral-200">
+                    {files.map((file) => {
+                        const Icon = file.is_image ? ImageIcon : FileText;
+
+                        return (
+                            <li
+                                key={file.id}
+                                className="flex items-center gap-3.5 px-4 py-3 lg:px-5"
+                            >
+                                <Icon
+                                    aria-hidden={true}
+                                    className="size-5 shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-semibold">
+                                        {file.name}
+                                    </p>
+                                    <p className="text-[13px] text-quiet">
+                                        {file.about}, {file.size}
+                                    </p>
+                                </div>
+                                <a
+                                    href={file.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    aria-label={`Open ${file.name}`}
+                                    className="shrink-0 py-3 text-sm font-semibold underline underline-offset-4"
+                                >
+                                    Open
+                                </a>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </Panel>
     );
 }
+
+JobOrderScreen.layout = {
+    breadcrumbs: [{ title: 'Job orders', href: jobOrders() }],
+};

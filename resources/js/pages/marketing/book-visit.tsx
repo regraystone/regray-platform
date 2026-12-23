@@ -1,17 +1,15 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ChevronLeft } from 'lucide-react';
+import { BookVisitFields } from '@/components/staff/book-visit-fields';
 import { ClientChoice } from '@/components/staff/client-choice';
 import { ClosedDays } from '@/components/staff/closed-days';
 import {
     ActionBar,
-    Field,
-    inputClass,
     PageHead,
     Panel,
     StaffButton,
     staffButton,
 } from '@/components/staff/ui';
-import { VisitTimeFields } from '@/components/staff/visit-time-fields';
 import { visits } from '@/routes/marketing';
 import { create, store } from '@/routes/marketing/visits';
 import type { ClosedDay, Option } from '@/types/marketing';
@@ -114,39 +112,16 @@ function VisitForm({
                 title="The visit"
                 bodyClassName="flex flex-col gap-4 p-4 lg:p-5"
             >
-                <VisitTimeFields
-                    date={form.data.date}
-                    time={form.data.time}
+                <BookVisitFields
+                    data={form.data}
+                    errors={form.errors}
                     times={times}
                     today={today}
-                    errors={form.errors}
+                    hasAccount={client.has_account}
                     onChange={(changes) =>
                         form.setData((data) => ({ ...data, ...changes }))
                     }
                 />
-                <Field
-                    id="notes"
-                    label="What they want to see"
-                    optional
-                    error={form.errors.notes}
-                >
-                    <textarea
-                        id="notes"
-                        rows={3}
-                        maxLength={1000}
-                        value={form.data.notes}
-                        onChange={(event) =>
-                            form.setData('notes', event.target.value)
-                        }
-                        className={inputClass}
-                    />
-                </Field>
-                <p className="text-[13px] text-quiet">
-                    A visit takes one hour. Next, you pick the sales person who
-                    will meet them.
-                    {!client.has_account &&
-                        ' They have no account, so tell them the time yourself.'}
-                </p>
                 <StaffButton
                     type="submit"
                     disabled={form.processing}

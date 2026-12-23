@@ -23,6 +23,10 @@ export type TabHref = (tab: InquiryTab) => InertiaLinkProps['href'];
 
 const LATEST = 4;
 
+/** A link or button at the right of a box's title. */
+export const asideClass =
+    'inline-flex min-h-11 items-center text-[13px] font-semibold text-neutral-950 underline underline-offset-4';
+
 export function EmptyBox({ children }: { children: ReactNode }) {
     return (
         <div className="rounded-md border border-neutral-200">
@@ -38,6 +42,7 @@ export function InquiryOverview({
     history,
     tabHref,
     addNote,
+    noteAction,
     money,
 }: {
     inquiry: InquiryDetail;
@@ -46,6 +51,8 @@ export function InquiryOverview({
     tabHref: TabHref;
     /** Where a new note goes, for who can add one. */
     addNote?: { url: string; method: 'post' };
+    /** The button that opens a window for a new note, instead of addNote. */
+    noteAction?: ReactNode;
     /** What was asked and paid, at the top of the side. */
     money?: ReactNode;
 }) {
@@ -236,10 +243,11 @@ export function InquiryOverview({
                         ))}
                     </ul>
                 </Panel>
-                {(addNote || inquiry.notes.length > 0) && (
+                {(addNote || noteAction || inquiry.notes.length > 0) && (
                     <Panel
                         boxed
                         title="Notes"
+                        aside={noteAction}
                         className="max-lg:order-1"
                         bodyClassName="p-5"
                     >
@@ -326,11 +334,7 @@ function TabLink({
     children: ReactNode;
 }) {
     return (
-        <Link
-            href={href}
-            preserveScroll
-            className="inline-flex min-h-11 items-center text-[13px] font-semibold text-neutral-950 underline underline-offset-4"
-        >
+        <Link href={href} preserveScroll className={asideClass}>
             {children}
         </Link>
     );

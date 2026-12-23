@@ -1,0 +1,147 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T06:40:00Z"
+ },
+ "title": "Marketing: the inquiry page",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1613,
+   "title": "1. A new inquiry of your lead",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Qualified.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1809,
+   "title": "2. After you qualified it",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Qualify.dc.html": {
+   "x": 0,
+   "y": 1929,
+   "w": 720,
+   "h": 560,
+   "title": "Window: Qualify",
+   "is_interactive": true
+  },
+  "MarkLost.dc.html": {
+   "x": 800,
+   "y": 1929,
+   "w": 720,
+   "h": 460,
+   "title": "Window: Mark as lost",
+   "is_interactive": true
+  },
+  "BookVisit.dc.html": {
+   "x": 1600,
+   "y": 1929,
+   "w": 720,
+   "h": 620,
+   "title": "Window: Book a visit",
+   "is_interactive": true
+  },
+  "AddNote.dc.html": {
+   "x": 2400,
+   "y": 1929,
+   "w": 720,
+   "h": 420,
+   "title": "Window: Add a note",
+   "is_interactive": true
+  },
+  "Unclaimed.dc.html": {
+   "x": 0,
+   "y": 2669,
+   "w": 1440,
+   "h": 1365,
+   "title": "3. Nobody claimed the lead yet",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Lost.dc.html": {
+   "x": 1520,
+   "y": 2669,
+   "w": 1440,
+   "h": 1610,
+   "title": "4. Marked as lost",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneNew.dc.html": {
+   "x": 0,
+   "y": 4399,
+   "w": 390,
+   "h": 2856,
+   "title": "Phone: a new inquiry",
+   "is_interactive": true
+  },
+  "PhoneQualify.dc.html": {
+   "x": 470,
+   "y": 4399,
+   "w": 390,
+   "h": 844,
+   "title": "Phone window: Qualify",
+   "is_interactive": true
+  },
+  "PhoneMarkLost.dc.html": {
+   "x": 940,
+   "y": 4399,
+   "w": 390,
+   "h": 844,
+   "title": "Phone window: Mark as lost",
+   "is_interactive": true
+  },
+  "PhoneBookVisit.dc.html": {
+   "x": 1410,
+   "y": 4399,
+   "w": 390,
+   "h": 844,
+   "title": "Phone window: Book a visit",
+   "is_interactive": true
+  },
+  "PhoneAddNote.dc.html": {
+   "x": 1880,
+   "y": 4399,
+   "w": 390,
+   "h": 844,
+   "title": "Phone window: Add a note",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Qualified.dc.html",
+  "Qualify.dc.html",
+  "MarkLost.dc.html",
+  "BookVisit.dc.html",
+  "AddNote.dc.html",
+  "Unclaimed.dc.html",
+  "Lost.dc.html",
+  "PhoneNew.dc.html",
+  "PhoneQualify.dc.html",
+  "PhoneMarkLost.dc.html",
+  "PhoneBookVisit.dc.html",
+  "PhoneAddNote.dc.html"
+ ],
+ "notes": {
+  "t": {
+   "x": 0,
+   "y": -300,
+   "kind": "title1",
+   "maxW": 2960,
+   "text": "Marketing: the inquiry page"
+  }
+ },
+ "designSystems": []
+}

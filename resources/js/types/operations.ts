@@ -29,7 +29,10 @@ export type JobOrderPage = {
     title: string;
     client: string;
     status: StatusBadge;
-    approved: string | null;
+    approved_by: string | null;
+    /** How long it has waited: "3 days". */
+    waiting: string | null;
+    badge: StatusBadge;
     note: string | null;
     state: JobOrderState;
     revision: string | null;
@@ -41,6 +44,8 @@ export type JobOrderPage = {
         file: JobOrderFile | null;
     } | null;
     projects: JobOrderProject[];
+    /** The approved quotation and what the client sent. */
+    files: (PrivateFile & { about: string })[];
     site: {
         address: string | null;
         landmark: string | null;
@@ -51,16 +56,4 @@ export type JobOrderPage = {
     };
     next: { status: string; who: string };
     blocker: string | null;
-};
-
-export type JobOrderRow = {
-    reference: string;
-    title: string;
-    client: string;
-    number: string | null;
-    status: StatusBadge;
-    state: StatusBadge;
-    checked: { by: string; when: string } | null;
-    issued: string | null;
-    action: 'Create' | 'Continue' | 'Update' | 'Open';
 };

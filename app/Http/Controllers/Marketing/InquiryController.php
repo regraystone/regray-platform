@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Presenters\InquiryForm;
 use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\LeadPresenter;
+use App\Http\Presenters\OwnerInquiryPresenter;
 use App\Http\Presenters\SalesInquiryPresenter;
 use App\Http\Requests\Marketing\QualifyInquiryRequest;
 use App\Http\Requests\Marketing\StoreInquiryRequest;
@@ -20,6 +21,7 @@ use App\Models\Lead;
 use App\Models\User;
 use App\Queries\InquiryHistory;
 use App\Queries\MarketingWork;
+use App\Queries\SalesWork;
 use App\Queries\StaffPicker;
 use App\Services\InquiryService;
 use App\Services\LeadService;
@@ -74,16 +76,19 @@ class InquiryController extends Controller
     {
         Gate::authorize('view', $inquiry);
 
-        $inquiry->load([...InquiryPresenter::DETAIL, 'quotations.response', 'siteVisits']);
+        $inquiry->load([...InquiryPresenter::DETAIL, ...SalesWork::STEP, ...SalesInquiryPresenter::MORE]);
 
         return Inertia::render('marketing/inquiry', [
+            'tab' => SalesInquiryPresenter::tab($request->query('tab')),
             'inquiry' => InquiryPresenter::detail($inquiry),
+            'progress' => OwnerInquiryPresenter::progress($inquiry, forOwner: false),
             'mine' => $request->user()->can('update', $inquiry),
             'canEdit' => $request->user()->can('edit', $inquiry),
             'history' => $history->of($inquiry),
             'histories' => InquiryHistory::KINDS,
             'salesPeople' => $staff->withOpenInquiries(Role::Sales),
             'draftsmen' => $staff->withOpenInquiries(Role::Draftsman),
+            'booking' => VisitController::times(),
         ]);
     }
 

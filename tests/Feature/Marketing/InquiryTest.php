@@ -174,3 +174,30 @@ test('the map’s place names fill in the city and barangay', function () {
 
     $this->getJson(route('staff.places.cities', ['q' => 'city of mak']))->assertJsonCount(1)->assertJsonPath('0.name', 'City of Makati');
 });
+
+test('an inquiry opens with its progress, and what its windows need', function () {
+    $inquiry = inquiryOf(leadOf($this->bea, 'Elena Cruz', phone: '09175550119'));
+    $open = fn (array $query = []) => $this->actingAs($this->bea)->get(route('marketing.inquiries.show', [$inquiry, ...$query]));
+
+    $open()->assertInertia(fn (Assert $page) => $page
+        ->where('tab', 'overview')->where('mine', true)->where('canEdit', true)->where('inquiry.can_qualify', true)
+        ->has('progress.facts', 4)->has('booking.times')->has('booking.closed')
+        ->where('progress.steps.0', ['label' => 'Qualified', 'who' => 'Bea Navarro, Marketing', 'when' => 'Now', 'state' => 'current']));
+    $open(['tab' => 'projects'])->assertInertia(fn (Assert $page) => $page->where('tab', 'projects'));
+
+    app(LeadService::class)->markLost($inquiry, $this->bea, 'No reply.');
+
+    // A lost inquiry was never qualified.
+    $open()->assertInertia(fn (Assert $page) => $page
+        ->where('inquiry.can_qualify', false)->where('inquiry.lost_reason', 'No reply.')->where('canEdit', false)
+        ->where('progress.steps.0.state', 'locked'));
+});
+
+test('an unclaimed inquiry opens for all Marketing, to claim only', function () {
+    $inquiry = inquiryOf(leadOf(null, 'Mira Castillo', phone: '09175550122'));
+
+    $this->actingAs($this->bea)->get(route('marketing.inquiries.show', $inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('mine', false)->where('canEdit', false)->where('inquiry.lead.owner', null)
+        ->where('progress.steps.0.who', 'Marketing'));
+    $this->actingAs(staff(Role::Sales))->get(route('marketing.inquiries.show', $inquiry))->assertForbidden();
+});

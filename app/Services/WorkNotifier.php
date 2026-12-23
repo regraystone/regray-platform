@@ -78,6 +78,7 @@ class WorkNotifier
     public function inquiryCancelled(Inquiry $inquiry, ?User $by): void
     {
         $this->tell([$inquiry->client->lead?->owner, ...$this->team($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}.", $by);
+        $this->tell($this->operationsOf($inquiry), $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}. It needs no more work.", $by);
 
         // The reason is the staff's own and the client never sees it.
         $this->tellClient($inquiry, $by, 'inquiry.cancelled', 'Your inquiry was cancelled', "{$inquiry->reference}, {$inquiry->title()}.");
@@ -193,10 +194,11 @@ class WorkNotifier
      * A revision the client approved changed what to prepare.
      *
      * @param  list<string>  $changes
+     * @param  bool  $lostFile  Whether the file of its draft came off.
      */
-    public function jobOrderChanged(Inquiry $inquiry, JobOrder $jobOrder, Quotation $quotation, array $changes): void
+    public function jobOrderChanged(Inquiry $inquiry, JobOrder $jobOrder, Quotation $quotation, array $changes, bool $lostFile): void
     {
-        $this->tell($this->operations(), $inquiry, 'job_order.changed', "Update {$jobOrder->number}: {$inquiry->client->full_name} approved {$quotation->name()}", implode('. ', $changes).'.');
+        $this->tell($this->operations(), $inquiry, 'job_order.changed', "Update {$jobOrder->number}: {$inquiry->client->full_name} approved {$quotation->name()}", implode('. ', $changes).'.'.($lostFile ? ' The file was taken off the draft. Upload one with these changes.' : ''));
     }
 
     /** The client always gets this by email, with the billing statement. */
@@ -259,6 +261,9 @@ class WorkNotifier
             subject: "refund:{$refund->id}",
             alwaysMail: true,
         ));
+
+        // The work waits for the owner's decision.
+        $this->tell($this->operationsOf($inquiry), $inquiry, 'refund.requested', "Stop work on {$inquiry->reference}", "{$by->name} asked to cancel it and refund {$inquiry->client->full_name}. Wait for the owner's decision.", $by);
     }
 
     public function refundDecided(Refund $refund, User $by, RefundDecision $decision, ?string $reason): void
@@ -267,7 +272,7 @@ class WorkNotifier
         $amount = Money::pesos($refund->amount);
 
         if ($decision === RefundDecision::Declined) {
-            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting()], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->operationsOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
             // The reason is the staff's own and the client never sees it.
             $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.", alwaysMail: true);
 
@@ -441,6 +446,16 @@ class WorkNotifier
     public function installation(): Collection
     {
         return User::role(Role::InstallationCoordinator->value)->active()->get();
+    }
+
+    /**
+     * The Operations Coordinators, once the inquiry has reached them.
+     *
+     * @return Collection<int, User>
+     */
+    private function operationsOf(Inquiry $inquiry): Collection
+    {
+        return $inquiry->statusHistory()->where('status', InquiryStatus::ForJobOrder)->exists() ? $this->operations() : new Collection;
     }
 
     /** The page of an inquiry that this person can open. */
