@@ -7,7 +7,6 @@ use App\Enums\QuotationState;
 use App\Enums\Role;
 use App\Exceptions\ActionBlocked;
 use App\Notifications\WorkNotice;
-use App\Services\PrivateFiles;
 use App\Services\QuotationService;
 use App\Support\LocalTime;
 use App\Support\Money;
@@ -208,23 +207,12 @@ test('a finished file can be sent instead, with its total', function () {
     expect($quotation->total)->toBe('98000.00')->and($quotation->letters->sole()->original_name)->toBe('final.pdf');
 });
 
-test('drawings and letters open only for those on the inquiry', function () {
-    $quotation = $this->quotations->open($this->inquiry, $this->paolo);
-    $this->actingAs($this->paolo)->post(route('sales.quotations.drawings.store', [$this->inquiry, 1]), ['files' => [UploadedFile::fake()->create('plan.pdf', 20, 'application/pdf')]])->assertSessionHasNoErrors();
-    $drawing = $quotation->drawings()->sole();
-    $url = PrivateFiles::present($drawing)['url'];
+test('the letter opens only for those on the inquiry', function () {
+    $this->quotations->open($this->inquiry, $this->paolo);
+    $this->actingAs($this->paolo)->get(route('sales.quotations.letter', [$this->inquiry, 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
-    $this->get($url)->assertOk();
-    $this->get(route('sales.quotations.letter', [$this->inquiry, 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-
-    $stranger = staff(Role::Sales);
-    $this->actingAs($stranger)->get($url)->assertForbidden();
-    $this->get(route('sales.quotations.letter', [$this->inquiry, 1]))->assertForbidden();
+    $this->actingAs(staff(Role::Sales))->get(route('sales.quotations.letter', [$this->inquiry, 1]))->assertForbidden();
     $this->get(route('sales.quotations.edit', [$this->inquiry, 1]))->assertForbidden();
-    $this->delete(route('sales.quotations.drawings.destroy', [$this->inquiry, 1, $drawing]))->assertForbidden();
-
-    $this->actingAs($this->paolo)->delete(route('sales.quotations.drawings.destroy', [$this->inquiry, 1, $drawing]));
-    expect($quotation->drawings()->count())->toBe(0);
 });
 
 test('a line cannot point to a project of another inquiry', function () {

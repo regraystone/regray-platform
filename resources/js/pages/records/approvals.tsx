@@ -1,47 +1,47 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, setLayoutProps, useForm, usePage } from '@inertiajs/react';
 import { FileText, Paperclip } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import {
+    decisionBox,
+    decisionGrid,
+    DialogButtons,
+    NextInLine,
+    NextWaiting,
+    Rows,
+    sheetClass,
+    WaitingCount,
+    WaitingQueue,
+} from '@/components/staff/decision-parts';
 import { FileField } from '@/components/staff/file-field';
-import { Select } from '@/components/staff/select';
+import { ProjectPhoto } from '@/components/staff/project-photo';
 import {
     ActionBar,
     Badge,
+    dialogClass,
+    dialogTitleClass,
     EmptyRow,
     Field,
+    FieldError,
     inputClass,
     labelClass,
     PageHead,
     Panel,
     StaffButton,
+    staffButton,
     thClass,
 } from '@/components/staff/ui';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { approvals } from '@/routes/records';
 import { store } from '@/routes/records/approvals';
-import type { StatusBadge } from '@/types/marketing';
-
-type Waiting = { reference: string; client: string; what: string };
-
-type Inquiry = {
-    reference: string;
-    title: string;
-    client: string;
-    status: StatusBadge;
-    photo: string | null;
-    sales: string | null;
-};
-
-type Option = {
-    key: string;
-    label: string;
-    title: string;
-    summary: { label: string; value: string; strong?: boolean }[];
-    checks: { title: string; detail: string }[];
-    after: string;
-    history: string;
-    files: { id: number; name: string; size: string; url: string }[];
-    since: string | null;
-};
+import type { WaitingItem } from '@/types/marketing';
+import type { OpenAnswer } from '@/types/records';
 
 type Recorded = {
     key: string;
@@ -52,76 +52,67 @@ type Recorded = {
 };
 
 type Props = {
-    waiting: Waiting[];
-    inquiry: Inquiry | null;
-    options: Option[];
+    waiting: WaitingItem[];
+    open: OpenAnswer | null;
     recorded: Recorded[];
     now: { date: string; time: string };
 };
 
 /** Where a yes given outside the app, by a client with no account, is recorded with its proof. */
-export default function Approvals({
-    waiting,
-    inquiry,
-    options,
-    recorded,
-    now,
-}: Props) {
+export default function Approvals({ waiting, open, recorded, now }: Props) {
+    const reference = open?.reference;
+    const url = open?.url;
+
+    useEffect(() => {
+        setLayoutProps({
+            breadcrumbs: [
+                { title: 'Record approval', href: approvals() },
+                ...(reference && url ? [{ title: reference, href: url }] : []),
+            ],
+        });
+    }, [reference, url]);
+
     return (
         <>
             <Head title="Record approval" />
-            <PageHead title="Record approval">
-                For a client who said yes by phone or on paper. You record their
-                decision, and you need proof.
+            <PageHead
+                title="Record approval"
+                badge={<WaitingCount count={waiting.length} />}
+                action={
+                    <NextWaiting
+                        items={waiting}
+                        url={url}
+                        label="Next approval"
+                    />
+                }
+                keepAction
+            >
+                <span className="max-lg:hidden">
+                    For a client who said yes by phone or on paper. You record
+                    their decision, and you need proof.
+                </span>
             </PageHead>
 
-            {waiting.length > 1 && (
-                <nav
-                    aria-label="Waiting to be recorded"
-                    className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:mt-0 lg:mb-6 lg:flex-wrap lg:px-0"
-                >
-                    {waiting.map((row) => (
-                        <Link
-                            key={row.reference}
-                            href={approvals({
-                                query: { inquiry: row.reference },
-                            })}
-                            preserveScroll
-                            aria-current={
-                                row.reference === inquiry?.reference
-                                    ? 'page'
-                                    : undefined
-                            }
-                            className={cn(
-                                'flex min-h-11 shrink-0 flex-col justify-center rounded-md border px-3.5 py-2 text-left text-sm',
-                                row.reference === inquiry?.reference
-                                    ? 'border-neutral-900 bg-neutral-900 text-neutral-50'
-                                    : 'border-neutral-300 bg-white hover:bg-neutral-100',
-                            )}
-                        >
-                            <span className="font-semibold">
-                                {row.client}, {row.reference}
-                            </span>
-                            <span className="text-[13px] opacity-80">
-                                {row.what}
-                            </span>
-                        </Link>
-                    ))}
-                </nav>
-            )}
-
-            {inquiry && options.length > 0 ? (
-                <RecordForm
-                    // A new form for each inquiry.
-                    key={inquiry.reference}
-                    inquiry={inquiry}
-                    options={options}
-                    now={now}
-                    waiting={waiting.length}
-                    recorded={<RecordedBefore recorded={recorded} />}
-                />
+            {open ? (
+                <div className={decisionGrid}>
+                    <WaitingQueue items={waiting} url={url} />
+                    <Answer
+                        // A new form for each answer.
+                        key={open.key}
+                        answer={open}
+                        now={now}
+                        next={
+                            <NextInLine
+                                items={waiting}
+                                url={url}
+                                className="max-lg:order-5"
+                            />
+                        }
+                        recorded={<RecordedBefore recorded={recorded} />}
+                    />
+                </div>
             ) : (
-                <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+                <div className="flex flex-col gap-6">
                     <div className="rounded-md border border-neutral-200">
                         <EmptyRow>
                             Nothing waits to be recorded. A quotation or site
@@ -136,21 +127,22 @@ export default function Approvals({
     );
 }
 
-function RecordForm({
-    inquiry,
-    options,
+/** One answer: what the proof has to match, and the window that records it. */
+function Answer({
+    answer,
     now,
-    waiting,
+    next,
     recorded,
 }: {
-    inquiry: Inquiry;
-    options: Option[];
+    answer: OpenAnswer;
     now: Props['now'];
-    waiting: number;
-    /** Under the form on a wide screen, and last on a phone. */
+    /** On a phone, above what was recorded before. */
+    next: ReactNode;
     recorded: ReactNode;
 }) {
     const { auth } = usePage().props;
+    const { project, total } = answer;
+    const [isAsking, setIsAsking] = useState(false);
     const form = useForm<{
         item: string;
         date: string;
@@ -158,79 +150,170 @@ function RecordForm({
         proof: File | null;
         checks: string[];
     }>({
-        item: options[0].key,
+        item: answer.key,
         date: now.date,
         time: now.time,
         proof: null,
         checks: [],
     });
     const { data, setData, errors } = form;
-    const option = options.find((one) => one.key === data.item) ?? options[0];
-    const isReady = !!data.proof && data.checks.length === option.checks.length;
+    const isReady = !!data.proof && data.checks.length === answer.checks.length;
     const at = when(data.date, data.time);
 
-    const submit = () =>
-        form.submit(store(), {
-            preserveScroll: true,
-            onSuccess: () => form.reset(),
-        });
+    const letter = answer.letter && (
+        <a
+            href={answer.letter}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={staffButton({
+                variant: 'outline',
+                size: 'tap',
+                className: 'shrink-0',
+            })}
+        >
+            <FileText aria-hidden={true} className="size-4" />
+            View quotation
+        </a>
+    );
 
     return (
-        <div className="mt-6 grid gap-6 pb-28 lg:mt-0 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:pb-0">
-            <div className="flex min-w-0 flex-col gap-6">
+        <>
+            <div className="flex min-w-0 flex-col gap-5 max-lg:contents">
+                <section
+                    aria-labelledby="answer-title"
+                    className="flex flex-col items-start justify-between gap-4 border-b border-neutral-200 pb-5 max-lg:order-1 lg:flex-row"
+                >
+                    <div className="min-w-0 flex-1">
+                        <Badge label={answer.kind} tone="violet" />
+                        <h2
+                            id="answer-title"
+                            className="mt-2.5 text-xl leading-tight font-bold tracking-[-0.03em] lg:text-[22px]"
+                        >
+                            {answer.title}
+                        </h2>
+                        <p className="mt-0.5 text-sm text-quiet">
+                            For {answer.client}
+                            {answer.by && ` · by ${answer.by}`}
+                            {answer.sent && (
+                                <span className="max-lg:hidden">
+                                    {' '}
+                                    · {answer.sent}
+                                </span>
+                            )}
+                            {answer.waiting && ` · waiting ${answer.waiting}`}
+                        </p>
+                    </div>
+                    {letter}
+                </section>
+
                 <Panel
                     boxed
-                    title={`${inquiry.client}, ${inquiry.reference}`}
-                    bodyClassName="flex flex-col gap-5 p-4 lg:p-5"
+                    title={project.count === 1 ? 'Project' : 'Projects'}
+                    aside={`${project.count} ${project.count === 1 ? 'project' : 'projects'}`}
+                    className="max-lg:order-3"
+                    bodyClassName="flex items-center gap-3.5 px-4 py-3.5 lg:px-5"
                 >
-                    <div className="flex items-center gap-4">
-                        {inquiry.photo ? (
-                            <img
-                                src={inquiry.photo}
-                                alt=""
-                                className="size-[72px] shrink-0 rounded-md object-cover"
-                            />
-                        ) : (
-                            <span
-                                aria-hidden={true}
-                                className="size-[72px] shrink-0 rounded-md bg-neutral-100"
-                            />
-                        )}
-                        <div className="min-w-0 flex-1">
-                            <p className="font-semibold">{inquiry.title}</p>
-                            <p className="text-[13px] text-quiet">
-                                This client has no account.
-                                {inquiry.sales && ` Sales: ${inquiry.sales}.`}
-                            </p>
-                        </div>
-                        <Badge {...inquiry.status} />
+                    <ProjectPhoto src={project.photo} className="size-12" />
+                    <div className="min-w-0 flex-1">
+                        <p className="font-semibold">{project.title}</p>
+                        <p className="text-[13px] text-quiet">
+                            This client has no account.
+                            {project.sales && ` Sales: ${project.sales}.`}
+                        </p>
                     </div>
+                    <Badge {...project.status} />
+                </Panel>
 
-                    <Field
-                        id="item"
-                        label="What did they approve?"
-                        error={errors.item}
+                {answer.files.length > 0 && (
+                    <Panel
+                        boxed
+                        title="Compare the proof with"
+                        aside={`${answer.files.length} ${answer.files.length === 1 ? 'file' : 'files'}`}
+                        className="max-lg:order-4"
+                        bodyClassName="p-4 lg:px-5"
                     >
-                        <Select
-                            id="item"
-                            value={data.item}
-                            onChange={(event) => {
-                                setData((old) => ({
-                                    ...old,
-                                    item: event.target.value,
-                                    checks: [],
-                                }));
-                            }}
-                        >
-                            {options.map((one) => (
-                                <option key={one.key} value={one.key}>
-                                    {one.label}
-                                </option>
+                        <ul className="flex flex-wrap gap-2">
+                            {answer.files.map((file) => (
+                                <li key={file.id} className="max-w-full">
+                                    <a
+                                        href={file.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-300 px-3 text-sm hover:bg-neutral-100"
+                                    >
+                                        <FileText
+                                            aria-hidden={true}
+                                            className="size-4 shrink-0"
+                                        />
+                                        <span className="truncate">
+                                            {file.name}
+                                        </span>
+                                        <span className="shrink-0 text-quiet">
+                                            {file.size}
+                                        </span>
+                                    </a>
+                                </li>
                             ))}
-                        </Select>
-                    </Field>
+                        </ul>
+                    </Panel>
+                )}
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                {next}
+                {recorded}
+            </div>
+
+            <section
+                aria-labelledby="their-decision"
+                className={cn(decisionBox, 'max-lg:order-2')}
+            >
+                <div className="max-lg:hidden">
+                    <h2 id="their-decision" className={labelClass}>
+                        Their decision
+                    </h2>
+                    <p className="mt-2.5 font-display text-[30px] leading-[1.1] font-semibold tracking-[-0.04em]">
+                        {total.value}
+                    </p>
+                    <p className="mt-0.5 text-[13px] text-quiet">
+                        {total.label}
+                    </p>
+                </div>
+                <Rows
+                    rows={answer.rows}
+                    className="lg:rounded-md lg:bg-neutral-100 lg:px-3.5 lg:py-2"
+                />
+                <Rows
+                    rows={[[total.label, total.value]]}
+                    className="-mt-3 lg:hidden"
+                />
+                <StaffButton
+                    size="bar"
+                    className="max-lg:hidden"
+                    onClick={() => setIsAsking(true)}
+                >
+                    Record approval
+                </StaffButton>
+                <p className="text-[13px] text-quiet lg:-mt-1">
+                    It asks for the date, the proof and your confirmation in a
+                    window.
+                </p>
+            </section>
+
+            <Dialog open={isAsking} onOpenChange={setIsAsking}>
+                <DialogContent
+                    className={cn(
+                        dialogClass,
+                        sheetClass,
+                        'grid-cols-[minmax(0,1fr)]',
+                    )}
+                >
+                    <DialogTitle className={dialogTitleClass}>
+                        {answer.question}
+                    </DialogTitle>
+                    <DialogDescription className="text-sm text-neutral-700">
+                        {answer.after}
+                    </DialogDescription>
+                    <FieldError message={errors.item} />
+                    <div className="grid grid-cols-2 gap-4">
                         <Field
                             id="date"
                             label="Date they said yes"
@@ -240,7 +323,7 @@ function RecordForm({
                                 id="date"
                                 type="date"
                                 required
-                                min={option.since ?? undefined}
+                                min={answer.since ?? undefined}
                                 max={now.date}
                                 value={data.date}
                                 onChange={(event) =>
@@ -283,43 +366,16 @@ function RecordForm({
                         </p>
                     </div>
 
-                    {option.files.length > 0 && (
-                        <div className="flex flex-col gap-1.5">
-                            <p className={labelClass}>Compare it with</p>
-                            <ul className="flex flex-wrap gap-2">
-                                {option.files.map((file) => (
-                                    <li key={file.id}>
-                                        <a
-                                            href={file.url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-300 px-3 text-sm hover:bg-neutral-100"
-                                        >
-                                            <FileText
-                                                aria-hidden={true}
-                                                className="size-4 shrink-0"
-                                            />
-                                            {file.name}
-                                            <span className="text-quiet">
-                                                {file.size}
-                                            </span>
-                                        </a>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-
                     <fieldset>
                         <legend className="sr-only">What you compared</legend>
                         <ul className="divide-y divide-dashed divide-neutral-200 border-y border-dashed border-neutral-200">
-                            {option.checks.map((line, index) => {
+                            {answer.checks.map((line, index) => {
                                 const key = String(index);
 
                                 return (
                                     <li
-                                        key={`${option.key}-${key}`}
-                                        className="flex items-start gap-3 py-3.5"
+                                        key={key}
+                                        className="flex items-start gap-3 py-3"
                                     >
                                         <input
                                             id={`compare-${key}`}
@@ -340,9 +396,9 @@ function RecordForm({
                                         />
                                         <label
                                             htmlFor={`compare-${key}`}
-                                            className="cursor-pointer"
+                                            className="cursor-pointer text-sm"
                                         >
-                                            <span className="block text-[15px] font-semibold lg:text-sm">
+                                            <span className="block font-semibold">
                                                 {line.title}
                                             </span>
                                             <span className="block text-[13px] text-quiet">
@@ -353,105 +409,53 @@ function RecordForm({
                                 );
                             })}
                         </ul>
-                        {errors.checks && (
-                            <p
-                                role="alert"
-                                className="mt-2 text-[13px] font-medium text-red-700"
-                            >
-                                {errors.checks}
-                            </p>
-                        )}
+                        <FieldError message={errors.checks} />
                     </fieldset>
-                </Panel>
 
-                <div className="hidden lg:block">{recorded}</div>
-            </div>
+                    <div className="rounded-md bg-neutral-100 px-3.5 py-3 text-sm">
+                        <p className={labelClass}>What the history will show</p>
+                        <p className="mt-1.5 break-words">
+                            {answer.history}
+                            {at && `, ${at}`}. Recorded by {auth.user.name},
+                            with the proof
+                            {data.proof ? ` ${data.proof.name}` : ''}.
+                        </p>
+                    </div>
 
-            <div className="flex flex-col gap-6">
-                <section
-                    aria-labelledby="ready"
-                    className="flex flex-col gap-4 rounded-md border border-neutral-900 p-5 ring-1 ring-neutral-900 lg:p-6"
-                >
-                    <h2
-                        id="ready"
-                        className="text-xl font-semibold tracking-[-0.02em]"
-                    >
-                        {isReady ? 'Ready to record' : 'Record the approval'}
-                    </h2>
-                    <dl className="divide-y divide-dashed divide-neutral-200 text-sm">
-                        {option.summary.map((row) => (
-                            <div
-                                key={row.label}
-                                className="flex items-baseline justify-between gap-3 py-2.5"
-                            >
-                                <dt className="text-quiet">{row.label}</dt>
-                                <dd
-                                    className={cn(
-                                        'text-right font-semibold',
-                                        row.strong && 'text-base font-bold',
-                                    )}
-                                >
-                                    {row.value}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                    <StaffButton
-                        className="hidden lg:inline-flex"
+                    <DialogButtons
+                        confirm="Record approval"
                         disabled={!isReady || form.processing}
-                        onClick={submit}
-                    >
-                        Record approval
-                    </StaffButton>
-                    <p className="text-[13px] text-quiet">
-                        {isReady
-                            ? option.after
-                            : 'Attach the proof and tick both lines to continue.'}
-                    </p>
-                </section>
-
-                <Panel
-                    boxed
-                    title="What the history will show"
-                    bodyClassName="p-5 text-sm"
-                >
-                    {option.history}
-                    {at && `, ${at}`}. Recorded by {auth.user.name}, with the
-                    proof{data.proof ? ` ${data.proof.name}` : ''}.
-                </Panel>
-
-                <Panel
-                    boxed
-                    title={
-                        waiting === 1
-                            ? 'Only one waiting'
-                            : `${waiting} waiting`
-                    }
-                    bodyClassName="p-5 text-sm"
-                >
-                    A quotation or site visit of a client with no account waits
-                    here until you record their answer.
-                </Panel>
-
-                <div className="lg:hidden">{recorded}</div>
-            </div>
+                        onConfirm={() =>
+                            form.submit(store(), {
+                                preserveScroll: 'errors',
+                                onSuccess: () => setIsAsking(false),
+                            })
+                        }
+                        onCancel={() => setIsAsking(false)}
+                    />
+                </DialogContent>
+            </Dialog>
 
             <ActionBar>
-                <StaffButton
-                    size="bar"
-                    disabled={!isReady || form.processing}
-                    onClick={submit}
-                >
+                <p className="flex items-center justify-between">
+                    <span>
+                        {total.label.startsWith('Total') ? 'Total' : 'Date'}
+                    </span>
+                    <strong className="text-base font-semibold">
+                        {total.value}
+                    </strong>
+                </p>
+                <StaffButton size="bar" onClick={() => setIsAsking(true)}>
                     Record approval
                 </StaffButton>
             </ActionBar>
-        </div>
+        </>
     );
 }
 
 function RecordedBefore({ recorded }: { recorded: Recorded[] }) {
     return (
-        <Panel boxed title="Recorded before">
+        <Panel boxed title="Recorded before" className="max-lg:order-6">
             {recorded.length === 0 ? (
                 <EmptyRow>Nothing recorded yet.</EmptyRow>
             ) : (

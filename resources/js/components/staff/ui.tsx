@@ -100,6 +100,7 @@ export function PageHead({
     action,
     badge,
     plain = false,
+    keepAction = false,
 }: {
     title: string;
     children?: ReactNode;
@@ -107,6 +108,8 @@ export function PageHead({
     badge?: ReactNode;
     /** Without the line under it. */
     plain?: boolean;
+    /** The action stays beside the title on a phone. */
+    keepAction?: boolean;
 }) {
     return (
         <header
@@ -128,7 +131,11 @@ export function PageHead({
                     <p className="mt-1 text-[15px] lg:text-sm">{children}</p>
                 )}
             </div>
-            {action && <div className="hidden shrink-0 lg:block">{action}</div>}
+            {action && (
+                <div className={cn('shrink-0', !keepAction && 'max-lg:hidden')}>
+                    {action}
+                </div>
+            )}
         </header>
     );
 }

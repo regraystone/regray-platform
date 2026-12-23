@@ -34,11 +34,18 @@ test('a quotation of a client with no account waits to be recorded, and records 
     $this->actingAs($this->tess)->get(route('records.approvals'))->assertInertia(fn (Assert $page) => $page
         ->component('records/approvals')
         ->has('waiting', 1)
-        ->where('inquiry.client', 'Nora Castro')
-        ->where('options.0.key', "quotation-{$quotation->id}")
-        ->where('options.0.label', 'Quotation R1, ₱39,782.40')
-        ->where('options.0.summary.3', ['label' => 'Initial payment, 50%', 'value' => '₱19,891.20'])
-        ->has('options.0.checks', 2)
+        ->where('waiting.0', [
+            'url' => route('records.approvals', ['item' => "quotation-{$quotation->id}"], absolute: false),
+            'kind' => 'Quotation',
+            'waiting' => '1 hour',
+            'heading' => "{$this->inquiry->reference} · R1",
+            'who' => 'Nora Castro, by Paolo Santiago',
+            'amount' => '₱39,782.40',
+        ])
+        ->where('open.key', "quotation-{$quotation->id}")
+        ->where('open.total.value', '₱39,782.40')
+        ->where('open.rows.2', ['Initial payment, 50%', '₱19,891.20'])
+        ->has('open.checks', 2)
         ->where('recorded', [])
         ->where('staff.counts.answers', 1));
 
@@ -64,7 +71,7 @@ test('a quotation of a client with no account waits to be recorded, and records 
 
     $this->get(route('records.approvals'))->assertInertia(fn (Assert $page) => $page
         ->has('waiting', 0)
-        ->where('inquiry', null)
+        ->where('open', null)
         ->where('recorded.0.what', "Quotation R1 for {$this->inquiry->reference}")
         ->where('recorded.0.proof.name', 'quotation-R1-signed.pdf'));
     $this->get(PrivateFiles::link($response->proof))->assertOk();
@@ -119,8 +126,10 @@ test('a site visit date of a client with no account is confirmed with proof', fu
     ($this->later)();
 
     $this->actingAs($this->tess)->get(route('records.approvals'))->assertInertia(fn (Assert $page) => $page
-        ->where('options.0.key', "visit-{$visit->id}")
-        ->where('options.0.summary.1.value', 'Site visit'));
+        ->where('waiting.0.kind', 'Site visit')
+        ->where('open.key', "visit-{$visit->id}")
+        ->where('open.rows.1', ['Confirms', 'Site visit'])
+        ->where('open.files', []));
 
     $this->post(route('records.approvals.store'), [
         'item' => "visit-{$visit->id}",
@@ -132,4 +141,45 @@ test('a site visit date of a client with no account is confirmed with proof', fu
 
     expect($visit->refresh()->load('response')->state())->toBe(SiteVisitState::Confirmed)
         ->and($visit->response->recorded_by)->toBe($this->tess->id);
+});
+
+test('each answer has its own card, the longest waiting first, and the picked one is open', function () {
+    $quotation = offeredFor($this->inquiry, $this->paolo);
+    $this->travel(2)->hours();
+    $visit = app(SiteVisitService::class)->book(withAddress(qualifiedFor($this->paolo, 'Ben Salazar', account: false)), $this->paolo, LocalTime::now()->addDays(3)->setTime(9, 0), 120);
+    $this->actingAs($this->tess);
+
+    $this->get(route('records.approvals'))->assertInertia(fn (Assert $page) => $page
+        ->where('waiting', fn ($cards) => collect($cards)->pluck('kind')->all() === ['Quotation', 'Site visit'])
+        ->where('open.key', "quotation-{$quotation->id}"));
+    $this->get(route('records.approvals', ['item' => "visit-{$visit->id}"]))->assertInertia(fn (Assert $page) => $page
+        ->where('open.key', "visit-{$visit->id}")
+        ->where('open.client', 'Ben Salazar'));
+});
+
+test('the Records Coordinator is told of an approval to record, and reminded once after a day', function () {
+    $quotation = offeredFor($this->inquiry, $this->paolo);
+    $visit = app(SiteVisitService::class)->book(withAddress(qualifiedFor($this->paolo, 'Ben Salazar', account: false)), $this->paolo, LocalTime::now()->addDays(5)->setTime(9, 0), 120);
+    $urls = fn (string $kind): array => $this->tess->notifications()->where('type', $kind)->get()->pluck('data.url')->sort()->values()->all();
+    $both = [
+        route('records.approvals', ['item' => "quotation-{$quotation->id}"], absolute: false),
+        route('records.approvals', ['item' => "visit-{$visit->id}"], absolute: false),
+    ];
+
+    expect($urls('answer.waiting'))->toBe($both);
+    $this->artisan('work:remind');
+    expect($urls('reminder.answer'))->toBe([]);
+
+    $this->travel(25)->hours();
+    $this->artisan('work:remind');
+    $this->artisan('work:remind');
+    expect($urls('reminder.answer'))->toBe($both);
+});
+
+test('a client who can answer in their account leaves nothing to record', function () {
+    offeredFor(qualifiedFor($this->paolo, 'Dana Robles'), $this->paolo);
+    $this->travel(25)->hours();
+    $this->artisan('work:remind');
+
+    expect($this->tess->notifications()->whereIn('type', ['answer.waiting', 'reminder.answer'])->count())->toBe(0);
 });

@@ -46,7 +46,6 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, QuotationFee> $fees
  * @property-read Collection<int, QuotationPaymentStep> $paymentSteps
  * @property-read Collection<int, QuotationTerm> $terms
- * @property-read Collection<int, File> $drawings
  * @property-read Collection<int, File> $letters
  * @property-read QuotationApproval|null $approval
  * @property-read QuotationResponse|null $response
@@ -54,8 +53,6 @@ use Illuminate\Support\Carbon;
 #[Fillable(['inquiry_id', 'revision', 'source', 'discount', 'vat_rate', 'total', 'valid_days', 'valid_until', 'letter_subject', 'opening_message', 'revision_reason', 'owner_note', 'created_by', 'submitted_at', 'withdrawn_at'])]
 class Quotation extends Model
 {
-    public const string DRAWING = 'drawing';
-
     public const string LETTER = 'letter';
 
     public const int VAT_RATE = 12;
@@ -113,12 +110,6 @@ class Quotation extends Model
     public function terms(): HasMany
     {
         return $this->hasMany(QuotationTerm::class)->orderBy('position');
-    }
-
-    /** @return BelongsToMany<File, $this> */
-    public function drawings(): BelongsToMany
-    {
-        return $this->filesOf(self::DRAWING);
     }
 
     /**

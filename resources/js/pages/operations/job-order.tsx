@@ -25,7 +25,6 @@ import { cn } from '@/lib/utils';
 import { jobOrders } from '@/routes/operations';
 import { show, store } from '@/routes/operations/job-orders';
 import { destroy } from '@/routes/operations/job-orders/file';
-import type { PrivateFile } from '@/types/marketing';
 import type { JobOrderPage, JobOrderProject } from '@/types/operations';
 
 type Props = {
@@ -272,8 +271,6 @@ export default function JobOrderScreen({
                         </dl>
                     </Panel>
 
-                    <Drawings drawings={order.drawings} />
-
                     <section
                         aria-labelledby="submit"
                         className="flex flex-col gap-3 rounded-md border border-neutral-900 p-5 ring-1 ring-neutral-900"
@@ -498,44 +495,6 @@ function ProjectCard({
                 })}
             </div>
         </section>
-    );
-}
-
-function Drawings({ drawings }: { drawings: PrivateFile[] }) {
-    return (
-        <Panel boxed title="Approved drawings" bodyClassName="p-2">
-            {drawings.length === 0 ? (
-                <p className="p-3 text-sm text-quiet">
-                    The approved quotation has no drawings.
-                </p>
-            ) : (
-                <ul>
-                    {drawings.map((drawing) => (
-                        <li key={drawing.id}>
-                            <a
-                                href={drawing.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex items-center gap-3 rounded-md p-3 hover:bg-neutral-50"
-                            >
-                                <FileText
-                                    aria-hidden={true}
-                                    className="size-5 shrink-0"
-                                />
-                                <span className="min-w-0">
-                                    <span className="block truncate text-sm font-semibold">
-                                        {drawing.name}
-                                    </span>
-                                    <span className="block text-[13px] text-quiet">
-                                        {drawing.size}
-                                    </span>
-                                </span>
-                            </a>
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </Panel>
     );
 }
 

@@ -10,7 +10,6 @@ use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\QuotationPresenter;
 use App\Http\Requests\Accounting\PaymentDetails;
 use App\Models\File;
-use App\Models\Inquiry;
 use App\Models\Quotation;
 use App\Models\QuotationResponse;
 use App\Models\SiteVisit;
@@ -45,17 +44,11 @@ class ApprovalController extends Controller
     public function index(Request $request): Response
     {
         $waiting = $this->waiting();
-        $inquiries = $waiting->groupBy(fn (Quotation|SiteVisit $item): int => $item->inquiry_id);
-        $picked = $waiting->first(fn (Quotation|SiteVisit $item): bool => $item->inquiry->reference === $request->query('inquiry')) ?? $waiting->first();
+        $open = $waiting->first(fn (Quotation|SiteVisit $item): bool => $this->key($item) === $request->query('item')) ?? $waiting->first();
 
         return Inertia::render('records/approvals', [
-            'waiting' => array_values($inquiries->map(fn (Collection $items): array => [
-                'reference' => $items->first()->inquiry->reference,
-                'client' => $items->first()->inquiry->client->full_name,
-                'what' => $items->map(fn (Quotation|SiteVisit $item): string => $item instanceof Quotation ? "Quotation {$item->name()}" : 'Site visit')->join(', '),
-            ])->all()),
-            'inquiry' => $picked === null ? null : $this->inquiry($picked->inquiry),
-            'options' => $picked === null ? [] : array_values($inquiries[$picked->inquiry_id]->map(fn (Quotation|SiteVisit $item): array => $this->option($item))->all()),
+            'waiting' => $waiting->map(fn (Quotation|SiteVisit $item): array => $this->card($item)),
+            'open' => $open === null ? null : [...$this->card($open), ...$this->detail($open)],
             'recorded' => $this->recorded(),
             'now' => ['date' => LocalTime::now()->format('Y-m-d'), 'time' => LocalTime::now()->format('H:i')],
         ]);
@@ -107,10 +100,21 @@ class ApprovalController extends Controller
         return to_route('records.approvals');
     }
 
-    /** @return Collection<int, Quotation|SiteVisit> */
+    /**
+     * The longest waiting first.
+     *
+     * @return Collection<int, Quotation|SiteVisit>
+     */
     private function waiting(): Collection
     {
-        return Collection::make($this->work->quotations()->all())->concat($this->work->visits()->all())->sortBy(fn (Quotation|SiteVisit $item): int => $item->inquiry_id)->values();
+        return Collection::make($this->work->quotations()->all())->concat($this->work->visits()->all())
+            ->sortBy(fn (Quotation|SiteVisit $item): int => $this->since($item)?->getTimestamp() ?? 0)->values();
+    }
+
+    /** "quotation-12" or "visit-5", as the form sends it back. */
+    private function key(Quotation|SiteVisit $item): string
+    {
+        return ($item instanceof Quotation ? 'quotation-' : 'visit-').$item->id;
     }
 
     /** When the client could first answer it. */
@@ -119,71 +123,110 @@ class ApprovalController extends Controller
         return $item instanceof Quotation ? $item->approval?->decided_at : $item->created_at;
     }
 
-    /** @return array<string, mixed> */
-    private function inquiry(Inquiry $inquiry): array
+    /**
+     * One answer in the list of those that wait.
+     *
+     * @return array<string, string|null>
+     */
+    private function card(Quotation|SiteVisit $item): array
     {
-        $sales = $inquiry->assigned(Role::Sales);
+        $by = $this->by($item);
 
         return [
+            'url' => route('records.approvals', ['item' => $this->key($item)], absolute: false),
+            'kind' => match (true) {
+                $item instanceof SiteVisit => 'Site visit',
+                $item->revision > 1 => 'Revision',
+                default => 'Quotation',
+            },
+            'waiting' => $this->since($item)?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE),
+            'heading' => $item->inquiry->reference.($item instanceof Quotation ? " · {$item->name()}" : ''),
+            'who' => $item->inquiry->client->full_name.($by === null ? '' : ", by {$by}"),
+            'amount' => $item instanceof Quotation ? Money::pesos($item->total) : LocalTime::shortDay($item->starts_at).', '.LocalTime::clock($item->starts_at),
+        ];
+    }
+
+    /** Who sent the quotation or booked the visit. */
+    private function by(Quotation|SiteVisit $item): ?string
+    {
+        return $item instanceof Quotation ? $item->createdBy?->name : $item->bookedBy?->name;
+    }
+
+    /** @return array<string, mixed> */
+    private function detail(Quotation|SiteVisit $item): array
+    {
+        $inquiry = $item->inquiry;
+        $client = $inquiry->client->full_name;
+        $since = $this->since($item);
+
+        return [
+            'key' => $this->key($item),
             'reference' => $inquiry->reference,
-            'title' => $inquiry->title(),
-            'client' => $inquiry->client->full_name,
-            'status' => InquiryPresenter::status($inquiry),
-            'photo' => $inquiry->projects->map(fn ($project): ?string => QuotationPresenter::photo($project))->filter()->first(),
-            'sales' => $sales?->name,
+            'client' => $client,
+            'by' => $this->by($item),
+            'since' => $since === null ? null : LocalTime::from($since)->format('Y-m-d'),
+            'project' => [
+                'title' => $inquiry->title(),
+                'count' => $inquiry->projects->count(),
+                'photo' => $inquiry->projects->map(fn ($project): ?string => QuotationPresenter::photo($project))->filter()->first(),
+                'sales' => $inquiry->assigned(Role::Sales)?->name,
+                'status' => InquiryPresenter::status($inquiry),
+            ],
+            ...$item instanceof Quotation ? $this->quotation($item, $client) : $this->visit($item, $client),
         ];
     }
 
     /** @return array<string, mixed> */
-    private function option(Quotation|SiteVisit $item): array
+    private function quotation(Quotation $quotation, string $client): array
     {
-        $client = $item->inquiry->client->full_name;
-        $since = $this->since($item);
-
-        if ($item instanceof Quotation) {
-            $initial = QuotationTotals::initialOf($item, Money::centavos($item->total));
-
-            return [
-                'key' => "quotation-{$item->id}",
-                'label' => "Quotation {$item->name()}, ".Money::pesos($item->total),
-                'title' => "Quotation {$item->name()}",
-                'summary' => [
-                    ['label' => 'Client', 'value' => $client],
-                    ['label' => 'Approves', 'value' => "Quotation {$item->name()}"],
-                    ['label' => 'Total', 'value' => Money::pesos($item->total), 'strong' => true],
-                    ['label' => 'Initial payment'.(($share = QuotationPresenter::initial($item)) !== null && str_ends_with($share, '%') ? ", {$share}" : ''), 'value' => Money::signed($initial)],
-                ],
-                'checks' => [
-                    ['title' => "The proof is for {$item->name()}, with the total of ".Money::pesos($item->total), 'detail' => 'Same as the quotation '.($item->approval?->decidedBy->name ?? 'the owner').' approved'.($item->approval === null ? '' : ' on '.LocalTime::shortDay($item->approval->decided_at))],
-                    ['title' => "It comes from {$client}", 'detail' => 'A signed copy, or a text or email from them that repeats the decision'],
-                ],
-                'after' => 'This locks the quotation. Accounting then asks for the initial payment.',
-                'history' => "Quotation {$item->name()} approved by {$client}",
-                'files' => array_values(collect([...$item->letters->all(), ...$item->drawings->all()])->map(fn (File $file): array => PrivateFiles::present($file))->all()),
-                'since' => $since === null ? null : LocalTime::from($since)->format('Y-m-d'),
-            ];
-        }
-
-        $hours = $item->starts_at->diffInMinutes($item->ends_at) / 60;
+        $name = $quotation->name();
+        $total = Money::pesos($quotation->total);
+        $share = QuotationPresenter::initial($quotation);
+        $approval = $quotation->approval;
+        $files = fn (iterable $files): array => array_values(collect($files)->map(fn (File $file): array => PrivateFiles::present($file))->all());
 
         return [
-            'key' => "visit-{$item->id}",
-            'label' => 'Site visit on '.LocalTime::shortDay($item->starts_at).', '.LocalTime::clock($item->starts_at),
-            'title' => 'Site visit',
-            'summary' => [
-                ['label' => 'Client', 'value' => $client],
-                ['label' => 'Confirms', 'value' => 'Site visit'],
-                ['label' => 'Date', 'value' => LocalTime::day($item->starts_at), 'strong' => true],
-                ['label' => 'Time', 'value' => LocalTime::clock($item->starts_at).', '.rtrim(rtrim(number_format($hours, 1), '0'), '.').' '.str('hour')->plural((int) ceil($hours))],
+            'title' => "{$quotation->inquiry->reference}, quotation {$name}",
+            'sent' => $approval === null ? null : 'approved by the owner '.LocalTime::shortDay($approval->decided_at),
+            'total' => ['value' => $total, 'label' => 'Total, VAT included'],
+            'rows' => [
+                ['Client', $client],
+                ['Approves', "Quotation {$name}"],
+                ['Initial payment'.($share !== null && str_ends_with($share, '%') ? ", {$share}" : ''), Money::signed(QuotationTotals::initialOf($quotation, Money::centavos($quotation->total)))],
             ],
+            'question' => "Record {$client}’s approval of {$name}?",
             'checks' => [
-                ['title' => 'The proof is for '.LocalTime::day($item->starts_at).' at '.LocalTime::clock($item->starts_at), 'detail' => 'The date '.($item->bookedBy->name ?? 'Sales').' booked'],
+                ['title' => "The proof is for {$name}, with the total of {$total}", 'detail' => 'Same as the quotation '.($approval->decidedBy->name ?? 'the owner').' approved'.($approval === null ? '' : ' on '.LocalTime::shortDay($approval->decided_at))],
+                ['title' => "It comes from {$client}", 'detail' => 'A signed copy, or a text or email from them that repeats the decision'],
+            ],
+            'after' => 'This locks the quotation. Accounting then asks for the initial payment.',
+            'history' => "Quotation {$name} approved by {$client}",
+            'letter' => $quotation->letters->first() === null ? null : PrivateFiles::link($quotation->letters->first()),
+            'files' => $files($quotation->letters),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function visit(SiteVisit $visit, string $client): array
+    {
+        $hours = $visit->starts_at->diffInMinutes($visit->ends_at) / 60;
+        $day = LocalTime::day($visit->starts_at);
+        $time = LocalTime::clock($visit->starts_at);
+
+        return [
+            'title' => "{$visit->inquiry->reference}, site visit",
+            'sent' => 'booked '.LocalTime::shortDay($visit->created_at),
+            'total' => ['value' => LocalTime::shortDay($visit->starts_at), 'label' => "{$time}, ".rtrim(rtrim(number_format($hours, 1), '0'), '.').' '.str('hour')->plural((int) ceil($hours))],
+            'rows' => [['Client', $client], ['Confirms', 'Site visit'], ['Date', $day]],
+            'question' => "Record {$client}’s approval of the site visit?",
+            'checks' => [
+                ['title' => "The proof is for {$day} at {$time}", 'detail' => 'The date '.($visit->bookedBy->name ?? 'Sales').' booked'],
                 ['title' => "It comes from {$client}", 'detail' => 'A text or email from them that confirms the date'],
             ],
             'after' => 'The visit goes ahead. Sales and the draftsman are told.',
             'history' => "Site visit confirmed by {$client}",
+            'letter' => null,
             'files' => [],
-            'since' => LocalTime::from($item->created_at)->format('Y-m-d'),
         ];
     }
 

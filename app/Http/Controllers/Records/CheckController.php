@@ -7,6 +7,7 @@ use App\Http\Presenters\OrderCheckPresenter;
 use App\Models\Inquiry;
 use App\Queries\RecordsWork;
 use App\Services\OrderVerificationService;
+use App\Support\PaymentLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -57,23 +58,11 @@ class CheckController extends Controller
 
     private function page(?Inquiry $inquiry): Response
     {
-        $waiting = $this->work->toCheck()->get(['id', 'reference'])->map(fn (Inquiry $row): string => $row->reference)->values()->all();
-        $index = $inquiry === null ? null : array_flip($waiting)[$inquiry->reference] ?? null;
-        // The one after this, or the first when this is the last or already checked.
-        $next = match (true) {
-            $waiting === [] => null,
-            $index === null => $waiting[0],
-            default => $waiting[$index + 1] ?? ($index === 0 ? null : $waiting[0]),
-        };
-
         $inquiry?->load(OrderCheckPresenter::LOAD);
 
         return Inertia::render('records/check', [
-            'queue' => [
-                'position' => $index === null ? null : $index + 1,
-                'total' => count($waiting),
-                'next' => $next === null ? null : route('records.checks.show', $next, absolute: false),
-            ],
+            'waiting' => $this->work->toCheck()->with([...PaymentLedger::LOAD, 'client', 'statusHistory'])->get()
+                ->map(fn (Inquiry $row): array => OrderCheckPresenter::card($row)),
             'check' => $inquiry === null ? null : OrderCheckPresenter::of(
                 $inquiry,
                 fn (string $tab): string => route('records.inquiries.show', ['inquiry' => $inquiry, 'tab' => $tab], absolute: false),

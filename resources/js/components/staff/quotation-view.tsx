@@ -1,5 +1,4 @@
 import { Details } from '@/components/staff/details';
-import { QuotationDrawings } from '@/components/staff/quotation-drawings';
 import { Panel, thClass } from '@/components/staff/ui';
 import { amountOf, centavos, pesos } from '@/lib/quotation-totals';
 import type { Totals } from '@/lib/quotation-totals';
@@ -95,12 +94,6 @@ export function QuotationView({
                             </div>
                         </Panel>
                     ))}
-                <QuotationDrawings
-                    reference={quotation.reference}
-                    revision={quotation.revision}
-                    drawings={quotation.drawings}
-                    editable={false}
-                />
                 {quotation.terms.length > 0 && (
                     <Panel title="Other terms" bodyClassName="p-4 lg:p-5">
                         <ol className="flex list-decimal flex-col gap-3 pl-5">

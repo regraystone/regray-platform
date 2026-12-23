@@ -93,6 +93,7 @@ class WorkNotifier
 
         $this->tell([$inquiry->assigned(Role::Draftsman)], $inquiry, $kind, "{$title}: {$inquiry->client->full_name}", trim("{$when}. {$reason}"), $by);
         $this->tellClient($inquiry, $by, $kind, 'Confirm your site visit', "Our team would like to visit on {$when}. Confirm it, or ask for another date.");
+        $this->answerToRecord($visit, 'answer.waiting', "{$inquiry->client->full_name}’s site visit needs a recorded approval");
     }
 
     public function siteVisitCancelled(SiteVisit $visit, ?User $by, string $reason): void
@@ -141,6 +142,27 @@ class WorkNotifier
 
         $this->tell($this->team($inquiry), $inquiry, 'quotation.approved', "{$by->name} approved {$quotation->name()} for {$inquiry->client->full_name}", 'The client can see it now. Total '.Money::pesos($quotation->total).'.', $by);
         $this->tellClient($inquiry, $by, 'quotation.ready', 'Your quotation is ready', "{$inquiry->reference}, {$inquiry->title()}. Total ".Money::pesos($quotation->total).'.');
+        $this->answerToRecord($quotation, 'answer.waiting', "{$inquiry->client->full_name}’s quotation {$quotation->name()} needs a recorded approval");
+    }
+
+    /** A client with no account cannot answer in the app, so the Records Coordinator records their yes. Once for each. */
+    public function answerToRecord(Quotation|SiteVisit $subject, string $kind, string $title): int
+    {
+        $inquiry = $subject->inquiry;
+
+        if ($inquiry->client->user_id !== null) {
+            return 0;
+        }
+
+        $item = ($subject instanceof Quotation ? 'quotation-' : 'visit-').$subject->id;
+
+        return $this->remindOnce($this->records(), new WorkNotice(
+            $kind,
+            $title,
+            "{$inquiry->reference}, {$inquiry->title()}. They have no account, so record their yes with proof.",
+            route('records.approvals', ['item' => $item], absolute: false),
+            $item,
+        ));
     }
 
     public function quotationAnswered(Quotation $quotation, QuotationResponseDecision $decision, ?string $reason): void

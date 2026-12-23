@@ -108,7 +108,6 @@ class QuotationService
                 $quotation->terms()->create(['position' => $position + 1, 'body' => $body]);
             }
 
-            $quotation->drawings()->attach($latest?->drawings->modelKeys() ?? []);
             $this->refreshTotal($quotation);
             $this->audit->record($by, 'quotation.created', $quotation, ['revision' => [null, $quotation->name()]], $reason);
 
@@ -153,31 +152,6 @@ class QuotationService
             $this->refreshTotal($quotation);
 
             return $quotation;
-        });
-    }
-
-    /** @param  list<UploadedFile>  $uploads */
-    public function addDrawings(Quotation $quotation, User $by, array $uploads): void
-    {
-        DB::transaction(function () use ($quotation, $by, $uploads): void {
-            $quotation = $this->editable($quotation);
-
-            foreach ($uploads as $upload) {
-                $file = $this->files->store($upload, 'quotations', $by);
-                $quotation->drawings()->attach($file);
-                $this->audit->record($by, 'file.added', $quotation, ['file' => [null, $file->original_name]]);
-            }
-        });
-    }
-
-    public function removeDrawing(Quotation $quotation, User $by, File $file): void
-    {
-        DB::transaction(function () use ($quotation, $by, $file): void {
-            $quotation = $this->editable($quotation);
-
-            if ($quotation->drawings()->detach($file) > 0) {
-                $this->audit->record($by, 'file.removed', $quotation, ['file' => [$file->original_name, null]]);
-            }
         });
     }
 
@@ -491,7 +465,7 @@ class QuotationService
 
     private function refreshTotal(Quotation $quotation): void
     {
-        $quotation->unsetRelation('items')->unsetRelation('fees')->unsetRelation('terms')->unsetRelation('drawings')->unsetRelation('paymentSteps');
+        $quotation->unsetRelation('items')->unsetRelation('fees')->unsetRelation('terms')->unsetRelation('paymentSteps');
         $quotation->update(['total' => Money::decimal(QuotationTotals::of($quotation)->total)]);
     }
 
@@ -500,7 +474,7 @@ class QuotationService
         return Inquiry::query()->lockForUpdate()->with([
             'client.user', 'client.lead.owner', 'staff.user', 'conversation', 'statusHistory', 'address.barangay.city.province',
             'projects.service', 'projects.application', 'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile',
-            'quotations.approval', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.paymentSteps', 'quotations.terms', 'quotations.drawings',
+            'quotations.approval', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.paymentSteps', 'quotations.terms',
         ])->findOrFail($inquiry->id);
     }
 

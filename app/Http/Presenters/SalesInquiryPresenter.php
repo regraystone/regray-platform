@@ -41,7 +41,7 @@ class SalesInquiryPresenter
 
     /** What it reads besides InquiryPresenter::DETAIL and SalesWork::STEP. */
     public const array MORE = [
-        'quotations.drawings.uploader', 'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
+        'quotations.letters.uploader', 'quotations.createdBy', 'quotations.approval.decidedBy', 'quotations.items', 'quotations.fees',
         'projects.files.uploader', 'projects.items.product.images.file', 'projects.items.product.stone.stoneType', ...PaymentPresenter::MORE,
         'paymentRequests.billingFile.uploader', 'paymentRequests.payments.receipt.uploader', 'paymentRequests.payments.invoice.uploader', 'refunds.payments.proof.uploader',
         'orderVerification.verifiedBy', 'jobOrder.createdBy', 'jobOrder.file.uploader',
@@ -341,8 +341,8 @@ class SalesInquiryPresenter
     }
 
     /**
-     * Every file of the inquiry: the quotations with their drawings, what the
-     * client sent, and the papers of each payment and refund.
+     * Every file of the inquiry: the quotation letters, what the client
+     * sent, and the papers of each payment and refund.
      *
      * @return list<array{title: string, files: list<array<string, mixed>>}>
      */
@@ -360,7 +360,6 @@ class SalesInquiryPresenter
         $quotations = $inquiry->quotations->flatMap(fn (Quotation $quotation): array => [
             // The letter of a draft is not made yet.
             ...($quotation->submitted_at === null && $quotation->source !== QuotationSource::Upload ? [] : $quotation->letters->take(1)->map(fn (File $letter): array => $file($letter, "Quotation {$quotation->name()}", $quotation->createdBy?->name))->all()),
-            ...$quotation->drawings->map(fn (File $drawing): array => $file($drawing, "Quotation {$quotation->name()}", $quotation->createdBy?->name))->all(),
         ]);
         $client = $inquiry->projects->flatMap(fn (InquiryProject $project): array => $project->files->map(fn (File $sent): array => $file($sent, $project->name, $inquiry->client->full_name, $project->id))->all());
 

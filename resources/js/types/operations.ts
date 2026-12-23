@@ -49,7 +49,6 @@ export type JobOrderPage = {
         target_date: string | null;
         preorder: string | null;
     };
-    drawings: PrivateFile[];
     next: { status: string; who: string };
     blocker: string | null;
 };

@@ -261,6 +261,12 @@ class Inquiry extends Model
         return $this->status === InquiryStatus::Pending && $this->decision === null;
     }
 
+    /** The group chat, for staff who joined it. Reads conversation.members. */
+    public function chatIdFor(User $user): ?int
+    {
+        return $this->conversation?->members->contains('user_id', $user->id) ? $this->conversation->id : null;
+    }
+
     /**
      * The inquiries a sales person or draftsman is assigned to now.
      *

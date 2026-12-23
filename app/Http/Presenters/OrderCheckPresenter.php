@@ -16,6 +16,7 @@ use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\PaymentLedger;
 use App\Support\PhoneNumber;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
 /**
@@ -29,9 +30,27 @@ class OrderCheckPresenter
         ...OrderVerificationService::LOAD,
         'client.contacts', 'client.user', 'address.barangay.city.province', 'statusHistory',
         'projects.files', 'projects.service', 'projects.items.product.images.file',
-        'quotations.drawings', 'quotations.items.inquiryItem.product.images.file', 'quotations.response.recordedBy', 'quotations.response.proof',
+        'quotations.items.inquiryItem.product.images.file', 'quotations.response.recordedBy', 'quotations.response.proof',
         'paymentRequests.payments.receipt', 'paymentRequests.payments.invoice',
     ];
+
+    /**
+     * One order in the list of those that wait. Needs client, statusHistory
+     * and PaymentLedger::LOAD.
+     *
+     * @return array<string, string|null>
+     */
+    public static function card(Inquiry $inquiry): array
+    {
+        return [
+            'url' => route('records.checks.show', $inquiry, absolute: false),
+            'kind' => InquiryPresenter::status($inquiry)['label'],
+            'waiting' => self::waiting(self::paidAt($inquiry)),
+            'heading' => $inquiry->reference,
+            'who' => $inquiry->client->full_name,
+            'amount' => Money::signed(PaymentLedger::of($inquiry)->total),
+        ];
+    }
 
     /**
      * @param  callable(string): string  $tab  The address of a page of the inquiry.
@@ -41,7 +60,7 @@ class OrderCheckPresenter
     {
         $ledger = PaymentLedger::of($inquiry);
         $quotation = $ledger->quotation;
-        $paidAt = $inquiry->statusHistory->last(fn ($row): bool => in_array($row->status, InquiryStatus::paidAndWaiting(), true))?->changed_at;
+        $paidAt = self::paidAt($inquiry);
         $check = $inquiry->orderVerification;
 
         return [
@@ -49,7 +68,8 @@ class OrderCheckPresenter
             'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
             'status' => InquiryPresenter::status($inquiry),
-            'paid' => $paidAt === null ? null : 'Paid '.LocalTime::since($paidAt).' at '.LocalTime::clock($paidAt),
+            'paid' => $paidAt === null ? null : LocalTime::since($paidAt).' at '.LocalTime::clock($paidAt),
+            'waiting' => $check === null ? self::waiting($paidAt) : null,
             'url' => $tab('overview'),
             'checks' => $quotation === null ? [] : self::checks($inquiry, $quotation, $ledger, $tab),
             'items' => $quotation === null ? [] : self::items($inquiry, $quotation),
@@ -104,7 +124,6 @@ class OrderCheckPresenter
         $needsAddress = $inquiry->delivery_method !== DeliveryMethod::Pickup;
         $address = $inquiry->address?->line();
 
-        $drawings = $quotation->drawings->count();
         $photos = $inquiry->projects->sum(fn (InquiryProject $project): int => $project->files->count());
 
         $preorders = $quotation->items->where('is_preorder', true);
@@ -153,9 +172,9 @@ class OrderCheckPresenter
             ),
             $line(
                 'files',
-                'Approved drawings and files are attached',
-                "{$drawings} ".Str::plural('drawing', $drawings).", {$photos} ".Str::plural('file', $photos).' from the client',
-                $drawings === 0 ? "{$quotation->name()} has no drawings." : null,
+                'The needed files are attached',
+                "{$photos} ".Str::plural('file', $photos).' from the client',
+                null,
                 'Files',
                 $tab('documents'),
             ),
@@ -170,6 +189,17 @@ class OrderCheckPresenter
                 '#items',
             ),
         ];
+    }
+
+    /** When the initial payment came in. */
+    private static function paidAt(Inquiry $inquiry): ?CarbonInterface
+    {
+        return $inquiry->statusHistory->last(fn ($row): bool => in_array($row->status, InquiryStatus::paidAndWaiting(), true))?->changed_at;
+    }
+
+    private static function waiting(?CarbonInterface $since): ?string
+    {
+        return $since?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE);
     }
 
     /** @return list<array<string, mixed>> */

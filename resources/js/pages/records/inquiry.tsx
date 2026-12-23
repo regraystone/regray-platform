@@ -1,11 +1,12 @@
 import { Link } from '@inertiajs/react';
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, MessageCircleMore } from 'lucide-react';
 import type { InquiryTab } from '@/components/staff/inquiry-overview';
 import { InquiryPage } from '@/components/staff/inquiry-page';
 import { MoneyPanel } from '@/components/staff/money-parts';
 import { labelClass, staffButton } from '@/components/staff/ui';
 import { inquiries } from '@/routes/records';
 import { show } from '@/routes/records/inquiries';
+import { inbox } from '@/routes/staff';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
 import type { InquiryProgress } from '@/types/sales';
 
@@ -35,7 +36,7 @@ export default function RecordsInquiryPage({
     histories,
     check,
 }: Props) {
-    const { reference } = inquiry;
+    const { reference, group_chat_id } = inquiry;
     const tabHref = (name: InquiryTab) =>
         show(reference, name === 'overview' ? {} : { query: { tab: name } });
     const checkButton = (size: 'base' | 'bar') =>
@@ -48,6 +49,16 @@ export default function RecordsInquiryPage({
                 Check the order
             </Link>
         );
+    const openChat = (className?: string) =>
+        group_chat_id !== null && (
+            <Link
+                href={inbox({ query: { chat: group_chat_id } })}
+                className={staffButton({ variant: 'outline', className })}
+            >
+                <MessageCircleMore aria-hidden={true} className="size-4" />
+                Open chat
+            </Link>
+        );
 
     return (
         <InquiryPage
@@ -58,8 +69,8 @@ export default function RecordsInquiryPage({
             histories={histories}
             listHref={inquiries()}
             tabHref={tabHref}
-            actions={checkButton('base')}
-            bar={checkButton('bar')}
+            actions={checkButton('base') || openChat()}
+            bar={checkButton('bar') || openChat('min-h-12 flex-1')}
             money={
                 <div className="flex flex-col gap-4">
                     <CheckBox check={check} />

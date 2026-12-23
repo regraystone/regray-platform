@@ -23,7 +23,7 @@ class JobOrderPresenter
     public const array LOAD = [
         ...JobOrderService::LOAD,
         'client.contacts', 'address.barangay.city.province', 'orderVerification.verifiedBy', 'statusHistory',
-        'projects.items.product.images.file', 'quotations.drawings', 'quotations.items.inquiryItem.product.images.file',
+        'projects.items.product.images.file', 'quotations.items.inquiryItem.product.images.file',
         'jobOrder.createdBy', 'jobOrder.file',
     ];
 
@@ -63,7 +63,6 @@ class JobOrderPresenter
                 'target_date' => $inquiry->target_date?->format('M j, Y'),
                 'preorder' => $preorders->isEmpty() ? null : $preorders->max()?->format('M j, Y'),
             ],
-            'drawings' => array_values($quotation?->drawings->map(fn (File $file): array => PrivateFiles::present($file))->all() ?? []),
             'next' => $installers
                 ? ['status' => InquiryStatus::AssigningInstallers->label(), 'who' => 'the Installation Coordinator']
                 : ['status' => InquiryStatus::PreparingMaterials->label(), 'who' => 'Supply Operations'],

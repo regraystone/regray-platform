@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
  * no sales person, Sales about a visit to approve or a step of theirs, the
  * owner, or their backup, about a quotation or refund to decide, and
  * Accounting about a payment to ask for or a refund to pay, the Records
- * Coordinator about an order to check, and the Operations Coordinator about a
+ * Coordinator about an order to check or an approval to record, and the Operations Coordinator about a
  * job order to submit or update. Once for each.
  */
 class WaitingWorkReminder
@@ -120,7 +120,7 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->jobOrders($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before);
     }
 
     private function orderChecks(CarbonInterface $before): int
@@ -135,6 +135,25 @@ class WaitingWorkReminder
                 route('records.checks.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:check",
             ));
+        }
+
+        return $sent;
+    }
+
+    private function answersToRecord(CarbonInterface $before): int
+    {
+        $sent = 0;
+
+        foreach ($this->records->quotations() as $quotation) {
+            if ($quotation->approval?->decided_at->lte($before)) {
+                $sent += $this->notifier->answerToRecord($quotation, 'reminder.answer', "{$quotation->inquiry->client->full_name}’s approval of {$quotation->name()} is still not recorded");
+            }
+        }
+
+        foreach ($this->records->visits() as $visit) {
+            if ($visit->created_at->lte($before)) {
+                $sent += $this->notifier->answerToRecord($visit, 'reminder.answer', "{$visit->inquiry->client->full_name}’s approval of the site visit is still not recorded");
+            }
         }
 
         return $sent;

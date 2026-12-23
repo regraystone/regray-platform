@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/staff/confirm-dialog';
 import { Details } from '@/components/staff/details';
 import { PaymentSchedule } from '@/components/staff/payment-schedule';
-import { QuotationDrawings } from '@/components/staff/quotation-drawings';
 import { QuotationProject } from '@/components/staff/quotation-project';
 import {
     ActionBar,
@@ -260,13 +259,6 @@ export function QuotationForm({
                         </>
                     )}
 
-                    <QuotationDrawings
-                        reference={reference}
-                        revision={revision}
-                        drawings={quotation.drawings}
-                        editable
-                    />
-
                     <PaymentSchedule
                         steps={data.payment_steps}
                         amounts={totals.steps}
@@ -401,11 +393,7 @@ export function QuotationForm({
             <ConfirmDialog
                 open={isConfirming}
                 title={`Submit ${quotation.name} for approval?`}
-                description={`Total ${pesos(totals.total)}, valid for ${data.valid_days || '0'} days.${
-                    quotation.drawings.length === 0
-                        ? ' It has no drawings yet.'
-                        : ''
-                } You can withdraw it until the owner decides.`}
+                description={`Total ${pesos(totals.total)}, valid for ${data.valid_days || '0'} days. You can withdraw it until the owner decides.`}
                 confirm="Submit"
                 tone="solid"
                 onClose={() => setIsConfirming(false)}

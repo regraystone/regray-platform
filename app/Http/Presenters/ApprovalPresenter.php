@@ -131,7 +131,6 @@ class ApprovalPresenter
             'note' => $quotation->owner_note,
             'revision_reason' => $quotation->revision_reason,
             'letter' => $letter === null ? null : PrivateFiles::present($letter),
-            'drawings' => array_values($quotation->drawings->map(fn (File $file): array => PrivateFiles::present($file))->all()),
         ];
     }
 

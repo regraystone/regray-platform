@@ -211,3 +211,17 @@ test('the demo data fills every Accounting page', function () {
     $this->seed(AccountingDemoSeeder::class);
     $this->get(route('accounting.payments', ['status' => 'all']))->assertInertia(fn (Assert $page) => $page->has('rows', $before));
 });
+
+test('the inquiries list opens the group chat only for the Accounting user who joined it', function () {
+    $paolo = staff(Role::Sales);
+    $carla = staff(Role::Accounting);
+    $inquiry = qualifiedFor($paolo);
+    acceptedFor($inquiry, $paolo);
+    $chat = fn ($user) => $this->actingAs($user)->get(route('accounting.inquiries'))->assertOk()->inertiaProps('inquiries.0.chat_id');
+
+    expect($chat($carla))->toBeNull();
+    paidBy($inquiry, $carla);
+
+    expect($chat($carla))->toBe($inquiry->conversation->id)
+        ->and($chat(staff(Role::Accounting)))->toBeNull();
+});
