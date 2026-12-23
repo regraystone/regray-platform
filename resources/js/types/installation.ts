@@ -1,23 +1,11 @@
 import type { StatusBadge } from '@/types/marketing';
 import type { JobOrderFile } from '@/types/operations';
 
-/** Another project an installer is booked on. */
-export type Booking = {
-    reference: string;
-    project: string;
-    /** Its dates once the Project Coordinator sets them, or its target date until then. */
-    when: string;
-    lead: boolean;
-};
-
-export type AssignedInstaller = {
-    /** The assignment. */
+export type InstallationSupply = {
     id: number;
-    installer_id: number;
+    product_id: string;
     name: string;
-    phone: string | null;
-    lead: boolean;
-    dates: string | null;
+    quantity: string;
 };
 
 export type InstallationProject = {
@@ -25,67 +13,116 @@ export type InstallationProject = {
     name: string;
     service: string;
     photo: string | null;
-    lines: { name: string; details: string | null; quantity: string }[];
-    installers: AssignedInstaller[];
-    past: { name: string; reason: string | null; when: string | null }[];
-    supplies: {
-        id: number;
-        name: string;
-        quantity: string;
-        by: string;
-        when: string;
-    }[];
+    lines: { name: string; details: string }[];
+    /** The installer checked its stone and furniture on the job order. */
+    checked: boolean;
+    checked_by: string | null;
+    supplies: InstallationSupply[];
 };
+
+export type InstallationJobOrder = {
+    number: string;
+    by: string;
+    file: JobOrderFile | null;
+};
+
+export type OrderInstaller = { id: number; name: string; phone: string | null };
 
 export type InstallationOrder = {
     reference: string;
     title: string;
     client: string;
-    status: StatusBadge;
-    target_date: string | null;
-    address: string | null;
-    job_order: { number: string; file: JobOrderFile | null } | null;
-    /** The materials list went to Supply Operations. */
-    listed: boolean;
+    state: StatusBadge;
+    waiting: string | null;
+    job_order: InstallationJobOrder | null;
+    /** The group chat, once they are in it. */
+    chat_id: number | null;
+    /** When the materials list went to Supply Operations. */
+    listed: string | null;
+    /** Supply Operations released the materials, so changes are limited. */
+    released: boolean;
     /** Why nothing can change now. */
     locked: string | null;
-    /** Why the list cannot be submitted yet, leaving out the installers' check. */
+    /** Why the list cannot be submitted yet. */
     blocker: string | null;
+    installer: OrderInstaller | null;
+    past: { name: string; reason: string | null; when: string | null }[];
     projects: InstallationProject[];
+    site: {
+        address: string | null;
+        contact: string | null;
+        target_date: string | null;
+        /** Without the year: "Jan 25". */
+        target_day: string | null;
+    };
+};
+
+/** The installer and materials list of an inquiry, for all staff to read. */
+export type InstallationSummary = {
+    state: StatusBadge;
+    installer: { name: string; phone: string | null } | null;
+    /** When the list went to Supply Operations, and who sent it. */
+    listed: string | null;
+    projects: {
+        id: number;
+        name: string;
+        checked: boolean;
+        supplies: InstallationSupply[];
+    }[];
 };
 
 /** An active installer, and whether they are free around the order's target date. */
 export type InstallerChoice = {
     id: number;
     name: string;
-    phone: string | null;
     free: StatusBadge;
-    bookings: Booking[];
-};
-
-export type AssignmentRow = {
-    reference: string;
-    title: string;
-    client: string;
-    status: StatusBadge;
-    target_date: string | null;
-    job_order: string | null;
-    issued: string | null;
-    projects: { name: string; installers: string | null }[];
-    state: StatusBadge;
-    action: 'Assign' | 'Continue' | 'Open';
-    waiting: boolean;
+    bookings: string[];
 };
 
 export type InstallerRow = {
     id: number;
     name: string;
-    phone: string;
-    phone_display: string;
+    phone: string | null;
+    phone_display: string | null;
     active: boolean;
-    /** The project they work on today. */
-    working: string | null;
+    availability: StatusBadge;
+    booked_on: { title: string; note: string } | null;
     next_free: string | null;
-    bookings: Booking[];
-    booked: boolean;
+    /** The open inquiries they are on. */
+    work: { reference: string; title: string; when: string }[];
+};
+
+export type InstallerPage = InstallerRow & {
+    since: string;
+    facts: { label: string; value: string; note: string }[];
+    schedule: {
+        weeks: string[];
+        /** How far today is, in percent. */
+        today: number;
+        rows: {
+            reference: string;
+            title: string;
+            label: string;
+            /** The Project Coordinator set its dates. */
+            set: boolean;
+            /** In percent. Null when it is not in these weeks. */
+            left: number | null;
+            width: number | null;
+        }[];
+        list: { when: string; title: string; badge: StatusBadge }[];
+    };
+    assigned: {
+        reference: string;
+        title: string;
+        client: string;
+        photo: string | null;
+        status: StatusBadge;
+        dates: string;
+        projects: number;
+        site: string | null;
+        quotation: { name: string; url: string | null } | null;
+    }[];
+    past: { title: string; text: string; badge: StatusBadge }[];
+    details: { added: string; added_by: string | null };
+    changes: { title: string; text: string }[];
 };

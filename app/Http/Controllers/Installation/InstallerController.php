@@ -4,13 +4,14 @@ namespace App\Http\Controllers\Installation;
 
 use App\Concerns\ProfileValidationRules;
 use App\Http\Controllers\Controller;
-use App\Http\Presenters\InstallationPresenter;
+use App\Http\Presenters\InstallerPresenter;
 use App\Models\Installer;
 use App\Services\InstallerService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,18 +23,23 @@ class InstallerController extends Controller
     public function index(Request $request): Response
     {
         $search = trim($request->string('q')->toString());
-        $active = $request->string('tab')->toString() !== 'inactive';
-        $query = fn (bool $isActive): Builder => Installer::query()->where('is_active', $isActive)
-            ->when($search !== '', fn (Builder $query) => $query->whereLike('name', "%{$search}%"));
+        $isActive = $request->string('status')->toString() !== 'inactive';
+        $sort = $request->string('sort')->toString() === 'newest' ? 'newest' : 'name';
+
+        $installers = Installer::query()->where('is_active', $isActive)
+            ->when($search !== '', fn (Builder $query) => $query->whereLike('name', "%{$search}%"))
+            ->when($sort === 'newest', fn (Builder $query) => $query->latest('id'), fn (Builder $query) => $query->orderBy('name'))
+            ->get();
 
         return Inertia::render('installation/installers', [
-            'filters' => ['tab' => $active ? 'active' : 'inactive', 'q' => $search],
-            'tabs' => [
-                ['value' => 'active', 'label' => 'Working with us', 'count' => $query(true)->count()],
-                ['value' => 'inactive', 'label' => 'Not anymore', 'count' => $query(false)->count()],
-            ],
-            'installers' => InstallationPresenter::installers($query($active)->orderBy('name')->get()->toBase()),
+            'filters' => ['q' => $search, 'status' => $isActive ? 'active' : 'inactive', 'sort' => $sort],
+            'installers' => InstallerPresenter::rows($installers->toBase()),
         ]);
+    }
+
+    public function show(Installer $installer): Response
+    {
+        return Inertia::render('installation/installer', ['installer' => InstallerPresenter::of($installer)]);
     }
 
     public function store(Request $request, InstallerService $installers): RedirectResponse
@@ -66,6 +72,15 @@ class InstallerController extends Controller
             'phone.required' => 'Enter their cell phone number.',
         ]);
 
-        return [trim($data['name']), PhoneNumber::normalize($data['phone'])];
+        $phone = PhoneNumber::normalize($data['phone']);
+        $same = Installer::query()->where('phone', $phone)->whereKeyNot($installer?->id)->first();
+
+        if ($same !== null) {
+            throw ValidationException::withMessages(['phone' => $same->is_active
+                ? "{$same->name} already has this number."
+                : "{$same->name} already has this number, and is inactive. Reactivate them instead."]);
+        }
+
+        return [trim($data['name']), $phone];
     }
 }

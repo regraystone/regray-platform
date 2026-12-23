@@ -2,20 +2,16 @@
 
 namespace App\Http\Controllers\Installation;
 
-use App\Enums\InquiryStatus;
 use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\InstallationPresenter;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
 use App\Models\Installer;
-use App\Models\InstallerAssignment;
 use App\Models\Product;
 use App\Models\ProjectSupply;
 use App\Queries\InstallationWork;
 use App\Services\InstallerService;
-use App\Support\Paging;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -26,108 +22,53 @@ use Inertia\Response;
 /** The Installation Coordinator's orders: who installs each project, and the materials list the installers give. */
 class AssignmentController extends Controller
 {
-    private const array TABS = ['waiting' => 'To do', 'listed' => 'Submitted', 'all' => 'All'];
-
     public function __construct(private readonly InstallationWork $work) {}
 
+    /** The first order that waits, or none. Orders to check again come first, since Supply Operations already has them. */
     public function index(Request $request): Response
     {
-        $search = trim($request->string('q')->toString());
-        $tab = $request->string('tab')->toString();
-        $tab = isset(self::TABS[$tab]) ? $tab : 'waiting';
-
-        $inquiries = $this->tab($tab)->when($search !== '', fn (Builder $query) => $query->search($search));
-        $rows = Paging::of($inquiries->with([...InstallerService::LOAD, 'client'])
-            ->orderByRaw(InstallationWork::ISSUED_AT.($tab === 'waiting' ? ' asc' : ' desc').' nulls last')->orderBy('id'));
-
-        return Inertia::render('installation/assignments', [
-            'filters' => ['tab' => $tab, 'q' => $search],
-            'tabs' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label, 'count' => $this->tab($value)->count()], array_keys(self::TABS), self::TABS),
-            'paging' => Paging::present($rows),
-            'assignments' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => InstallationPresenter::row($inquiry)),
-        ]);
+        return $this->page($this->work->toCheckAgain()->first() ?? $this->work->toAssign()->first(), $request);
     }
 
-    public function show(Inquiry $inquiry): Response
+    public function show(Request $request, Inquiry $inquiry): Response
     {
-        $this->open($inquiry);
+        Gate::authorize('view', $inquiry);
 
-        return Inertia::render('installation/assign', [
-            'order' => InstallationPresenter::of($inquiry),
-            'installers' => InstallationPresenter::choices($inquiry),
-            'inquiry_url' => route('installation.inquiries.show', $inquiry, absolute: false),
-        ]);
+        return $this->page($inquiry, $request);
     }
 
-    public function materials(Inquiry $inquiry): Response
-    {
-        Gate::authorize('materials.request');
-        $this->open($inquiry);
-
-        return Inertia::render('installation/materials', [
-            'order' => InstallationPresenter::of($inquiry),
-            'supplies' => Product::query()->where('type', ProductType::Supply)->where('is_active', true)->orderBy('sort_order')->orderBy('name')
-                ->get(['id', 'name'])->map(fn (Product $product): array => ['value' => (string) $product->id, 'label' => $product->name])->all(),
-            'inquiry_url' => route('installation.inquiries.show', $inquiry, absolute: false),
-        ]);
-    }
-
+    /** Assigns the installer, or changes who it is. After the materials are released that needs a reason. */
     public function assign(Request $request, Inquiry $inquiry, InstallerService $installers): RedirectResponse
     {
         Gate::authorize('view', $inquiry);
 
         $data = $request->validate([
-            'project_id' => ['required', 'integer', Rule::exists('inquiry_projects', 'id')->where('inquiry_id', $inquiry->id)],
             'installer_id' => ['required', 'integer', Rule::exists('installers', 'id')],
-            'lead' => ['boolean'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ], [
             'installer_id.required' => 'Choose an installer.',
         ]);
 
         $installer = Installer::query()->findOrFail($request->integer('installer_id'));
-        $project = InquiryProject::query()->findOrFail($request->integer('project_id'));
-        $installers->assign($inquiry, $project, $installer, $request->user(), (bool) ($data['lead'] ?? false));
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$installer->name} is on {$project->name}."]);
+        $installers->assign($inquiry, $installer, $request->user(), $data['reason'] ?? null);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$installer->name} is on {$inquiry->reference}."]);
 
         return back(303);
     }
 
-    public function lead(Request $request, Inquiry $inquiry, InstallerAssignment $assignment, InstallerService $installers): RedirectResponse
+    /** Ticks the installer's check of a project's stone and furniture, or takes it off. */
+    public function check(Request $request, Inquiry $inquiry, InstallerService $installers): RedirectResponse
     {
-        $this->owned($inquiry, $assignment);
+        Gate::authorize('materials.request');
+        Gate::authorize('view', $inquiry);
 
-        $installers->makeLead($inquiry, $assignment, $request->user());
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$assignment->installer->name} leads {$assignment->project->name}."]);
-
-        return back(303);
-    }
-
-    public function replace(Request $request, Inquiry $inquiry, InstallerAssignment $assignment, InstallerService $installers): RedirectResponse
-    {
-        $this->owned($inquiry, $assignment);
-
-        $data = $request->validate([
-            'installer_id' => ['required', 'integer', Rule::exists('installers', 'id')],
-            'reason' => ['required', 'string', 'max:500'],
-        ], [
-            'installer_id.required' => 'Choose who takes their place.',
-            'reason.required' => 'Say why they are replaced.',
+        $request->validate([
+            'project_id' => ['required', 'integer', Rule::exists('inquiry_projects', 'id')->where('inquiry_id', $inquiry->id)],
+            'checked' => ['required', 'boolean'],
         ]);
 
-        $installer = Installer::query()->findOrFail($request->integer('installer_id'));
-        $installers->replace($inquiry, $assignment, $installer, $request->user(), trim($data['reason']));
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$installer->name} replaced {$assignment->installer->name} on {$assignment->project->name}."]);
-
-        return back(303);
-    }
-
-    public function remove(Request $request, Inquiry $inquiry, InstallerAssignment $assignment, InstallerService $installers): RedirectResponse
-    {
-        $this->owned($inquiry, $assignment);
-
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
-        $installers->remove($inquiry, $assignment, $request->user(), $data['reason'] ?? null);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$assignment->installer->name} is off {$assignment->project->name}."]);
+        $project = InquiryProject::query()->findOrFail($request->integer('project_id'));
+        $installers->check($inquiry, $project, $request->boolean('checked'), $request->user());
 
         return back(303);
     }
@@ -137,21 +78,25 @@ class AssignmentController extends Controller
         Gate::authorize('materials.request');
         Gate::authorize('view', $inquiry);
 
-        $data = $request->validate([
-            'project_id' => ['required', 'integer', Rule::exists('inquiry_projects', 'id')->where('inquiry_id', $inquiry->id)],
-            'product_id' => ['required', 'integer', Rule::exists('products', 'id')->where('type', ProductType::Supply->value)->where('is_active', true)],
-            'quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
-        ], [
-            'product_id.required' => 'Choose a supply.',
-            'product_id.exists' => 'Choose a supply from the inventory.',
-            'quantity.required' => 'Say how many.',
-            'quantity.gt' => 'Say how many.',
-        ]);
+        $request->validate(['project_id' => ['required', 'integer', Rule::exists('inquiry_projects', 'id')->where('inquiry_id', $inquiry->id)]]);
+        [$product, $quantity, $reason] = $this->material($request);
 
-        $product = Product::query()->findOrFail($request->integer('product_id'));
         $project = InquiryProject::query()->findOrFail($request->integer('project_id'));
-        $installers->addSupply($inquiry, $project, $product, (string) $data['quantity'], $request->user());
+        $installers->addSupply($inquiry, $project, $product, $quantity, $request->user(), $reason);
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$product->name} added to {$project->name}."]);
+
+        return back(303);
+    }
+
+    public function updateSupply(Request $request, Inquiry $inquiry, ProjectSupply $supply, InstallerService $installers): RedirectResponse
+    {
+        Gate::authorize('materials.request');
+        Gate::authorize('view', $inquiry);
+        abort_unless($supply->project->inquiry_id === $inquiry->id, 404);
+
+        [$product, $quantity, $reason] = $this->material($request);
+        $installers->updateSupply($inquiry, $supply, $product, $quantity, $request->user(), $reason);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$product->name} saved."]);
 
         return back(303);
     }
@@ -162,7 +107,8 @@ class AssignmentController extends Controller
         Gate::authorize('view', $inquiry);
         abort_unless($supply->project->inquiry_id === $inquiry->id, 404);
 
-        $installers->removeSupply($inquiry, $supply, $request->user());
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+        $installers->removeSupply($inquiry, $supply, $request->user(), $data['reason'] ?? null);
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$supply->product->name} removed."]);
 
         return back(303);
@@ -173,41 +119,41 @@ class AssignmentController extends Controller
         Gate::authorize('materials.request');
         Gate::authorize('view', $inquiry);
 
-        $data = $request->validate([
-            'checked' => ['array'],
-            'checked.*' => ['integer'],
-        ]);
-
-        $installers->submit($inquiry, $request->user(), array_values(array_map('intval', $data['checked'] ?? [])));
+        $installers->submit($inquiry, $request->user());
         Inertia::flash('toast', ['type' => 'success', 'message' => "Materials list submitted. {$inquiry->reference} moved to Preparing materials."]);
 
         return to_route('installation.assignments');
     }
 
-    /** The page reads every installer and supply of the order. */
-    private function open(Inquiry $inquiry): void
+    /** @return array{Product, string, string|null} */
+    private function material(Request $request): array
     {
-        $inquiry->load('statusHistory');
-        Gate::authorize('view', $inquiry);
-        $inquiry->load(InstallationPresenter::LOAD);
+        $data = $request->validate([
+            'product_id' => ['required', 'integer', Rule::exists('products', 'id')->where('type', ProductType::Supply->value)->where('is_active', true)],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ], [
+            'product_id.required' => 'Choose a material.',
+            'product_id.exists' => 'Choose a material from the inventory.',
+            'quantity.required' => 'Say how many.',
+            'quantity.gt' => 'Say how many.',
+        ]);
+
+        return [Product::query()->findOrFail($request->integer('product_id')), (string) $data['quantity'], $data['reason'] ?? null];
     }
 
-    private function owned(Inquiry $inquiry, InstallerAssignment $assignment): void
+    private function page(?Inquiry $inquiry, Request $request): Response
     {
-        Gate::authorize('view', $inquiry);
-        abort_unless($assignment->project->inquiry_id === $inquiry->id, 404);
-    }
+        $inquiry?->load(InstallationPresenter::LOAD);
 
-    /** @return Builder<Inquiry> */
-    private function tab(string $tab): Builder
-    {
-        $reached = fn (Builder $row) => $row->where('status', InquiryStatus::AssigningInstallers);
-
-        return match ($tab) {
-            'waiting' => $this->work->toAssign()->reorder(),
-            'listed' => Inquiry::query()->whereHas('statusHistory', $reached)
-                ->whereHas('statusHistory', fn (Builder $row) => $row->where('status', InquiryStatus::PreparingMaterials)),
-            default => Inquiry::query()->whereHas('statusHistory', $reached),
-        };
+        return Inertia::render('installation/assignments', [
+            'waiting' => $this->work->toCheckAgain()->with([...InstallerService::LOAD, 'client'])->get()
+                ->concat($this->work->toAssign()->with([...InstallerService::LOAD, 'client'])->get())->values()->map(fn (Inquiry $row): array => InstallationPresenter::card($row)),
+            'order' => $inquiry === null ? null : InstallationPresenter::of($inquiry, $request->user()),
+            'installers' => $inquiry === null ? [] : InstallationPresenter::choices($inquiry),
+            'materials' => $inquiry === null ? [] : Product::query()->where('type', ProductType::Supply)->where('is_active', true)->orderBy('sort_order')->orderBy('name')
+                ->get(['id', 'name'])->map(fn (Product $product): array => ['value' => (string) $product->id, 'label' => $product->name])->all(),
+            'inquiry_url' => $inquiry === null ? null : route('installation.inquiries.show', $inquiry, absolute: false),
+        ]);
     }
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { InquiryActivity } from '@/components/staff/inquiry-activity';
 import { InquiryDocuments } from '@/components/staff/inquiry-documents';
+import { InquiryMaterials } from '@/components/staff/inquiry-materials';
 import { InquiryOverview } from '@/components/staff/inquiry-overview';
 import type { InquiryTab, TabHref } from '@/components/staff/inquiry-overview';
 import { InquiryProjects } from '@/components/staff/inquiry-projects';
@@ -79,6 +80,18 @@ export function InquiryPage({
                       'payments',
                       'Payments',
                       progress.payments.payments.length,
+                  ] as [InquiryTab, string, number],
+              ]
+            : []),
+        // Once the order reached the Installation Coordinator.
+        ...(inquiry.installation
+            ? [
+                  [
+                      'materials',
+                      'Materials',
+                      inquiry.installation.projects.flatMap(
+                          (project) => project.supplies,
+                      ).length,
                   ] as [InquiryTab, string, number],
               ]
             : []),
@@ -211,6 +224,9 @@ export function InquiryPage({
                     (payments ?? (
                         <PaymentsTab money={progress.payments} readOnly />
                     ))}
+                {tab === 'materials' && (
+                    <InquiryMaterials installation={inquiry.installation} />
+                )}
                 {tab === 'documents' && (
                     <InquiryDocuments groups={progress.documents} />
                 )}

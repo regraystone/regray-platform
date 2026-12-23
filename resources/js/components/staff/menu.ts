@@ -216,18 +216,14 @@ const installationMenu: MenuItem[] = [
         title: 'Assignments',
         href: installation.assignments(),
         icon: HardHat,
-        pages: [
-            'installation/assignments',
-            'installation/assign',
-            'installation/materials',
-        ],
+        pages: ['installation/assignments'],
         count: 'assignments',
     },
     {
         title: 'Installers',
         href: installation.installers(),
         icon: Users,
-        pages: ['installation/installers'],
+        pages: ['installation/installers', 'installation/installer'],
     },
     {
         title: 'Inquiries',

@@ -38,7 +38,7 @@ use Illuminate\Support\Str;
 class SalesInquiryPresenter
 {
     /** The pages of an inquiry, by their name in the address. */
-    private const array TABS = ['overview', 'projects', 'quotations', 'payments', 'documents', 'activity'];
+    private const array TABS = ['overview', 'projects', 'quotations', 'payments', 'materials', 'documents', 'activity'];
 
     /** What it reads besides InquiryPresenter::DETAIL and SalesWork::STEP. */
     public const array MORE = [

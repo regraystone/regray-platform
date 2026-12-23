@@ -14,9 +14,8 @@ use Illuminate\Support\Carbon;
  * the schedule. A removed one stays, with its reason.
  *
  * @property int $id
- * @property int $inquiry_project_id
+ * @property int $inquiry_id
  * @property int $installer_id
- * @property bool $is_lead
  * @property Carbon|null $starts_on
  * @property Carbon|null $ends_on
  * @property int $assigned_by
@@ -24,16 +23,16 @@ use Illuminate\Support\Carbon;
  * @property string|null $removal_reason
  * @property Carbon $created_at
  * @property Carbon $updated_at
- * @property-read InquiryProject $project
+ * @property-read Inquiry $inquiry
  * @property-read Installer $installer
  * @property-read User $assignedBy
  */
-#[Fillable(['inquiry_project_id', 'installer_id', 'is_lead', 'starts_on', 'ends_on', 'assigned_by', 'removed_at', 'removal_reason'])]
+#[Fillable(['inquiry_id', 'installer_id', 'starts_on', 'ends_on', 'assigned_by', 'removed_at', 'removal_reason'])]
 class InstallerAssignment extends Model
 {
     protected function casts(): array
     {
-        return ['is_lead' => 'boolean', 'starts_on' => 'date', 'ends_on' => 'date', 'removed_at' => 'datetime'];
+        return ['starts_on' => 'date', 'ends_on' => 'date', 'removed_at' => 'datetime'];
     }
 
     /** @param  Builder<self>  $query */
@@ -50,13 +49,13 @@ class InstallerAssignment extends Model
     public function scopeBooked(Builder $query): void
     {
         $query->whereNull('removed_at')
-            ->whereHas('project.inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::open()));
+            ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::open()));
     }
 
-    /** @return BelongsTo<InquiryProject, $this> */
-    public function project(): BelongsTo
+    /** @return BelongsTo<Inquiry, $this> */
+    public function inquiry(): BelongsTo
     {
-        return $this->belongsTo(InquiryProject::class, 'inquiry_project_id');
+        return $this->belongsTo(Inquiry::class);
     }
 
     /** @return BelongsTo<Installer, $this> */

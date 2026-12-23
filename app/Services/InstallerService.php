@@ -18,31 +18,35 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The Installation Coordinator's side. They keep the installer list, pick the
- * installers for each project that is installed on site and name a lead, and
- * type in the materials list the installers give: the installers check the
- * stone and furniture on the job order, and add the supplies each project
- * needs. Submitting the list sends the order on to Supply Operations. The list
- * is internal and never changes the quotation or the total.
+ * The Installation Coordinator's side. They keep the installer list, assign the
+ * one installer who does an inquiry, and type in the materials list the
+ * installer gives, then or later: the installer checks the stone and furniture
+ * of each project on the job order, and adds the supplies it needs. Submitting
+ * the list sends the order on to Supply Operations. The list is internal and
+ * never changes the quotation or the total.
  */
 class InstallerService
 {
     /** What it reads. */
     public const array LOAD = [
         ...JobOrderService::LOAD,
-        'statusHistory', 'projects.service', 'projects.assignments.installer', 'projects.supplies.product',
+        'statusHistory', 'projects.service', 'projects.supplies.product', 'projects.checkedAssignment.installer', 'installerAssignments.installer',
     ];
 
     /** Where all work on an inquiry has stopped. */
     private const array CLOSED = [InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund];
 
+    /** What an inquiry only reaches once all its materials are released. */
+    private const array RELEASED = [InquiryStatus::NotStarted, InquiryStatus::Production, InquiryStatus::ForDelivery, InquiryStatus::ForInstallation, InquiryStatus::Ongoing];
+
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly InquiryService $inquiries,
+        private readonly ConversationService $chats,
     ) {}
 
     /**
-     * The projects installed on site, the only ones with installers. Needs projects.service.
+     * The projects installed on site, the only ones an installer checks. Needs projects.service.
      *
      * @return Collection<int, InquiryProject>
      */
@@ -51,14 +55,10 @@ class InstallerService
         return Collection::make($inquiry->projects->filter(fn (InquiryProject $project): bool => $project->service->isInstalled())->values()->all());
     }
 
-    /**
-     * A project's installers now, the lead first. Needs projects.assignments.
-     *
-     * @return Collection<int, InstallerAssignment>
-     */
-    public static function current(InquiryProject $project): Collection
+    /** The installer who does it, or null. Reads installerAssignments. */
+    public static function current(Inquiry $inquiry): ?InstallerAssignment
     {
-        return Collection::make($project->assignments->whereNull('removed_at')->sortByDesc('is_lead')->values()->all());
+        return $inquiry->installerAssignments->firstWhere('removed_at', null);
     }
 
     /** It was at Assigning installers at some point. Reads statusHistory. */
@@ -74,27 +74,42 @@ class InstallerService
             && $inquiry->statusHistory->contains(fn ($row): bool => $row->status === InquiryStatus::PreparingMaterials);
     }
 
-    /** Why its installers or supplies cannot change now, or null when they can. Reads statusHistory. */
+    /**
+     * Supply Operations released its materials. Until then the coordinator
+     * changes the installer and the materials freely. Reads statusHistory.
+     *
+     * shortcut: goes by the inquiry's status, so a partial release does not count. Check each supply once Supply Operations is built.
+     */
+    public static function isReleased(Inquiry $inquiry): bool
+    {
+        return self::isListed($inquiry)
+            && $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, self::RELEASED, true));
+    }
+
+    /** The first project the installer still has to check, or null. Needs projects.service. */
+    public static function unchecked(Inquiry $inquiry): ?InquiryProject
+    {
+        return self::projects($inquiry)->first(fn (InquiryProject $project): bool => $project->checked_assignment_id === null);
+    }
+
+    /** Why its installer or materials cannot change now, or null when they can. Reads statusHistory. */
     public static function locked(Inquiry $inquiry): ?string
     {
         return match (true) {
-            ! self::reached($inquiry) => "{$inquiry->reference} has no installers to assign.",
-            in_array($inquiry->status, self::CLOSED, true) => "{$inquiry->reference} is at {$inquiry->status->label()}, so its installers and materials cannot change now.",
+            ! self::reached($inquiry) => "{$inquiry->reference} has no installer to assign.",
+            // A declined refund resumes the work, with the same installer.
+            $inquiry->status === InquiryStatus::ForRefund => "{$inquiry->reference} waits for a refund decision, so its installer and materials cannot change now.",
+            in_array($inquiry->status, self::CLOSED, true) => "{$inquiry->reference} is at {$inquiry->status->label()}, so its installer and materials cannot change now.",
             default => null,
         };
     }
 
-    /**
-     * Why the materials list cannot be submitted now, or null when it can.
-     * The projects the installers checked are those in $checked. Needs LOAD.
-     *
-     * @param  list<int>|null  $checked  Null to leave the check out, as the page does before it is ticked.
-     */
-    public static function blocker(Inquiry $inquiry, ?array $checked = null): ?string
+    /** Why the materials list cannot be submitted now, or null when it can. Needs LOAD. */
+    public static function blocker(Inquiry $inquiry): ?string
     {
         if ($inquiry->status !== InquiryStatus::AssigningInstallers) {
             return self::isListed($inquiry)
-                ? 'The materials list is already with Supply Operations. You can still add supplies.'
+                ? 'The materials list is already with Supply Operations. You can still add materials.'
                 : "{$inquiry->reference} is at {$inquiry->status->label()}, so its materials list cannot be submitted now.";
         }
 
@@ -108,19 +123,17 @@ class InstallerService
             return "Revision {$deciding->name()} is being decided. Submit the list once the client approves it.";
         }
 
-        foreach (self::projects($inquiry) as $project) {
-            $installers = self::current($project);
-
-            if ($installers->isEmpty()) {
-                return "Assign installers to {$project->name} first.";
-            }
-
-            if ($checked !== null && ! in_array($project->id, $checked, true)) {
-                return "The installers have to check the stone and furniture for {$project->name}.";
-            }
+        if (self::current($inquiry) === null) {
+            return 'Assign the installer first.';
         }
 
-        return null;
+        if (self::projects($inquiry)->every(fn (InquiryProject $project): bool => $project->supplies->isEmpty())) {
+            return 'Add the materials needed first. Until then, this order does not go to Supply Operations.';
+        }
+
+        $unchecked = self::unchecked($inquiry);
+
+        return $unchecked === null ? null : "Tick the installer’s check on {$unchecked->name} first.";
     }
 
     public function add(User $by, string $name, string $phone): Installer
@@ -158,148 +171,82 @@ class InstallerService
         });
     }
 
-    /** Puts an installer on a project. The first one on it leads. */
-    public function assign(Inquiry $inquiry, InquiryProject $project, Installer $installer, User $by, bool $lead = false): InstallerAssignment
+    /**
+     * Gives the inquiry its installer, in place of the one it has. Until the
+     * materials are released that one was only a pick, so it goes. After that
+     * it needs a reason and stays on the inquiry as a past assignment. The new
+     * one takes over the dates.
+     */
+    public function assign(Inquiry $inquiry, Installer $installer, User $by, ?string $reason = null): InstallerAssignment
     {
-        return DB::transaction(function () use ($inquiry, $project, $installer, $by, $lead): InstallerAssignment {
-            [$inquiry, $project] = $this->lock($inquiry, $project);
+        return DB::transaction(function () use ($inquiry, $installer, $by, $reason): InstallerAssignment {
+            $inquiry = $this->lock($inquiry);
+            $installer = Installer::query()->lockForUpdate()->findOrFail($installer->id);
+            $was = self::current($inquiry);
+            $isReleased = self::isReleased($inquiry);
+            $reason = $isReleased && $was !== null ? trim((string) $reason) : null;
 
             if (! $installer->is_active) {
-                throw new ActionBlocked("{$installer->name} no longer works with Regray.");
+                throw new ActionBlocked("{$installer->name} is inactive. Reactivate them first.");
             }
 
-            $current = self::current($project);
-
-            if ($current->contains('installer_id', $installer->id)) {
-                throw new ActionBlocked("{$installer->name} is already on {$project->name}.");
+            if ($was?->installer_id === $installer->id) {
+                throw new ActionBlocked("{$installer->name} is already on {$inquiry->reference}.");
             }
 
-            $lead = $lead || $current->isEmpty();
-
-            if ($lead) {
-                $project->assignments()->whereNull('removed_at')->update(['is_lead' => false]);
+            if ($reason === '') {
+                throw ValidationException::withMessages(['reason' => 'Say why they are replaced.']);
             }
 
-            $assignment = $project->assignments()->create([
+            $isReleased
+                ? $was?->update(['removed_at' => now(), 'removal_reason' => $reason])
+                : $was?->delete();
+
+            $assignment = $inquiry->installerAssignments()->create([
                 'installer_id' => $installer->id,
-                'is_lead' => $lead,
+                'starts_on' => $was?->starts_on,
+                'ends_on' => $was?->ends_on,
                 'assigned_by' => $by->id,
             ]);
 
-            $this->audit->record($by, 'installer.assigned', $inquiry, [
-                'installer' => [null, $installer->name],
-                'project' => [null, $project->name],
-                'is_lead' => [null, $lead],
-            ]);
+            $this->audit->record($by, $was === null ? 'installer.assigned' : 'installer.reassigned', $inquiry, [
+                'installer' => [$was?->installer->name, $installer->name],
+            ], $reason);
+            $this->chats->join($inquiry->conversation, $by, 'Installation');
 
             return $assignment;
         });
     }
 
-    /** Makes one of a project's installers its lead. */
-    public function makeLead(Inquiry $inquiry, InstallerAssignment $assignment, User $by): void
+    /** Records that the installer checked a project's stone and furniture on the job order, or not yet. */
+    public function check(Inquiry $inquiry, InquiryProject $project, bool $isChecked, User $by): void
     {
-        DB::transaction(function () use ($inquiry, $assignment, $by): void {
-            [$inquiry, $project] = $this->lock($inquiry, $assignment->project);
-            $assignment = self::current($project)->firstWhere('id', $assignment->id) ?? throw new ActionBlocked('That installer is no longer on the project.');
+        DB::transaction(function () use ($inquiry, $project, $isChecked, $by): void {
+            $inquiry = $this->lock($inquiry);
+            $project = $this->installed($inquiry, $project);
+            $current = self::current($inquiry) ?? throw new ActionBlocked('Assign the installer first.');
 
-            if ($assignment->is_lead) {
+            if (($project->checked_assignment_id !== null) === $isChecked) {
                 return;
             }
 
-            $was = self::current($project)->firstWhere('is_lead', true);
-            $project->assignments()->whereNull('removed_at')->update(['is_lead' => false]);
-            $assignment->update(['is_lead' => true]);
-
-            $this->audit->record($by, 'installer.lead', $inquiry, [
-                'lead' => [$was?->installer->name, $assignment->installer->name],
+            $project->update(['checked_assignment_id' => $isChecked ? $current->id : null]);
+            $this->audit->record($by, $isChecked ? 'installer.checked' : 'installer.unchecked', $inquiry, [
+                'installer' => [null, $current->installer->name],
                 'project' => [null, $project->name],
             ]);
         });
     }
 
-    /**
-     * Takes an installer off a project. Until the list is submitted it is
-     * only a pick, so it goes. After that it needs a reason and stays on the
-     * project as a past assignment. A project keeps at least one installer
-     * once the list is out: replace the last one instead.
-     */
-    public function remove(Inquiry $inquiry, InstallerAssignment $assignment, User $by, ?string $reason): void
+    /** Adds a material the installer needs. After the list is out, Supply Operations releases it the same way. */
+    public function addSupply(Inquiry $inquiry, InquiryProject $project, Product $product, string $quantity, User $by, ?string $reason = null): ProjectSupply
     {
-        DB::transaction(function () use ($inquiry, $assignment, $by, $reason): void {
-            [$inquiry, $project] = $this->lock($inquiry, $assignment->project);
-            $current = self::current($project);
-            $assignment = $current->firstWhere('id', $assignment->id) ?? throw new ActionBlocked('That installer is no longer on the project.');
-            $isListed = self::isListed($inquiry);
-            $wasLead = $assignment->is_lead;
+        return DB::transaction(function () use ($inquiry, $project, $product, $quantity, $by, $reason): ProjectSupply {
+            $inquiry = $this->lock($inquiry);
+            $project = $this->installed($inquiry, $project);
 
-            if ($isListed && $current->count() === 1) {
-                throw new ActionBlocked("{$assignment->installer->name} is the only installer on {$project->name}. Replace them instead.");
-            }
-
-            if ($isListed && trim((string) $reason) === '') {
-                throw ValidationException::withMessages(['reason' => 'Say why they come off the project.']);
-            }
-
-            if ($isListed) {
-                $assignment->update(['removed_at' => now(), 'removal_reason' => trim((string) $reason), 'is_lead' => false]);
-            } else {
-                $assignment->delete();
-            }
-
-            $next = $wasLead ? $current->first(fn (InstallerAssignment $one): bool => $one->isNot($assignment)) : null;
-            $next?->update(['is_lead' => true]);
-
-            $this->audit->record($by, 'installer.removed', $inquiry, array_filter([
-                'installer' => [$assignment->installer->name, null],
-                'project' => [null, $project->name],
-                'lead' => $next === null ? null : [$assignment->installer->name, $next->installer->name],
-            ]), $isListed ? trim((string) $reason) : null);
-        });
-    }
-
-    /** Gives an installer's place on a project to another, with a reason. The old one stays as a past assignment. */
-    public function replace(Inquiry $inquiry, InstallerAssignment $assignment, Installer $installer, User $by, string $reason): InstallerAssignment
-    {
-        return DB::transaction(function () use ($inquiry, $assignment, $installer, $by, $reason): InstallerAssignment {
-            [$inquiry, $project] = $this->lock($inquiry, $assignment->project);
-            $current = self::current($project);
-            $assignment = $current->firstWhere('id', $assignment->id) ?? throw new ActionBlocked('That installer is no longer on the project.');
-
-            if (! $installer->is_active) {
-                throw new ActionBlocked("{$installer->name} no longer works with Regray.");
-            }
-
-            if ($current->contains('installer_id', $installer->id)) {
-                throw new ActionBlocked("{$installer->name} is already on {$project->name}.");
-            }
-
-            $wasLead = $assignment->is_lead;
-            $assignment->update(['removed_at' => now(), 'removal_reason' => $reason, 'is_lead' => false]);
-            $new = $project->assignments()->create([
-                'installer_id' => $installer->id,
-                'is_lead' => $wasLead,
-                'assigned_by' => $by->id,
-            ]);
-
-            $this->audit->record($by, 'installer.reassigned', $inquiry, [
-                'installer' => [$assignment->installer->name, $installer->name],
-                'project' => [null, $project->name],
-            ], $reason);
-
-            return $new;
-        });
-    }
-
-    /** Adds a supply the installers need. After the list is out, Supply Operations releases it the same way. */
-    public function addSupply(Inquiry $inquiry, InquiryProject $project, Product $product, string $quantity, User $by): ProjectSupply
-    {
-        return DB::transaction(function () use ($inquiry, $project, $product, $quantity, $by): ProjectSupply {
-            [$inquiry, $project] = $this->lock($inquiry, $project);
-
-            if ($product->type !== ProductType::Supply || ! $product->is_active) {
-                throw new ActionBlocked("{$product->name} is not a supply in the inventory.");
-            }
+            self::mustBeSupply($product);
+            $reason = self::reasonOnceReleased($inquiry, $reason);
 
             $supply = $project->supplies()->create([
                 'product_id' => $product->id,
@@ -311,59 +258,98 @@ class InstallerService
             $this->audit->record($by, 'supply.added', $inquiry, [
                 'supply' => [null, self::supply($supply->setRelation('product', $product))],
                 'project' => [null, $project->name],
-            ]);
+            ], $reason);
 
-            // Supply Operations is told about one added after the list is out, once their side is built.
+            // Supply Operations is told about any change after the list is out, once their side is built.
 
             return $supply;
         });
     }
 
-    /** Takes a supply off the list. Only before the list goes to Supply Operations. */
-    public function removeSupply(Inquiry $inquiry, ProjectSupply $supply, User $by): void
+    /** Changes a material on the list. Once released it needs a reason. */
+    public function updateSupply(Inquiry $inquiry, ProjectSupply $supply, Product $product, string $quantity, User $by, ?string $reason = null): void
     {
-        DB::transaction(function () use ($inquiry, $supply, $by): void {
-            [$inquiry, $project] = $this->lock($inquiry, $supply->project);
+        DB::transaction(function () use ($inquiry, $supply, $product, $quantity, $by, $reason): void {
+            $inquiry = $this->lock($inquiry);
+            $project = $this->installed($inquiry, $supply->project);
+            self::mustBeSupply($product);
+            $reason = self::reasonOnceReleased($inquiry, $reason);
 
-            if (self::isListed($inquiry)) {
-                throw new ActionBlocked('The list is with Supply Operations, so its supplies stay. Message them if one is not needed.');
+            $was = self::supply($supply->refresh()->load('product'));
+            $supply->update(['product_id' => $product->id, 'quantity' => $quantity]);
+            $now = self::supply($supply->refresh()->load('product'));
+
+            if ($was !== $now) {
+                $this->audit->record($by, 'supply.changed', $inquiry, [
+                    'supply' => [$was, $now],
+                    'project' => [null, $project->name],
+                ], $reason);
+            }
+        });
+    }
+
+    /** Takes a material off the list. Once released it needs a reason. A list with Supply Operations keeps at least one. */
+    public function removeSupply(Inquiry $inquiry, ProjectSupply $supply, User $by, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($inquiry, $supply, $by, $reason): void {
+            $inquiry = $this->lock($inquiry);
+            $project = $this->installed($inquiry, $supply->project);
+
+            $reason = self::reasonOnceReleased($inquiry, $reason);
+
+            if (self::isListed($inquiry) && self::projects($inquiry)->sum(fn (InquiryProject $one): int => $one->supplies->count()) <= 1) {
+                throw new ActionBlocked('The materials list is submitted, so it needs at least one material. Change this one, or add another first.');
             }
 
             $supply->delete();
             $this->audit->record($by, 'supply.removed', $inquiry, [
                 'supply' => [self::supply($supply), null],
                 'project' => [null, $project->name],
-            ]);
+            ], $reason);
         });
     }
 
-    /**
-     * Sends the materials list to Supply Operations. The installers checked
-     * the stone and furniture on the job order for each project in $checked.
-     *
-     * @param  list<int>  $checked
-     */
-    public function submit(Inquiry $inquiry, User $by, array $checked): void
+    /** Sends the materials list to Supply Operations, once the installer checked every project. */
+    public function submit(Inquiry $inquiry, User $by): void
     {
-        DB::transaction(function () use ($inquiry, $by, $checked): void {
+        DB::transaction(function () use ($inquiry, $by): void {
             $inquiry = Inquiry::query()->lockForUpdate()
                 ->with([...self::LOAD, 'client', 'staff.user', 'conversation'])
                 ->findOrFail($inquiry->id);
-            $blocker = self::blocker($inquiry, $checked);
+            $blocker = self::blocker($inquiry);
 
             if ($blocker !== null) {
                 throw new ActionBlocked($blocker);
             }
 
-            $projects = self::projects($inquiry);
             $this->audit->record($by, 'materials.submitted', $inquiry, [
-                'installers' => [null, $projects->map(fn (InquiryProject $project): string => "{$project->name}: ".self::current($project)->map(fn (InstallerAssignment $one): string => $one->installer->name.($one->is_lead ? ' (lead)' : ''))->join(', '))->join('. ')],
-                'supplies' => [null, (string) $projects->sum(fn (InquiryProject $project): int => $project->supplies->count())],
-            ], 'The installers checked the stone and furniture on the job order.');
+                'installers' => [null, self::current($inquiry)?->installer->name],
+                'supplies' => [null, (string) self::projects($inquiry)->sum(fn (InquiryProject $project): int => $project->supplies->count())],
+            ], 'The installer checked the stone and furniture on the job order.');
+            $this->chats->join($inquiry->conversation, $by, 'Installation');
 
             $this->inquiries->changeStatus($inquiry, InquiryStatus::PreparingMaterials, $by);
             // Supply Operations is told here once their side is built.
         });
+    }
+
+    private static function mustBeSupply(Product $product): void
+    {
+        if ($product->type !== ProductType::Supply || ! $product->is_active) {
+            throw new ActionBlocked("{$product->name} is not a supply in the inventory.");
+        }
+    }
+
+    /** The reason for changing the materials, which only counts, and is required, once they are released. */
+    private static function reasonOnceReleased(Inquiry $inquiry, ?string $reason): ?string
+    {
+        if (! self::isReleased($inquiry)) {
+            return null;
+        }
+
+        return blank($reason)
+            ? throw ValidationException::withMessages(['reason' => 'Say why the released materials change.'])
+            : trim($reason);
     }
 
     /** "12 × Floor adhesive, 25 kg bag". Needs product. */
@@ -372,24 +358,22 @@ class InstallerService
         return QuotationPresenter::input($supply->quantity).' × '.$supply->product->name;
     }
 
-    /**
-     * Locks the inquiry while its installers or supplies change, and checks
-     * the project is one of its installed ones.
-     *
-     * @return array{0: Inquiry, 1: InquiryProject}
-     */
-    private function lock(Inquiry $inquiry, InquiryProject $project): array
+    /** Locks the inquiry while its installer or materials change. */
+    private function lock(Inquiry $inquiry): Inquiry
     {
-        $inquiry = Inquiry::query()->lockForUpdate()->with(self::LOAD)->findOrFail($inquiry->id);
+        $inquiry = Inquiry::query()->lockForUpdate()->with([...self::LOAD, 'conversation'])->findOrFail($inquiry->id);
         $locked = self::locked($inquiry);
 
         if ($locked !== null) {
             throw new ActionBlocked($locked);
         }
 
-        $project = self::projects($inquiry)->firstWhere('id', $project->id)
-            ?? throw new ActionBlocked("{$project->name} is not installed on site, so it has no installers.");
+        return $inquiry;
+    }
 
-        return [$inquiry, $project];
+    private function installed(Inquiry $inquiry, InquiryProject $project): InquiryProject
+    {
+        return self::projects($inquiry)->firstWhere('id', $project->id)
+            ?? throw new ActionBlocked("{$project->name} is not installed on site.");
     }
 }

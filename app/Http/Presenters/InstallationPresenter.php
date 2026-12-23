@@ -5,82 +5,116 @@ namespace App\Http\Presenters;
 use App\Enums\InquiryStatus;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
+use App\Models\InquiryStatusHistory;
 use App\Models\Installer;
 use App\Models\InstallerAssignment;
 use App\Models\ProjectSupply;
 use App\Models\QuotationItem;
+use App\Models\User;
 use App\Services\InstallerService;
 use App\Services\JobOrderService;
 use App\Support\LocalTime;
 use App\Support\PhoneNumber;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Collection;
 
 /**
- * The Installation Coordinator's pages: an order's projects with their
- * installers and supplies, and the installers with where they are booked.
+ * The Installation Coordinator's orders: the one that is open with its
+ * installer, checks and materials, and the others that wait.
  */
 class InstallationPresenter
 {
     public const array LOAD = [
         ...InstallerService::LOAD,
-        'client', 'address.barangay.city.province', 'jobOrder.file',
-        'projects.assignments.assignedBy', 'projects.supplies.addedBy', 'projects.items.product.images.file',
+        'client.contacts', 'address.barangay.city.province', 'jobOrder.createdBy', 'conversation.members',
+        'projects.application', 'projects.items.product.images.file',
     ];
 
     /** How near another booking has to be to the target date to get in the way. */
     private const int DAYS = 7;
 
     /** @return array<string, mixed> */
-    public static function of(Inquiry $inquiry): array
+    public static function of(Inquiry $inquiry, User $user): array
     {
         $jobOrder = $inquiry->jobOrder;
         $lines = JobOrderService::lines($inquiry);
+        $current = InstallerService::current($inquiry);
+        $listed = self::listed($inquiry);
 
         return [
             'reference' => $inquiry->reference,
             'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
-            'status' => InquiryPresenter::status($inquiry),
-            'target_date' => $inquiry->target_date?->format('M j, Y'),
-            'address' => $inquiry->address?->line(),
+            'state' => self::state($inquiry),
+            'waiting' => $inquiry->status === InquiryStatus::AssigningInstallers ? self::waiting($inquiry) : null,
             'job_order' => $jobOrder === null ? null : [
                 'number' => $jobOrder->number,
+                'by' => $jobOrder->createdBy->name,
                 'file' => $jobOrder->file === null ? null : JobOrderPresenter::file($jobOrder->file),
             ],
-            'listed' => InstallerService::isListed($inquiry),
+            'chat_id' => $inquiry->chatIdFor($user),
+            'listed' => $listed === null ? null : LocalTime::shortDay($listed->changed_at),
+            'released' => InstallerService::isReleased($inquiry),
             'locked' => InstallerService::locked($inquiry),
             'blocker' => InstallerService::blocker($inquiry),
+            'installer' => $current === null ? null : [
+                'id' => $current->installer_id,
+                'name' => $current->installer->name,
+                'phone' => $current->installer->phone === null ? null : PhoneNumber::display($current->installer->phone),
+            ],
+            'past' => array_values($inquiry->installerAssignments->whereNotNull('removed_at')->sortByDesc('id')->map(fn (InstallerAssignment $one): array => [
+                'name' => $one->installer->name,
+                'reason' => $one->removal_reason,
+                'when' => $one->removed_at === null ? null : LocalTime::shortDay($one->removed_at),
+            ])->all()),
             'projects' => InstallerService::projects($inquiry)->map(fn (InquiryProject $project): array => [
                 'id' => $project->id,
                 'name' => $project->name,
-                'service' => $project->service->name,
+                'service' => implode(', ', array_filter([$project->service->name, $project->application?->name])),
                 'photo' => QuotationPresenter::photo($project),
                 'lines' => array_values($lines->where('inquiry_project_id', $project->id)->map(fn (QuotationItem $line): array => [
                     'name' => $line->name,
-                    'details' => $line->details,
-                    'quantity' => QuotationPresenter::input($line->quantity).' '.$line->unit->value,
+                    'details' => implode(', ', array_filter([$line->details, QuotationPresenter::input($line->quantity).' '.$line->unit->value])),
                 ])->all()),
-                'installers' => InstallerService::current($project)->map(fn (InstallerAssignment $one): array => [
-                    'id' => $one->id,
-                    'installer_id' => $one->installer_id,
-                    'name' => $one->installer->name,
-                    'phone' => $one->installer->phone === null ? null : PhoneNumber::display($one->installer->phone),
-                    'lead' => $one->is_lead,
-                    'dates' => self::dates($one),
-                ])->all(),
-                'past' => array_values($project->assignments->whereNotNull('removed_at')->sortByDesc('removed_at')->map(fn (InstallerAssignment $one): array => [
-                    'name' => $one->installer->name,
-                    'reason' => $one->removal_reason,
-                    'when' => $one->removed_at === null ? null : LocalTime::shortDay($one->removed_at),
-                ])->all()),
-                'supplies' => $project->supplies->map(fn (ProjectSupply $supply): array => [
-                    'id' => $supply->id,
-                    'name' => $supply->product->name,
-                    'quantity' => QuotationPresenter::input($supply->quantity),
-                    'by' => $supply->addedBy->name,
-                    'when' => LocalTime::shortDay($supply->created_at),
-                ])->all(),
+                'checked' => $project->checked_assignment_id !== null,
+                'checked_by' => $project->checkedAssignment?->installer->name,
+                'supplies' => self::supplies($project),
+            ])->all(),
+            'site' => [
+                'address' => $inquiry->address?->line(),
+                'contact' => JobOrderPresenter::contact($inquiry),
+                'target_date' => $inquiry->target_date?->format('M j, Y'),
+                'target_day' => $inquiry->target_date?->format('M j'),
+            ],
+        ];
+    }
+
+    /**
+     * Its installer and materials list, for all staff to read. Null until its
+     * job order sends it to the installers. Needs InquiryPresenter::DETAIL.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function summary(Inquiry $inquiry): ?array
+    {
+        if (! InstallerService::reached($inquiry)) {
+            return null;
+        }
+
+        $installer = InstallerService::current($inquiry)?->installer;
+        $listed = self::listed($inquiry);
+
+        return [
+            'state' => self::state($inquiry),
+            'installer' => $installer === null ? null : [
+                'name' => $installer->name,
+                'phone' => $installer->phone === null ? null : PhoneNumber::display($installer->phone),
+            ],
+            'listed' => $listed === null ? null : LocalTime::shortDay($listed->changed_at).($listed->changedBy === null ? '' : " by {$listed->changedBy->name}"),
+            'projects' => InstallerService::projects($inquiry)->map(fn (InquiryProject $project): array => [
+                'id' => $project->id,
+                'name' => $project->name,
+                'checked' => $project->checked_assignment_id !== null,
+                'supplies' => self::supplies($project),
             ])->all(),
         ];
     }
@@ -94,7 +128,7 @@ class InstallationPresenter
     public static function choices(Inquiry $inquiry): array
     {
         $installers = Installer::query()->active()->orderBy('name')->get();
-        $bookings = self::bookings($installers->map(fn (Installer $installer): int => $installer->id)->values()->all(), $inquiry);
+        $bookings = InstallerPresenter::bookings($installers->map(fn (Installer $installer): int => $installer->id)->values()->all(), $inquiry);
 
         return array_values($installers->map(function (Installer $installer) use ($bookings, $inquiry): array {
             $mine = $bookings->get($installer->id, collect());
@@ -103,130 +137,125 @@ class InstallationPresenter
             return [
                 'id' => $installer->id,
                 'name' => $installer->name,
-                'phone' => $installer->phone === null ? null : PhoneNumber::display($installer->phone),
                 'free' => match (true) {
-                    $mine->isEmpty() => ['label' => 'Free', 'tone' => 'green'],
-                    $inquiry->target_date === null => ['label' => 'On '.self::count($mine), 'tone' => 'slate'],
-                    $busy => ['label' => 'Busy around '.$inquiry->target_date->format('M j'), 'tone' => 'amber'],
-                    default => ['label' => 'Free around '.$inquiry->target_date->format('M j'), 'tone' => 'green'],
+                    $busy => ['label' => 'Busy', 'tone' => 'amber'],
+                    $inquiry->target_date === null && $mine->isNotEmpty() => ['label' => 'Booked', 'tone' => 'slate'],
+                    default => ['label' => 'Free', 'tone' => 'green'],
                 },
-                'bookings' => self::booked($mine),
+                'bookings' => array_values($mine->map(fn (InstallerAssignment $one): string => "{$one->inquiry->reference}, {$one->inquiry->title()}, ".(InstallerPresenter::dates($one) ?? lcfirst(InstallerPresenter::when($one))))->all()),
             ];
         })->sortBy(fn (array $row): int => $row['free']['tone'] === 'green' ? 0 : 1)->values()->all());
     }
 
     /**
-     * The installer list: each with where they are booked and when they are next free.
-     *
-     * @param  Collection<int, Installer>  $installers
-     * @return list<array<string, mixed>>
-     */
-    public static function installers(Collection $installers): array
-    {
-        $bookings = self::bookings($installers->map(fn (Installer $installer): int => $installer->id)->values()->all(), null);
-        $today = LocalTime::now()->startOfDay();
-
-        return array_values($installers->map(function (Installer $installer) use ($bookings, $today): array {
-            $mine = $bookings->get($installer->id, collect());
-            $now = $mine->first(fn (InstallerAssignment $one): bool => $one->starts_on !== null && $one->ends_on !== null && $one->starts_on->lte($today) && $one->ends_on->gte($today));
-            $last = $mine->every(fn (InstallerAssignment $one): bool => $one->ends_on !== null) ? $mine->max('ends_on') : null;
-
-            return [
-                'id' => $installer->id,
-                'name' => $installer->name,
-                'phone' => $installer->phone,
-                'phone_display' => $installer->phone === null ? null : PhoneNumber::display($installer->phone),
-                'active' => $installer->is_active,
-                'working' => $now === null ? null : "{$now->project->inquiry->reference}, {$now->project->name}",
-                'next_free' => match (true) {
-                    ! $installer->is_active => null,
-                    $mine->isEmpty() => 'Free now',
-                    $last !== null => 'Free from '.$last->copy()->addDay()->format('M j'),
-                    default => 'Dates not set yet',
-                },
-                'bookings' => self::booked($mine),
-                'booked' => $mine->isNotEmpty(),
-            ];
-        })->all());
-    }
-
-    /**
-     * A row of the assignments list. Needs InstallerService::LOAD and client.
+     * One that waits, in the queue. Needs InstallerService::LOAD and client.
      *
      * @return array<string, mixed>
      */
-    public static function row(Inquiry $inquiry): array
+    public static function card(Inquiry $inquiry): array
     {
-        $projects = InstallerService::projects($inquiry);
-        $listed = InstallerService::isListed($inquiry);
-        $picked = $projects->filter(fn (InquiryProject $project): bool => InstallerService::current($project)->isNotEmpty())->count();
-
         return [
-            'reference' => $inquiry->reference,
-            'title' => $inquiry->title(),
-            'client' => $inquiry->client->full_name,
-            'status' => InquiryPresenter::status($inquiry),
-            'target_date' => $inquiry->target_date?->format('M j, Y'),
-            'job_order' => $inquiry->jobOrder?->number,
-            'issued' => $inquiry->jobOrder?->issued_at === null ? null : LocalTime::shortDay($inquiry->jobOrder->issued_at),
-            'projects' => $projects->map(fn (InquiryProject $project): array => [
-                'name' => $project->name,
-                'installers' => InstallerService::current($project)->map(fn (InstallerAssignment $one): string => $one->installer->name)->join(', ') ?: null,
-            ])->all(),
-            'state' => match (true) {
-                $listed => ['label' => 'List submitted', 'tone' => 'green'],
-                $picked === 0 => ['label' => 'Not started', 'tone' => 'slate'],
-                $picked < $projects->count() => ['label' => "{$picked} of {$projects->count()} projects", 'tone' => 'amber'],
-                default => ['label' => 'Materials list next', 'tone' => 'blue'],
-            },
-            'action' => match (true) {
-                $listed => 'Open',
-                $picked === 0 => 'Assign',
-                default => 'Continue',
-            },
-            'waiting' => $inquiry->status === InquiryStatus::AssigningInstallers,
+            'url' => route('installation.assignments.show', $inquiry, absolute: false),
+            'kind' => self::state($inquiry)['label'],
+            'waiting' => self::waiting($inquiry),
+            'heading' => $inquiry->reference,
+            'who' => $inquiry->client->full_name,
+            'amount' => $inquiry->target_date === null ? 'No target date' : 'Due '.$inquiry->target_date->format('M j, Y'),
         ];
     }
 
     /**
-     * The open work each installer is booked on, other than this inquiry's.
+     * What happens next on the inquiry page, while the order waits for the
+     * coordinator or for a new check. Needs LOAD.
      *
-     * @param  array<int, int>  $installers
-     * @return Collection<int, Collection<int, InstallerAssignment>>
+     * @return array{title: string, text: string}|null
      */
-    private static function bookings(array $installers, ?Inquiry $except): Collection
+    public static function next(Inquiry $inquiry): ?array
     {
-        return Collection::make(InstallerAssignment::query()->booked()
-            ->whereIn('installer_id', $installers)
-            ->when($except !== null, fn ($query) => $query->whereHas('project', fn ($project) => $project->where('inquiry_id', '!=', $except?->id)))
-            ->with('project.inquiry')
-            ->orderBy('starts_on')->orderBy('id')
-            ->get()->all())
-            ->groupBy('installer_id');
+        $current = InstallerService::current($inquiry);
+        $unchecked = InstallerService::unchecked($inquiry);
+
+        if ($inquiry->status !== InquiryStatus::AssigningInstallers) {
+            return $current === null || ! self::needsCheck($inquiry) ? null : [
+                'title' => "{$current->installer->name} still has to check {$unchecked?->name}.",
+                'text' => 'The job order or the installer changed after the list was submitted.',
+            ];
+        }
+
+        $blocker = InstallerService::blocker($inquiry);
+
+        return match (true) {
+            $current === null => ['title' => 'It needs an installer.', 'text' => 'One installer does the whole inquiry.'],
+            $blocker === null => ['title' => 'The materials list is ready.', 'text' => 'Submit it to Supply Operations.'],
+            JobOrderService::needsUpdate($inquiry), JobOrderService::decidingRevision($inquiry) !== null => ['title' => "{$current->installer->name} is assigned.", 'text' => $blocker],
+            self::state($inquiry)['label'] === 'Materials needed' => ['title' => "{$current->installer->name} is assigned.", 'text' => 'Add the materials needed, then submit the list.'],
+            default => ['title' => "{$current->installer->name} still has to check {$unchecked?->name}.", 'text' => 'Then submit the materials list.'],
+        };
     }
 
     /**
-     * @param  Collection<int, InstallerAssignment>  $bookings
-     * @return list<array{reference: string, project: string, when: string, lead: bool}>
+     * What the coordinator can do with its installer, in the inquiries list.
+     *
+     * @return array{label: string, url: string}|null
      */
-    private static function booked(Collection $bookings): array
+    public static function action(Inquiry $inquiry): ?array
     {
-        return array_values($bookings->map(fn (InstallerAssignment $one): array => [
-            'reference' => $one->project->inquiry->reference,
-            'project' => $one->project->name,
-            'when' => self::dates($one) ?? ($one->project->inquiry->target_date === null ? 'No dates yet' : 'Target '.$one->project->inquiry->target_date->format('M j')),
-            'lead' => $one->is_lead,
+        $current = InstallerService::current($inquiry);
+        $assignment = route('installation.assignments.show', $inquiry, absolute: false);
+
+        return match (true) {
+            InstallerService::locked($inquiry) !== null => $current === null ? null : ['label' => 'See installer', 'url' => route('installation.installers.show', $current->installer_id, absolute: false)],
+            $current === null => ['label' => 'Assign installer', 'url' => $assignment],
+            InstallerService::isReleased($inquiry) => ['label' => 'Replace installer', 'url' => $assignment],
+            InstallerService::isListed($inquiry) => ['label' => 'Change installer', 'url' => $assignment],
+            default => ['label' => 'Continue assignment', 'url' => $assignment],
+        };
+    }
+
+    /** When its materials list last went to Supply Operations. */
+    private static function listed(Inquiry $inquiry): ?InquiryStatusHistory
+    {
+        return $inquiry->statusHistory->last(fn (InquiryStatusHistory $row): bool => $row->status === InquiryStatus::PreparingMaterials);
+    }
+
+    /** @return list<array{id: int, product_id: string, name: string, quantity: string}> */
+    private static function supplies(InquiryProject $project): array
+    {
+        return array_values($project->supplies->map(fn (ProjectSupply $supply): array => [
+            'id' => $supply->id,
+            'product_id' => (string) $supply->product_id,
+            'name' => $supply->product->name,
+            'quantity' => QuotationPresenter::input($supply->quantity),
         ])->all());
     }
 
-    /** "Jan 4 to 14", once the Project Coordinator sets them. */
-    private static function dates(InstallerAssignment $one): ?string
+    /** @return array{label: string, tone: string} */
+    private static function state(Inquiry $inquiry): array
     {
-        if ($one->starts_on === null || $one->ends_on === null) {
-            return null;
-        }
+        return match (true) {
+            self::needsCheck($inquiry) => ['label' => 'Check again', 'tone' => 'amber'],
+            InstallerService::isListed($inquiry) => ['label' => 'List submitted', 'tone' => 'green'],
+            $inquiry->status !== InquiryStatus::AssigningInstallers => InquiryPresenter::status($inquiry),
+            InstallerService::current($inquiry) === null => ['label' => 'New', 'tone' => 'slate'],
+            $inquiry->projects->every(fn (InquiryProject $project): bool => $project->supplies->isEmpty()) => ['label' => 'Materials needed', 'tone' => 'amber'],
+            default => ['label' => 'Materials started', 'tone' => 'amber'],
+        };
+    }
 
-        return $one->starts_on->format('M j').' to '.($one->starts_on->isSameMonth($one->ends_on) ? $one->ends_on->format('j') : $one->ends_on->format('M j'));
+    /** Something changed after its list was submitted, so the installer checks a project again. */
+    private static function needsCheck(Inquiry $inquiry): bool
+    {
+        return InstallerService::isListed($inquiry)
+            && InstallerService::locked($inquiry) === null
+            && InstallerService::unchecked($inquiry) !== null;
+    }
+
+    /** Since its job order went out, or since what was checked changed when the query brings changed_at. */
+    private static function waiting(Inquiry $inquiry): ?string
+    {
+        $since = $inquiry->status === InquiryStatus::AssigningInstallers ? $inquiry->jobOrder?->issued_at : $inquiry->getAttribute('changed_at');
+
+        return $since?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE);
     }
 
     /** Whether a booking falls within a week of the target date. Its own dates, or its order's target date until those are set. */
@@ -234,17 +263,9 @@ class InstallationPresenter
     {
         $from = $target->copy()->subDays(self::DAYS);
         $to = $target->copy()->addDays(self::DAYS);
-        $starts = $one->starts_on ?? $one->project->inquiry->target_date;
-        $ends = $one->ends_on ?? $one->project->inquiry->target_date;
+        $starts = $one->starts_on ?? $one->inquiry->target_date;
+        $ends = $one->ends_on ?? $one->inquiry->target_date;
 
         return $starts !== null && $ends !== null && $starts->lte($to) && $ends->gte($from);
-    }
-
-    /** @param  Collection<int, InstallerAssignment>  $bookings */
-    private static function count(Collection $bookings): string
-    {
-        $count = $bookings->count();
-
-        return $count === 1 ? '1 project' : "{$count} projects";
     }
 }

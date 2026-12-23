@@ -26,6 +26,7 @@ class InquiryPresenter
         'projects.service.serviceType', 'projects.application', 'projects.brands', 'projects.files', 'projects.answers.field', 'projects.answers.option.choice',
         'projects.items.product.variants.size', 'projects.items.product.variants.thickness', 'projects.items.finish', 'projects.items.edgeProfile',
         'staff.user', 'notes.user', 'statusHistory.changedBy',
+        'projects.supplies.product', 'projects.checkedAssignment', 'installerAssignments.installer',
     ];
 
     /** How an inquiry list can be ordered. The first is the default. */
@@ -119,6 +120,7 @@ class InquiryPresenter
             'group_chat_id' => $inquiry->conversation?->id,
             'projects' => array_values($inquiry->projects->map(fn (InquiryProject $project): array => self::project($project))->all()),
             'notes' => self::notes($inquiry),
+            'installation' => InstallationPresenter::summary($inquiry),
         ];
     }
 

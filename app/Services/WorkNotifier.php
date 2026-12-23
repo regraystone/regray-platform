@@ -78,7 +78,7 @@ class WorkNotifier
     public function inquiryCancelled(Inquiry $inquiry, ?User $by): void
     {
         $this->tell([$inquiry->client->lead?->owner, ...$this->team($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}.", $by);
-        $this->tell($this->operationsOf($inquiry), $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}. It needs no more work.", $by);
+        $this->tell([...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}. It needs no more work.", $by);
 
         // The reason is the staff's own and the client never sees it.
         $this->tellClient($inquiry, $by, 'inquiry.cancelled', 'Your inquiry was cancelled', "{$inquiry->reference}, {$inquiry->title()}.");
@@ -202,12 +202,22 @@ class WorkNotifier
     }
 
     /** The client always gets this by email, with the billing statement. */
-    /** The job order is out and the order is installed on site, so its installers come next. */
+    /** The job order is out and the order is installed on site, so its installer comes next. */
     public function jobOrderIssued(Inquiry $inquiry, JobOrder $jobOrder, User $by): void
     {
         $target = $inquiry->target_date === null ? '' : ' Target date '.$inquiry->target_date->format('M j, Y').'.';
 
-        $this->tell($this->installation(), $inquiry, 'job_order.issued', "{$inquiry->reference} is ready for its installers", "Job order {$jobOrder->number} for {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
+        $this->tell($this->installation(), $inquiry, 'job_order.issued', "{$inquiry->reference} is ready for its installer", "Job order {$jobOrder->number} for {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
+    }
+
+    /**
+     * The job order changed after it went out, so the installer checks it again.
+     *
+     * @param  list<string>  $changes
+     */
+    public function jobOrderUpdated(Inquiry $inquiry, JobOrder $jobOrder, array $changes, User $by): void
+    {
+        $this->tell($this->installationOf($inquiry), $inquiry, 'job_order.updated', "{$jobOrder->number} for {$inquiry->reference} was updated", implode('. ', $changes).'. Ask the installer to check it again.', $by);
     }
 
     public function paymentRequested(PaymentRequest $request, Inquiry $inquiry, User $by): void
@@ -263,7 +273,7 @@ class WorkNotifier
         ));
 
         // The work waits for the owner's decision.
-        $this->tell($this->operationsOf($inquiry), $inquiry, 'refund.requested', "Stop work on {$inquiry->reference}", "{$by->name} asked to cancel it and refund {$inquiry->client->full_name}. Wait for the owner's decision.", $by);
+        $this->tell([...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'refund.requested', "Stop work on {$inquiry->reference}", "{$by->name} asked to cancel it and refund {$inquiry->client->full_name}. Wait for the owner's decision.", $by);
     }
 
     public function refundDecided(Refund $refund, User $by, RefundDecision $decision, ?string $reason): void
@@ -272,7 +282,7 @@ class WorkNotifier
         $amount = Money::pesos($refund->amount);
 
         if ($decision === RefundDecision::Declined) {
-            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->operationsOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
             // The reason is the staff's own and the client never sees it.
             $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.", alwaysMail: true);
 
@@ -456,6 +466,16 @@ class WorkNotifier
     private function operationsOf(Inquiry $inquiry): Collection
     {
         return $inquiry->statusHistory()->where('status', InquiryStatus::ForJobOrder)->exists() ? $this->operations() : new Collection;
+    }
+
+    /**
+     * The Installation Coordinators, once the inquiry has reached them.
+     *
+     * @return Collection<int, User>
+     */
+    private function installationOf(Inquiry $inquiry): Collection
+    {
+        return $inquiry->statusHistory()->where('status', InquiryStatus::AssigningInstallers)->exists() ? $this->installation() : new Collection;
     }
 
     /** The page of an inquiry that this person can open. */

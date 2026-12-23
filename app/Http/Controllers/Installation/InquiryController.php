@@ -11,6 +11,7 @@ use App\Http\Presenters\SalesInquiryPresenter;
 use App\Models\Inquiry;
 use App\Queries\InquiryHistory;
 use App\Queries\SalesWork;
+use App\Services\PrivateFiles;
 use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class InquiryController extends Controller
             ->when($search !== '', fn (Builder $query) => $query->search($search));
 
         $rows = Paging::of($inquiries
-            ->with([...SalesInquiryPresenter::LISTED, 'projects'])
+            ->with([...SalesInquiryPresenter::LISTED, 'projects', 'statusHistory', 'installerAssignments', 'jobOrder.file', 'conversation.members'])
             ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
 
         return Inertia::render('installation/inquiries', [
@@ -49,7 +50,12 @@ class InquiryController extends Controller
             'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], self::STATUSES),
             'sorts' => InquiryPresenter::sorts(),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => SalesInquiryPresenter::listed($inquiry)),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [
+                ...SalesInquiryPresenter::listed($inquiry),
+                'action' => InstallationPresenter::action($inquiry),
+                'job_order_url' => $inquiry->jobOrder?->file === null ? null : PrivateFiles::present($inquiry->jobOrder->file)['url'],
+                'chat_id' => $inquiry->chatIdFor($request->user()),
+            ]),
         ]);
     }
 
@@ -58,23 +64,24 @@ class InquiryController extends Controller
         $inquiry->load('statusHistory');
         Gate::authorize('view', $inquiry);
         $inquiry->load([...InquiryPresenter::DETAIL, ...SalesWork::STEP, ...SalesInquiryPresenter::MORE, ...InstallationPresenter::LOAD]);
-        $order = InstallationPresenter::of($inquiry);
+        $order = InstallationPresenter::of($inquiry, $request->user());
+        $progress = OwnerInquiryPresenter::progress($inquiry, forOwner: false);
 
         return Inertia::render('installation/inquiry', [
             'tab' => SalesInquiryPresenter::tab($request->query('tab')),
-            // The group chat is for the client and their team.
-            'inquiry' => [...InquiryPresenter::detail($inquiry), 'group_chat_id' => null],
-            'progress' => OwnerInquiryPresenter::progress($inquiry, forOwner: false),
+            // Whoever worked on the installer or the materials is in the group chat.
+            'inquiry' => [...InquiryPresenter::detail($inquiry), 'group_chat_id' => $order['chat_id']],
+            'progress' => [...$progress, 'next' => [...$progress['next'], ...InstallationPresenter::next($inquiry) ?? []]],
             'history' => $history->of($inquiry),
             'histories' => InquiryHistory::KINDS,
             'installation' => [
                 'url' => route('installation.assignments.show', $inquiry, absolute: false),
                 'job_order' => $order['job_order'],
-                'listed' => $order['listed'],
+                'installer' => $order['installer'],
                 'projects' => array_map(fn (array $project): array => [
                     'name' => $project['name'],
-                    'installers' => $project['installers'],
-                    'supplies' => count($project['supplies']),
+                    'checked' => $project['checked'],
+                    'materials' => count($project['supplies']),
                 ], $order['projects']),
             ],
         ]);

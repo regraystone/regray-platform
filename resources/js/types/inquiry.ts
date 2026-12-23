@@ -1,3 +1,4 @@
+import type { InstallationSummary } from '@/types/installation';
 import type { LeadNote } from '@/components/staff/lead-notes';
 import type { PrivateFile, StatusBadge } from '@/types/marketing';
 
@@ -56,6 +57,8 @@ export type InquiryDetail = {
         files: PrivateFile[];
     }[];
     notes: LeadNote[];
+    /** Once its job order sent it to the installers. */
+    installation: InstallationSummary | null;
 };
 
 export type HistoryEntry = {

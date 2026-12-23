@@ -239,6 +239,10 @@ class JobOrderService
                     'number' => [null, $jobOrder->number],
                     'revision' => [null, $inquiry->acceptedQuotation()?->name()],
                 ], implode('. ', $changes));
+
+                // What the installer checked has changed, so they check it again.
+                $inquiry->projects()->update(['checked_assignment_id' => null]);
+                $this->notifier->jobOrderUpdated($inquiry, $jobOrder, $changes, $by);
             } elseif ($submit) {
                 $jobOrder->update(['issued_at' => now()]);
                 $this->audit->record($by, 'job_order.issued', $inquiry, ['number' => [null, $jobOrder->number]]);

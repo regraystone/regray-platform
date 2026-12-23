@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\Builder;
  * Accounting about a payment to ask for or a refund to pay, the Records
  * Coordinator about an order to check or an approval to record, the Operations Coordinator about a
  * job order to submit or update, and the Installation Coordinator about an
- * order still waiting for its installers. Once for each.
+ * order still waiting for its installer, its materials list or a new check. Once for each.
  */
 class WaitingWorkReminder
 {
@@ -198,13 +198,37 @@ class WaitingWorkReminder
     {
         $sent = 0;
 
-        foreach ($this->installation->toAssign()->whereRaw(InstallationWork::ISSUED_AT.' <= ?', [$before])->with(['client', 'projects'])->get() as $inquiry) {
+        foreach ($this->installation->toAssign()->whereRaw(InstallationWork::ISSUED_AT.' <= ?', [$before])->with(['client', 'projects', 'installerAssignments'])->get() as $inquiry) {
+            $current = InstallerService::current($inquiry);
+
+            // The materials list waits from when the installer was assigned.
+            if ($current?->created_at?->gt($before)) {
+                continue;
+            }
+
+            [$needs, $step] = $current === null ? ['waits for its installer', 'installers'] : ['needs its materials list', 'materials'];
             $sent += $this->notifier->remindOnce($this->notifier->installation(), new WorkNotice(
                 'reminder.installers',
-                "{$inquiry->reference} still waits for its installers",
+                "{$inquiry->reference} still {$needs}",
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('installation.assignments.show', $inquiry, absolute: false),
-                "inquiry:{$inquiry->id}:installers",
+                "inquiry:{$inquiry->id}:{$step}",
+            ));
+        }
+
+        foreach ($this->installation->toCheckAgain()->with(['client', 'projects', 'installerAssignments.installer'])->get() as $inquiry) {
+            $changed = $inquiry->getAttribute('changed_at');
+
+            if ($changed === null || $changed->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->installation(), new WorkNotice(
+                'reminder.installers',
+                "{$inquiry->reference} still has to be checked again by ".InstallerService::current($inquiry)?->installer->name,
+                "{$inquiry->title()} for {$inquiry->client->full_name}. The job order or the installer changed.",
+                route('installation.assignments.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:check:{$changed->timestamp}",
             ));
         }
 
