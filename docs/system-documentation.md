@@ -211,7 +211,7 @@ Marketing decides this for each inquiry. A client keeps one lead and one lead ow
 The system posts three kinds of message, so the client and the team can follow the inquiry from the chat.
 
 - **A card** for something the client may act on or keep. It always shows how that thing stands now, so its badge and buttons change after it is posted.
-- **A status card** each time the inquiry status or the payment status changes. It shows the old and new status as the client sees them, who set it, and the reason when the status needs one.
+- **A status card** each time the inquiry status or the payment status changes. It shows the old and new status as the client sees them, and who set it. It never shows the reason, because staff write it for the team.
 - **A line** when someone joins the chat.
 
 | Chat       | Cards                                                                                                                                                                                                            |
@@ -258,7 +258,7 @@ _Diagram: Only an approved quotation crosses to the client (quotation approval �
 - Only one quotation waits for the owner at a time.
 - The owner must give a reason when returning a quotation. Sales corrects it and submits again.
 - When the owner is away, the backup that the Administrator has named can approve. Only the Administrator names the backup, and for which dates; the owner cannot. The Administrator can approve at any time.
-- A revision gets a new number (R1, R2, R3). Older versions stay readable and are marked as replaced.
+- A revision gets a new number (R1, R2, R3). Older versions stay readable for staff and are marked as replaced. The client opens only the latest version the owner approved.
 - While a revision waits for the owner, the client still sees the last approved version.
 - The client can approve only the latest approved version.
 - The client approves with a button in the quotation. The system stores who approved, when and which revision.
@@ -927,6 +927,40 @@ The Administrator has every permission in this table, including the approvals, s
 - **Owner:** every inquiry
 - **Administrator:** everything in the system, with the right to change and approve it
 
+### What the client sees of an inquiry
+
+Staff, the owner and the Administrator see everything in an inquiry they can open. The client sees only what is meant for them, on the page, in the chat and in notifications. The server leaves the rest out, so hiding it on the page is not enough.
+
+**Progress**
+
+| Staff see                      | Client sees                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| Qualified                      | Inquiry received                                                                    |
+| Site visited, if one is booked | Site visit, if one is booked                                                        |
+| Owner approval                 | No step. It reads “Quotation being prepared” until the owner approves               |
+| Client approval                | Your approval                                                                       |
+| Payment                        | Payment                                                                             |
+| Order check                    | No step. It reads “Order confirmed” once the Records Coordinator approves the order |
+| Operations                     | Preparing, production and delivery, and installation if the order needs it          |
+| Completed                      | Completed                                                                           |
+
+**Details**
+
+| Information                                         | Staff, owner and Administrator                      | Client                                                                            |
+| --------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Quotations                                          | Every revision, with drafts, returned and withdrawn | Only the latest one the owner approved                                            |
+| A revision waiting for the owner                    | Yes                                                 | No. They still see the last approved one                                          |
+| The owner’s decision on a quotation, and the reason | Yes                                                 | No                                                                                |
+| Billing statements, payments and refunds paid       | Yes                                                 | Their own                                                                         |
+| Site visit                                          | Yes                                                 | Its date and status                                                               |
+| Staff notes, and why a lead was lost                | Yes                                                 | No                                                                                |
+| Why an inquiry is On hold or Delayed                | Yes                                                 | No. They see only the status                                                      |
+| Order check and its note, job order, materials list | Yes                                                 | No                                                                                |
+| History                                             | All of it                                           | Only changes to what they can see                                                 |
+| Files                                               | All of them                                         | Their own, the quotation they can open, billing statements, invoices and receipts |
+
+- In the chat, the card of a replaced quotation stays and is marked as replaced, but the client can no longer open it.
+
 ## Data model
 
 The inquiry is the center of the database. One inquiry holds one to five projects at the same site, and a client can have many inquiries.
@@ -1240,6 +1274,7 @@ Each kind of change has its own history:
 | Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. A change to a saved address, name, email or phone number is logged without showing it |
 
 - The inquiry page shows every history as one timeline, or one history at a time, such as payments only.
+- The progress on the inquiry page has the site visit as a step only when Sales has booked one. A cancelled visit takes the step out again.
 - The Owner and Administrator also have a log page for the whole system, with filters by history, person, inquiry and date, and an export to Excel.
 - Automatic changes, such as a confirmed PayMongo payment, are logged as made by the system.
 - A change and its log entry are saved together, so nothing changes without a record.
