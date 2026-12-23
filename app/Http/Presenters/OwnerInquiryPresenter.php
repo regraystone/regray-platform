@@ -12,7 +12,7 @@ class OwnerInquiryPresenter
 {
     /**
      * The columns Sales sees, and what waits for the Owner. Needs
-     * SalesInquiryPresenter::LISTED, projects, refunds, and the quotations
+     * SalesInquiryPresenter::LISTED, conversation, projects, refunds, and the quotations
      * with their approval and response.
      *
      * @return array<string, mixed>
@@ -22,6 +22,7 @@ class OwnerInquiryPresenter
         return [
             ...SalesInquiryPresenter::listed($inquiry),
             'review' => self::review($inquiry),
+            'chat_id' => $inquiry->conversation?->id,
         ];
     }
 

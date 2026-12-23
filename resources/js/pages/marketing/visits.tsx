@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -8,102 +8,54 @@ import {
     Badge,
     EmptyRow,
     PageHead,
-    StaffButton,
     staffButton,
     tabClass,
     TabCount,
     thClass,
 } from '@/components/staff/ui';
+import { VisitActions } from '@/components/staff/visit-actions';
 import { VisitDialog } from '@/components/staff/visit-panel';
 import { cn } from '@/lib/utils';
 import { visits as visitsPage } from '@/routes/marketing';
-import { create, remind } from '@/routes/marketing/visits';
-import type { Option, SelectedVisit, VisitRow } from '@/types/marketing';
+import { create } from '@/routes/marketing/visits';
+import type {
+    ListedVisit,
+    Option,
+    SelectedVisit,
+    VisitRow,
+} from '@/types/marketing';
 
-type Tab = 'action' | 'waiting' | 'confirmed' | 'past';
-type StageTab = Exclude<Tab, 'action'>;
+type StageTab = 'waiting' | 'confirmed' | 'past';
 
 type Props = {
     needsAction: VisitRow[];
-    waiting: VisitRow[];
-    confirmed: VisitRow[];
-    past: VisitRow[] | null;
+    waiting: ListedVisit[];
+    confirmed: ListedVisit[];
+    past: ListedVisit[] | null;
     selected: SelectedVisit | null;
     times: Option[];
     today: string;
 };
 
-/** One visit's button, which depends on what it waits for. */
-function VisitAction({
-    visit,
-    tab,
-    size,
-    className,
-}: {
-    visit: VisitRow;
-    tab: Tab;
-    size: 'small' | 'tap';
-    className?: string;
-}) {
-    if (tab === 'past') {
-        return null;
-    }
-
-    if (visit.unclaimed) {
-        return (
-            <ClaimButton
-                leadId={visit.lead_id}
-                name={visit.client}
-                size={size}
-                className={className}
-            />
-        );
-    }
-
-    const open = (label: string, variant: 'solid' | 'outline') => (
+/** Claim the client's lead, or pick who takes the visit. */
+function ActionButton({ visit }: { visit: VisitRow }) {
+    return visit.unclaimed ? (
+        <ClaimButton
+            leadId={visit.lead_id}
+            name={visit.client}
+            size="tap"
+            className="w-full"
+        />
+    ) : (
         <Link
             href={visitsPage({ query: { visit: visit.id } })}
             preserveScroll
-            className={staffButton({ variant, size, className })}
+            className={staffButton({ size: 'tap', className: 'w-full' })}
         >
-            {label}
+            Assign Sales
             <span className="sr-only">, {visit.client}</span>
         </Link>
     );
-
-    if (tab === 'action') {
-        return open('Assign Sales', 'solid');
-    }
-
-    return (
-        <>
-            {tab === 'waiting' && (
-                <StaffButton
-                    variant="outline"
-                    size={size}
-                    className={className}
-                    onClick={() =>
-                        router.post(
-                            remind(visit.id),
-                            {},
-                            { preserveScroll: true },
-                        )
-                    }
-                >
-                    Remind<span className="sr-only"> {visit.sales}</span>
-                </StaffButton>
-            )}
-            {open('Change', 'outline')}
-        </>
-    );
-}
-
-function salesLine(visit: VisitRow, tab: Tab): string | null {
-    return tab === 'waiting' && visit.sales && visit.since
-        ? `${visit.sales}, ${visit.since}`
-        : tab === 'action'
-          ? null
-          : visit.sales;
 }
 
 /** The tables of a wide screen. */
@@ -111,14 +63,18 @@ function VisitTable({
     title,
     aside,
     visits,
-    tab,
+    stage,
     empty,
+    times,
+    today,
 }: {
     title: string;
     aside?: ReactNode;
-    visits: VisitRow[];
-    tab: Tab;
+    visits: ListedVisit[];
+    stage: StageTab;
     empty: string;
+    times: Option[];
+    today: string;
 }) {
     return (
         <section className="rounded-md border border-neutral-200">
@@ -134,24 +90,27 @@ function VisitTable({
                         <tr className="border-b border-neutral-200">
                             <th
                                 scope="col"
-                                className={cn(thClass, 'w-[32%] pl-5')}
+                                className={cn(thClass, 'w-[28%] pl-5')}
                             >
                                 Client
                             </th>
-                            <th scope="col" className={cn(thClass, 'w-[21%]')}>
+                            <th scope="col" className={cn(thClass, 'w-[20%]')}>
                                 Visit
                             </th>
-                            <th scope="col" className={thClass}>
+                            <th scope="col" className={cn(thClass, 'w-[20%]')}>
                                 Status
+                            </th>
+                            <th scope="col" className={thClass}>
+                                Sales person
                             </th>
                             <th
                                 scope="col"
                                 className={cn(
                                     thClass,
-                                    tab === 'waiting' ? 'w-[26%]' : 'w-[22%]',
+                                    'w-[13%] pr-5 text-right',
                                 )}
                             >
-                                <span className="sr-only">Action</span>
+                                Actions
                             </th>
                         </tr>
                     </thead>
@@ -175,18 +134,28 @@ function VisitTable({
                                 </td>
                                 <td className="p-3">
                                     <Badge {...visit.status} />
-                                    {salesLine(visit, tab) && (
-                                        <p className="mt-0.5 text-[13px]/[1.4] text-quiet">
-                                            {salesLine(visit, tab)}
+                                </td>
+                                <td className="p-3">
+                                    <p className="font-semibold">
+                                        {visit.sales ?? (
+                                            <span className="font-normal text-quiet">
+                                                None
+                                            </span>
+                                        )}
+                                    </p>
+                                    {stage === 'waiting' && visit.since && (
+                                        <p className="text-[13px]/[1.4] text-quiet">
+                                            {visit.since}
                                         </p>
                                     )}
                                 </td>
                                 <td className="py-3 pr-5 pl-3">
-                                    <div className="flex justify-end gap-2">
-                                        <VisitAction
+                                    <div className="flex justify-end">
+                                        <VisitActions
                                             visit={visit}
-                                            tab={tab}
-                                            size="small"
+                                            stage={stage}
+                                            times={times}
+                                            today={today}
                                         />
                                     </div>
                                 </td>
@@ -223,46 +192,52 @@ function ActionCard({ visit }: { visit: VisitRow }) {
                 </p>
                 {note && <p className="text-[13px] text-quiet">{note}</p>}
             </div>
-            <VisitAction
-                visit={visit}
-                tab="action"
-                size="tap"
-                className="w-full"
-            />
+            <ActionButton visit={visit} />
         </li>
     );
 }
 
-/** One visit on a phone. */
-function VisitCard({ visit, tab }: { visit: VisitRow; tab: Tab }) {
+/** One visit on a phone. Tapping it opens the view. */
+function VisitCard({
+    visit,
+    stage,
+    times,
+    today,
+}: {
+    visit: ListedVisit;
+    stage: StageTab;
+    times: Option[];
+    today: string;
+}) {
+    const sales = [visit.sales, stage === 'waiting' && visit.since]
+        .filter(Boolean)
+        .join(', ');
+
     return (
-        <li className="flex flex-col gap-2.5 rounded-md border border-neutral-200 p-4">
-            <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                    <p className="font-semibold">{visit.client}</p>
-                    <p className="text-[13px] text-quiet">{visit.about}</p>
-                </div>
-                <Badge {...visit.status} />
-            </div>
-            <div>
-                <p className="font-semibold">
+        <li className="flex items-start rounded-md border border-neutral-200">
+            <VisitActions
+                visit={visit}
+                stage={stage}
+                times={times}
+                today={today}
+            >
+                <span className="block font-semibold">{visit.client}</span>
+                <span className="block text-[13px] text-quiet">
+                    {visit.about}
+                </span>
+                <span className="mt-2 block font-semibold">
                     {visit.day} at {visit.time}
                     {visit.soon && `, ${visit.soon}`}
-                </p>
-                {salesLine(visit, tab) && (
-                    <p className="text-[13px] text-quiet">
-                        {salesLine(visit, tab)}
-                    </p>
+                </span>
+                {sales && (
+                    <span className="block text-[13px] text-quiet">
+                        {sales}
+                    </span>
                 )}
-            </div>
-            <div className="flex gap-2 empty:hidden">
-                <VisitAction
-                    visit={visit}
-                    tab={tab}
-                    size="tap"
-                    className="flex-1"
-                />
-            </div>
+                <span className="mt-2 block">
+                    <Badge {...visit.status} />
+                </span>
+            </VisitActions>
         </li>
     );
 }
@@ -276,7 +251,7 @@ export default function Visits({
     times,
     today,
 }: Props) {
-    const lists: Record<StageTab, VisitRow[]> = {
+    const lists: Record<StageTab, ListedVisit[]> = {
         waiting,
         confirmed,
         past: past ?? [],
@@ -388,13 +363,17 @@ export default function Visits({
                     <VisitTable
                         title={titles.waiting}
                         visits={waiting}
-                        tab="waiting"
+                        stage="waiting"
+                        times={times}
+                        today={today}
                         empty={empty.waiting}
                     />
                     <VisitTable
                         title={titles.confirmed}
                         visits={confirmed}
-                        tab="confirmed"
+                        stage="confirmed"
+                        times={times}
+                        today={today}
                         empty={empty.confirmed}
                         aside={
                             <Link
@@ -412,7 +391,9 @@ export default function Visits({
                         <VisitTable
                             title={titles.past}
                             visits={past}
-                            tab="past"
+                            stage="past"
+                            times={times}
+                            today={today}
                             empty={empty.past}
                         />
                     )}
@@ -420,7 +401,13 @@ export default function Visits({
 
                 <ul className="flex flex-col gap-4 empty:hidden lg:hidden">
                     {lists[tab].map((visit) => (
-                        <VisitCard key={visit.id} visit={visit} tab={tab} />
+                        <VisitCard
+                            key={visit.id}
+                            visit={visit}
+                            stage={tab}
+                            times={times}
+                            today={today}
+                        />
                     ))}
                 </ul>
                 {lists[tab].length === 0 && (

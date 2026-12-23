@@ -35,7 +35,7 @@ class InquiryController extends Controller
             ->when($search !== '', fn (Builder $query) => $query->search($search));
 
         $rows = Paging::of($inquiries
-            ->with([...SalesInquiryPresenter::LISTED, 'projects', 'quotations.approval', 'quotations.response', 'refunds'])
+            ->with([...SalesInquiryPresenter::LISTED, 'conversation', 'projects', 'quotations.approval', 'quotations.response', 'refunds'])
             ->when($sort === 'needs', fn (Builder $query) => $query
                 ->orderByRaw('(status = ?) desc', [InquiryStatus::ForRefund->value])
                 ->orderByDesc(Quotation::query()->waiting()->whereColumn('inquiry_id', 'inquiries.id')->selectRaw('count(*)')))

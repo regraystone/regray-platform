@@ -20,7 +20,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -142,12 +141,11 @@ class RefundController extends Controller
                     'client' => $inquiry->client->full_name,
                     'title' => $inquiry->title(),
                     'reason' => "Revision {$latest->name()}",
-                    'reason_note' => 'Total lowered',
                     'paid' => Money::pesos(Money::decimal(PaymentLedger::of($inquiry)->received)),
                     'amount' => Money::signed($back),
                     'state' => ['label' => 'Waiting for the client', 'tone' => 'slate'],
-                    'note' => "Paid once they approve {$latest->name()}",
                     'payout' => null,
+                    'can_pay' => false,
                     'centavos' => $back,
                     'since' => $latest->submitted_at?->getTimestamp() ?? 0,
                 ];
@@ -171,16 +169,11 @@ class RefundController extends Controller
             'client' => $inquiry->client->full_name,
             'title' => $inquiry->title(),
             'reason' => $refund->type === RefundType::Cancellation ? 'Cancellation' : "Revision {$refund->quotation->name()}",
-            'reason_note' => $refund->type === RefundType::Cancellation ? Str::limit((string) $refund->reason, 40) : 'Total lowered',
             'paid' => Money::pesos(Money::decimal(PaymentLedger::of($inquiry)->received)),
             'amount' => Money::pesos($refund->amount),
             'state' => $left > 0 && $sent > 0 ? ['label' => 'Partly paid back', 'tone' => 'amber'] : $state,
-            'note' => match (true) {
-                $refund->isPaid() => 'Paid back '.LocalTime::shortDay($refund->payments->whereNotNull('paid_at')->max('paid_at')),
-                $left > 0 && $sent > 0 => Money::signed($left).' left to send',
-                default => $refund->decided_at === null ? null : 'Approved by owner '.LocalTime::shortDay($refund->decided_at),
-            },
-            'payout' => $left > 0 ? PaymentPresenter::payout($refund, $inquiry) : null,
+            'payout' => PaymentPresenter::payout($refund, $inquiry),
+            'can_pay' => $left > 0,
             'centavos' => Money::centavos($refund->amount),
             'since' => $refund->decided_at?->getTimestamp() ?? 0,
         ];

@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
-/** Asks for the reason before doing something that cannot be undone. */
+/** Asks for the reason before doing something that cannot be undone. Opened by its trigger, or by `open`. */
 export function ReasonDialog({
     trigger,
     title,
@@ -20,28 +20,47 @@ export function ReasonDialog({
     confirm,
     action,
     onDone,
+    back = 'Back',
+    details,
+    note,
+    open: isOpen,
+    onOpenChange,
+    onCloseAutoFocus,
 }: {
-    trigger: ReactNode;
+    trigger?: ReactNode;
     title: string;
     description: string;
     label: string;
     confirm: string;
     action: { url: string; method: 'post' };
     onDone?: () => void;
+    back?: string;
+    /** Above the reason, and under it. */
+    details?: ReactNode;
+    note?: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    onCloseAutoFocus?: (event: Event) => void;
 }) {
-    const [open, setOpen] = useState(false);
+    const [opened, setOpened] = useState(false);
+    const open = isOpen ?? opened;
+    const setOpen = onOpenChange ?? setOpened;
     const form = useForm({ reason: '' });
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
-            <DialogContent className="bg-white text-neutral-950 scheme-light">
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+            <DialogContent
+                onCloseAutoFocus={onCloseAutoFocus}
+                className="bg-white text-neutral-950 scheme-light"
+            >
                 <DialogTitle className="font-display text-xl">
                     {title}
                 </DialogTitle>
                 <DialogDescription className="text-sm text-quiet">
                     {description}
                 </DialogDescription>
+                {details && <div className="text-sm">{details}</div>}
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
@@ -71,12 +90,13 @@ export function ReasonDialog({
                             className={inputClass}
                         />
                     </Field>
+                    {note}
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <StaffButton
                             variant="outline"
                             onClick={() => setOpen(false)}
                         >
-                            Back
+                            {back}
                         </StaffButton>
                         <StaffButton
                             type="submit"

@@ -98,12 +98,21 @@ test('the lists count and filter what has to be paid', function () {
         ->and($names('accounting.payments', ['status' => 'partially_paid'], 'rows'))->toBe(['Luis Ferrer'])
         ->and($names('accounting.payments', ['status' => 'fully_paid'], 'rows'))->toBe(['Leo Bautista'])
         ->and($names('accounting.payments', ['status' => 'all', 'q' => 'bautista'], 'rows'))->toBe(['Leo Bautista'])
-        ->and($names('accounting.inquiries', [], 'inquiries'))->toBe(['Alma Roque', 'Tina Go', 'Luis Ferrer', 'Karen Dizon'])
-        ->and($names('accounting.inquiries', ['tab' => 'paid'], 'inquiries'))->toBe(['Leo Bautista'])
-        // shortcut: this filter reads the status history, so Tina's open bill for a later step still shows as partially paid.
-        ->and($names('accounting.inquiries', ['payment' => 'partially_paid'], 'inquiries'))->toContain('Luis Ferrer')
+        // The open ones, as on every other inquiry list. Tina's is completed.
+        ->and($names('accounting.inquiries', [], 'inquiries'))->toBe(['Alma Roque', 'Leo Bautista', 'Luis Ferrer', 'Karen Dizon'])
+        ->and($names('accounting.inquiries', ['sort' => 'oldest'], 'inquiries'))->toBe(['Karen Dizon', 'Luis Ferrer', 'Leo Bautista', 'Alma Roque'])
+        ->and($names('accounting.inquiries', ['status' => 'fully_paid'], 'inquiries'))->toBe(['Leo Bautista'])
+        ->and($names('accounting.inquiries', ['status' => 'awaiting_payment'], 'inquiries'))->toBe(['Alma Roque'])
+        ->and($names('accounting.inquiries', ['status' => 'quoted'], 'inquiries'))->toBe(['Alma Roque', 'Leo Bautista', 'Luis Ferrer', 'Karen Dizon'])
         ->and($names('accounting.inquiries', ['q' => 'ferrer'], 'inquiries'))->toBe(['Luis Ferrer'])
         ->and($names('accounting.inquiries', ['status' => 'completed'], 'inquiries'))->toBe(['Tina Go']);
+
+    // Each row can be billed or recorded from the list, until nothing is left.
+    $this->get(route('accounting.inquiries'))->assertInertia(fn (Assert $page) => $page
+        ->where('inquiries.0.payment.due.can_send', false)
+        ->where('inquiries.1.payment.due', null)
+        ->where('inquiries.3.payment.due.can_send', true)
+        ->where('inquiries.3.badges', [['label' => 'Quoted', 'tone' => 'violet']]));
 
     $this->get(route('accounting.payments', ['status' => 'overdue']))->assertInertia(fn (Assert $page) => $page
         ->where('staff.counts.payments', 3)

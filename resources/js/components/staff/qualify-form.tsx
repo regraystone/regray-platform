@@ -5,7 +5,7 @@ import { Field, inputClass, StaffButton } from '@/components/staff/ui';
 import { lost, qualify } from '@/routes/marketing/inquiries';
 import type { StaffOption } from '@/types/marketing';
 
-/** Marketing's decision on an inquiry: give it a team, or mark the lead as lost. */
+/** Qualifies an inquiry by giving it a team. */
 export function QualifyForm({
     reference,
     hasAccount,
@@ -17,7 +17,7 @@ export function QualifyForm({
     hasAccount: boolean;
     salesPeople: StaffOption[];
     draftsmen: StaffOption[];
-    /** One field under the other, for a narrow column. */
+    /** For the narrow column of the inquiry's page, which also marks it as lost. */
     stacked?: boolean;
 }) {
     const form = useForm({ sales_id: '', draftsman_id: '', note: '' });
@@ -95,26 +95,27 @@ export function QualifyForm({
                     className={inputClass}
                 />
             </Field>
-            <div
-                className={
-                    stacked
-                        ? 'flex flex-col gap-2'
-                        : 'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-between'
-                }
-            >
-                {stacked && submit}
-                <ReasonDialog
-                    trigger={
-                        <StaffButton variant="danger">Mark as lost</StaffButton>
-                    }
-                    title={`Mark ${reference} as lost?`}
-                    description="The inquiry will be cancelled. The client can still send a new one later, and you stay their lead owner."
-                    label="Reason, only staff see it"
-                    confirm="Mark as lost"
-                    action={lost(reference)}
-                />
-                {!stacked && submit}
-            </div>
+            {stacked ? (
+                <div className="flex flex-col gap-2">
+                    {submit}
+                    <ReasonDialog
+                        trigger={
+                            <StaffButton variant="danger">
+                                Mark as lost
+                            </StaffButton>
+                        }
+                        title={`Mark ${reference} as lost?`}
+                        description="The inquiry will be cancelled. The client can still send a new one later, and you stay their lead owner."
+                        label="Reason, only staff see it"
+                        confirm="Mark as lost"
+                        action={lost(reference)}
+                    />
+                </div>
+            ) : (
+                <div className="flex flex-col pt-1 sm:flex-row sm:justify-end">
+                    {submit}
+                </div>
+            )}
         </form>
     );
 }

@@ -78,6 +78,7 @@ export type Backup = {
 
 export type OwnerInquiryRow = ListedInquiry & {
     review: Review | null;
+    chat_id: number | null;
 };
 
 export type AuditEntry = {

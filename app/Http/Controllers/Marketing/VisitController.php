@@ -30,30 +30,33 @@ class VisitController extends Controller
 {
     private const array LOADS = ['lead.client', 'lead.inquiries.staff.user', 'sales', 'responses.sales'];
 
+    /** What the tables read. */
+    private const array LISTED = [...self::LOADS, 'lead.owner', 'lead.client.contacts', 'lead.client.user', 'lead.client.teamChat', 'bookedBy'];
+
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {
         $user = $request->user();
         $past = $request->boolean('past');
 
         $needsAction = $work->visitsToAct($user)->with(self::LOADS)->get();
-        $upcoming = $this->mine($user)->where('starts_at', '>', now())->with(self::LOADS)->orderBy('starts_at')->get();
+        $upcoming = $this->mine($user)->where('starts_at', '>', now())->with(self::LISTED)->orderBy('starts_at')->get();
 
         $selected = $this->selected($user, $request->integer('visit'))
             ?? $needsAction->first(fn (ShowroomBooking $visit): bool => $visit->lead->isOwnedBy($user));
 
         return Inertia::render('marketing/visits', [
             'needsAction' => $needsAction->map(fn (ShowroomBooking $visit): array => VisitPresenter::row($visit)),
-            'waiting' => $upcoming->where('status', BookingStatus::AwaitingSales)->map(fn (ShowroomBooking $visit): array => VisitPresenter::row($visit))->values(),
-            'confirmed' => $upcoming->where('status', BookingStatus::Confirmed)->map(fn (ShowroomBooking $visit): array => VisitPresenter::row($visit))->values(),
+            'waiting' => $upcoming->where('status', BookingStatus::AwaitingSales)->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit))->values(),
+            'confirmed' => $upcoming->where('status', BookingStatus::Confirmed)->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit))->values(),
             'past' => ! $past ? null : $this->mine($user)
                 ->where(fn (Builder $visit) => $visit
                     ->where('starts_at', '<=', now())
                     ->orWhereNotIn('status', BookingStatus::upcoming()))
-                ->with(self::LOADS)
+                ->with(self::LISTED)
                 ->latest('starts_at')
                 ->limit(50)
                 ->get()
-                ->map(fn (ShowroomBooking $visit): array => VisitPresenter::row($visit)),
+                ->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit)),
             'selected' => $selected === null ? null : [
                 ...VisitPresenter::selected($selected),
                 'block' => $staff->block($selected),
@@ -143,7 +146,7 @@ class VisitController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'The visit is moved, and everyone has been told.']);
 
-        return to_route('marketing.visits', ['visit' => $booking->id]);
+        return to_route('marketing.visits');
     }
 
     public function cancel(Request $request, ShowroomBooking $booking, ShowroomBookingService $visits): RedirectResponse

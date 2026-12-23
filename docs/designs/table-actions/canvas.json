@@ -1,0 +1,274 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T03:00:00Z"
+ },
+ "title": "Table actions: view and more menu",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 980,
+   "title": "Marketing: Leads",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "LeadView.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 720,
+   "h": 1100,
+   "title": "View window: a lead",
+   "is_interactive": true
+  },
+  "LeadLost.dc.html": {
+   "x": 2320,
+   "y": 0,
+   "w": 720,
+   "h": 1020,
+   "title": "View window: a lost lead",
+   "is_interactive": true
+  },
+  "PhoneLeads.dc.html": {
+   "x": 3100,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: leads",
+   "is_interactive": true
+  },
+  "PhoneLead.dc.html": {
+   "x": 3570,
+   "y": 0,
+   "w": 390,
+   "h": 1180,
+   "title": "Phone: a lead",
+   "is_interactive": true
+  },
+  "MarketingInquiries.dc.html": {
+   "x": 0,
+   "y": 1180,
+   "w": 1440,
+   "h": 780,
+   "title": "Marketing: Inquiries",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "MarketingInquiry.dc.html": {
+   "x": 1520,
+   "y": 1180,
+   "w": 1440,
+   "h": 1580,
+   "title": "View page: an inquiry, for Marketing",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Visits.dc.html": {
+   "x": 0,
+   "y": 2800,
+   "w": 1440,
+   "h": 1300,
+   "title": "Marketing: Showroom visits",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "VisitView.dc.html": {
+   "x": 1520,
+   "y": 2800,
+   "w": 720,
+   "h": 1000,
+   "title": "View window: a showroom visit",
+   "is_interactive": true
+  },
+  "VisitMove.dc.html": {
+   "x": 2320,
+   "y": 2800,
+   "w": 720,
+   "h": 700,
+   "title": "Window: move a visit",
+   "is_interactive": true
+  },
+  "VisitCancel.dc.html": {
+   "x": 3120,
+   "y": 2800,
+   "w": 720,
+   "h": 620,
+   "title": "Window: cancel a visit",
+   "is_interactive": true
+  },
+  "OwnerInquiries.dc.html": {
+   "x": 0,
+   "y": 4420,
+   "w": 1440,
+   "h": 800,
+   "title": "Owner: Inquiries",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "OwnerInquiry.dc.html": {
+   "x": 1520,
+   "y": 4420,
+   "w": 1440,
+   "h": 1510,
+   "title": "View page: an inquiry, for the Owner",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AuditLog.dc.html": {
+   "x": 0,
+   "y": 6000,
+   "w": 1440,
+   "h": 790,
+   "title": "Owner: Audit log",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AuditView.dc.html": {
+   "x": 1520,
+   "y": 6000,
+   "w": 720,
+   "h": 780,
+   "title": "View window: an audit log entry",
+   "is_interactive": true
+  },
+  "AccountingInquiries.dc.html": {
+   "x": 0,
+   "y": 7180,
+   "w": 1440,
+   "h": 740,
+   "title": "Accounting: Inquiries",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Payments.dc.html": {
+   "x": 0,
+   "y": 8000,
+   "w": 1440,
+   "h": 740,
+   "title": "Accounting: Payments",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Refunds.dc.html": {
+   "x": 0,
+   "y": 9040,
+   "w": 1440,
+   "h": 740,
+   "title": "Accounting: Refunds",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "RefundView.dc.html": {
+   "x": 1520,
+   "y": 9040,
+   "w": 720,
+   "h": 880,
+   "title": "View window: a refund to pay",
+   "is_interactive": true
+  },
+  "RefundPaid.dc.html": {
+   "x": 2320,
+   "y": 9040,
+   "w": 720,
+   "h": 780,
+   "title": "View window: a refund already paid back",
+   "is_interactive": true
+  },
+  "AccountingPayments.dc.html": {
+   "x": 3040,
+   "y": 7180,
+   "w": 1440,
+   "h": 1310,
+   "title": "View page: an inquiry, Payments tab, for Accounting",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AccountingInquiry.dc.html": {
+   "x": 1520,
+   "y": 7180,
+   "w": 1440,
+   "h": 1775,
+   "title": "View page: an inquiry, for Accounting",
+   "is_interactive": true,
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "LeadView.dc.html",
+  "LeadLost.dc.html",
+  "PhoneLeads.dc.html",
+  "PhoneLead.dc.html",
+  "MarketingInquiries.dc.html",
+  "MarketingInquiry.dc.html",
+  "Visits.dc.html",
+  "VisitView.dc.html",
+  "VisitMove.dc.html",
+  "VisitCancel.dc.html",
+  "OwnerInquiries.dc.html",
+  "OwnerInquiry.dc.html",
+  "AuditLog.dc.html",
+  "AuditView.dc.html",
+  "AccountingInquiries.dc.html",
+  "Payments.dc.html",
+  "Refunds.dc.html",
+  "RefundView.dc.html",
+  "RefundPaid.dc.html",
+  "AccountingPayments.dc.html",
+  "AccountingInquiry.dc.html"
+ ],
+ "notes": {
+  "mk": {
+   "x": 0,
+   "y": -300,
+   "text": "Marketing",
+   "kind": "title1",
+   "maxW": 2900
+  },
+  "ow": {
+   "x": 0,
+   "y": 4160,
+   "text": "Owner",
+   "kind": "title1",
+   "maxW": 2900
+  },
+  "ac": {
+   "x": 0,
+   "y": 6880,
+   "text": "Accounting",
+   "kind": "title1",
+   "maxW": 2900
+  },
+  "rule": {
+   "x": -500,
+   "y": 0,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "The rule on every table: the eye opens the view. The three dots hold only actions, never another way to view. Little information opens a window (leads, showroom visits, audit entries, refunds). An inquiry opens its own page. Rows with nothing else to do show only the eye. A refund that waits for the client has no refund record yet, so its eye opens the inquiry."
+  },
+  "audit": {
+   "x": 2320,
+   "y": 6000,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "An entry opens in a window, so the table has the full width."
+  },
+  "pay": {
+   "x": 4560,
+   "y": 7180,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "Payments and Inquiries both open the inquiry page. From Payments it opens on the Payments tab, because the schedule, receipts and invoices are too much for a window."
+  }
+ },
+ "designSystems": []
+}

@@ -1,1 +1,119 @@
-{"v": 3, "createdOnFiles": {"v": 1, "at": "2026-12-22T15:30:00Z"}, "title": "Regray – Billing and payment schedule", "launch": {"view": "canvas"}, "pages": [], "boards": {"Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1240, "title": "Accounting: an inquiry's payments", "expand": "fill"}, "BillWindow.dc.html": {"x": 0, "y": 1360, "w": 720, "h": 860, "title": "Update payment: send a billing statement"}, "PaidWindow.dc.html": {"x": 800, "y": 1360, "w": 720, "h": 1040, "title": "Update payment: record a payment"}, "PhonePaid.dc.html": {"x": 1600, "y": 1360, "w": 390, "h": 1240, "title": "Update payment, phone"}, "Payments.dc.html": {"x": 0, "y": 2720, "w": 1440, "h": 900, "title": "Accounting: Payments", "expand": "fill"}, "Schedule.dc.html": {"x": 1520, "y": 0, "w": 720, "h": 880, "title": "Sales: payment schedule on the quotation"}, "Refunds.dc.html": {"x": 0, "y": 3740, "w": 1440, "h": 900, "title": "Accounting: Refunds", "expand": "fill"}, "RefundWindow.dc.html": {"x": 1520, "y": 3740, "w": 720, "h": 1180, "title": "Pay refund"}}, "order": ["Main.dc.html", "BillWindow.dc.html", "PaidWindow.dc.html", "PhonePaid.dc.html", "Payments.dc.html", "Schedule.dc.html", "Refunds.dc.html", "RefundWindow.dc.html"], "notes": {"title": {"x": 0, "y": -300, "text": "Accounting: billing and payments", "kind": "title1", "maxW": 2240}, "rules": {"x": 2320, "y": 0, "w": 420, "size": "m", "fill": "yellow", "text": "Sales sets the payment schedule on each quotation: the initial payment, then any progress steps, and the last step is what is left. Accounting bills one step at a time. Update payment works like Sales' Update status: Awaiting payment sends the step's billing statement (made by the system, or Accounting's own file). Partially paid or Fully paid records the payment: the amount (the billed amount, or everything left), method, reference number, date and the invoice, which is required. PayMongo payments are recorded on their own."}}, "designSystems": []}
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T15:30:00Z"
+ },
+ "title": "Regray – Billing and payment schedule",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1310,
+   "title": "Accounting: an inquiry, Payments tab",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BillWindow.dc.html": {
+   "x": 0,
+   "y": 1360,
+   "w": 720,
+   "h": 860,
+   "title": "Update payment: send a billing statement",
+   "is_interactive": true
+  },
+  "PaidWindow.dc.html": {
+   "x": 800,
+   "y": 1360,
+   "w": 720,
+   "h": 1040,
+   "title": "Update payment: record a payment",
+   "is_interactive": true
+  },
+  "PhonePaid.dc.html": {
+   "x": 1600,
+   "y": 1360,
+   "w": 390,
+   "h": 1240,
+   "title": "Update payment, phone",
+   "is_interactive": true
+  },
+  "Payments.dc.html": {
+   "x": 0,
+   "y": 2720,
+   "w": 1440,
+   "h": 740,
+   "title": "Accounting: Payments",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Schedule.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 720,
+   "h": 880,
+   "title": "Sales: payment schedule on the quotation",
+   "is_interactive": true
+  },
+  "Refunds.dc.html": {
+   "x": 0,
+   "y": 3740,
+   "w": 1440,
+   "h": 740,
+   "title": "Accounting: Refunds",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RefundWindow.dc.html": {
+   "x": 1520,
+   "y": 3740,
+   "w": 720,
+   "h": 1180,
+   "title": "Pay refund",
+   "is_interactive": true
+  },
+  "Overview.dc.html": {
+   "x": 2320,
+   "y": 0,
+   "w": 1440,
+   "h": 1775,
+   "title": "Accounting: an inquiry, Overview",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Overview.dc.html",
+  "BillWindow.dc.html",
+  "PaidWindow.dc.html",
+  "PhonePaid.dc.html",
+  "Payments.dc.html",
+  "Schedule.dc.html",
+  "Refunds.dc.html",
+  "RefundWindow.dc.html"
+ ],
+ "notes": {
+  "title": {
+   "x": 0,
+   "y": -300,
+   "text": "Accounting: billing and payments",
+   "kind": "title1",
+   "maxW": 3760
+  },
+  "rules": {
+   "x": 3840,
+   "y": 0,
+   "w": 420,
+   "size": "m",
+   "fill": "yellow",
+   "text": "Sales sets the payment schedule on each quotation: the initial payment, then any progress steps, and the last step is what is left. Accounting bills one step at a time. Update payment works like Sales' Update status: Awaiting payment sends the step's billing statement (made by the system, or Accounting's own file). Partially paid or Fully paid records the payment: the amount (the billed amount, or everything left), method, reference number, date and the invoice, which is required. PayMongo payments are recorded on their own. In the Payments and Refunds tables the eye opens the view and the three dots hold Update payment, Remind client or Pay refund. On an inquiry, the Payment box with Update payment is beside the Overview; the Payments tab shows the schedule and what was received."
+  }
+ },
+ "designSystems": []
+}

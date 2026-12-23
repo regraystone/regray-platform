@@ -117,6 +117,7 @@ test('the Owner reads every group chat, and no other chat', function () {
     $chats->send($staff, $this->paolo, 'Lunch?');
 
     expect(inboxChats($this->rafael))->toBe([$group->id]);
+    $this->get(route('owner.inquiries'))->assertInertia(fn (Assert $page) => $page->where('inquiries.0.chat_id', $group->id));
 
     $this->get(route('staff.inbox', ['chat' => $group->id]))->assertInertia(fn (Assert $page) => $page
         ->where('chat.name', "{$inquiry->reference}, Andrea Villanueva")

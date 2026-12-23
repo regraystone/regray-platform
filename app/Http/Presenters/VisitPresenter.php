@@ -37,18 +37,63 @@ class VisitPresenter
                 default => null,
             },
             'unclaimed' => $unclaimed,
-            'status' => match (true) {
-                $unclaimed => ['label' => 'Unclaimed', 'tone' => 'amber'],
-                $visit->status === BookingStatus::Pending && $declined !== null => ['label' => 'Declined by Sales', 'tone' => 'rose'],
-                $visit->status === BookingStatus::Pending => ['label' => 'No sales person', 'tone' => 'amber'],
-                $visit->status === BookingStatus::AwaitingSales => ['label' => 'Waiting for Sales', 'tone' => 'sky'],
-                $visit->status === BookingStatus::Confirmed => ['label' => 'Confirmed', 'tone' => 'green'],
-                $visit->status === BookingStatus::Attended => ['label' => 'Attended', 'tone' => 'green'],
-                $visit->status === BookingStatus::Cancelled => ['label' => 'Cancelled', 'tone' => 'rose'],
-                default => ['label' => 'Expired', 'tone' => 'slate'],
-            },
+            'status' => self::status($visit),
             'sales' => $visit->sales?->name,
             'since' => $visit->assigned_at === null ? null : 'since '.LocalTime::since($visit->assigned_at),
+        ];
+    }
+
+    /**
+     * Needs lead and responses.
+     *
+     * @return array{label: string, tone: string}
+     */
+    public static function status(ShowroomBooking $visit): array
+    {
+        return match (true) {
+            $visit->lead->owner_id === null => ['label' => 'Unclaimed', 'tone' => 'amber'],
+            $visit->status === BookingStatus::Pending && self::declined($visit) !== null => ['label' => 'Declined by Sales', 'tone' => 'rose'],
+            $visit->status === BookingStatus::Pending => ['label' => 'No sales person', 'tone' => 'amber'],
+            $visit->status === BookingStatus::AwaitingSales => ['label' => 'Waiting for Sales', 'tone' => 'sky'],
+            $visit->status === BookingStatus::Confirmed => ['label' => 'Confirmed', 'tone' => 'green'],
+            $visit->status === BookingStatus::Attended => ['label' => 'Attended', 'tone' => 'green'],
+            $visit->status === BookingStatus::Cancelled => ['label' => 'Cancelled', 'tone' => 'rose'],
+            default => ['label' => 'Expired', 'tone' => 'slate'],
+        };
+    }
+
+    /**
+     * A visit in the tables, with what its view window and its menu show. Also
+     * needs lead.owner, lead.client with its contacts, user and teamChat, and
+     * bookedBy.
+     *
+     * @return array<string, mixed>
+     */
+    public static function listed(ShowroomBooking $visit): array
+    {
+        $client = $visit->lead->client;
+        $local = LocalTime::from($visit->starts_at);
+
+        return [
+            ...self::row($visit),
+            ...LeadPresenter::contact($client),
+            'client_id' => $client->id,
+            'chat_id' => $client->teamChat?->id,
+            'date' => $local->format('Y-m-d'),
+            'starts' => $local->format('H:i'),
+            'full_day' => $local->format('l, M j, Y'),
+            'ends' => LocalTime::clock($visit->ends_at),
+            'inquiry' => $visit->inquiry()?->reference,
+            'notes' => $visit->notes,
+            'owner' => $visit->lead->owner?->name,
+            'booked' => ($visit->bookedBy->name ?? $client->full_name).', '.LocalTime::from($visit->created_at)->format('M j, Y'),
+            'answers' => array_values($visit->responses->map(fn (ShowroomBookingResponse $answer): array => [
+                'id' => $answer->id,
+                'name' => $answer->sales->name,
+                'declined' => $answer->decision === BookingDecision::Declined,
+                'when' => LocalTime::shortDay($answer->responded_at).' at '.LocalTime::clock($answer->responded_at),
+                'reason' => $answer->reason,
+            ])->all()),
         ];
     }
 

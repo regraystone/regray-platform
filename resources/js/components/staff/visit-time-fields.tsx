@@ -10,6 +10,8 @@ export function VisitTimeFields({
     today,
     errors,
     onChange,
+    dateLabel = 'Date',
+    timeLabel = 'Time',
 }: {
     date: string;
     time: string;
@@ -18,10 +20,12 @@ export function VisitTimeFields({
     today?: string;
     errors: { date?: string; time?: string };
     onChange: (changes: { date?: string; time?: string }) => void;
+    dateLabel?: string;
+    timeLabel?: string;
 }) {
     return (
         <div className="grid gap-4 lg:grid-cols-2">
-            <Field id="visit-date" label="Date" error={errors.date}>
+            <Field id="visit-date" label={dateLabel} error={errors.date}>
                 <input
                     id="visit-date"
                     type="date"
@@ -33,7 +37,7 @@ export function VisitTimeFields({
                     className={inputClass}
                 />
             </Field>
-            <Field id="visit-time" label="Time" error={errors.time}>
+            <Field id="visit-time" label={timeLabel} error={errors.time}>
                 <Select
                     id="visit-time"
                     required

@@ -1,8 +1,20 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Details } from '@/components/staff/details';
 import { FileField } from '@/components/staff/file-field';
+import { FileLinks } from '@/components/staff/file-links';
+import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
 import { Paging } from '@/components/staff/paging';
+import {
+    NoMenu,
+    RowMenu,
+    ViewButton,
+    ViewDialog,
+    ViewItem,
+    ViewSection,
+} from '@/components/staff/row-actions';
 import { statusTitleClass } from '@/components/staff/status-dialog';
 import {
     Badge,
@@ -14,6 +26,7 @@ import {
     inputClass,
     PageHead,
     StaffButton,
+    staffButton,
     thClass,
 } from '@/components/staff/ui';
 import {
@@ -21,8 +34,8 @@ import {
     DialogContent,
     DialogDescription,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { refunds } from '@/routes/accounting';
 import { show } from '@/routes/accounting/inquiries';
@@ -134,8 +147,11 @@ export default function Refunds({
                                 <th scope="col" className={thClass}>
                                     Status
                                 </th>
-                                <th scope="col" className={thClass}>
-                                    <span className="sr-only">Actions</span>
+                                <th
+                                    scope="col"
+                                    className={cn(thClass, 'text-right')}
+                                >
+                                    Actions
                                 </th>
                             </tr>
                         </thead>
@@ -173,53 +189,187 @@ function RefundRow({
     methods: Option[];
     today: string;
 }) {
-    const cell = 'px-3 py-3.5 align-top';
+    const page = show(row.reference, { query: { tab: 'payments' } });
+    const cell = 'p-3 align-middle';
 
     return (
         <tr className="border-b border-neutral-200 last:border-b-0">
             <td className={cell}>
                 <Link
-                    href={show(row.reference, { query: { tab: 'payments' } })}
+                    href={page}
                     className="block font-semibold hover:underline"
                 >
                     {row.reference}, {row.client}
                 </Link>
-                <span className="text-[13px] text-quiet">{row.title}</span>
             </td>
-            <td className={cell}>
-                {row.reason}
-                <span className="block text-[13px] text-quiet">
-                    {row.reason_note}
-                </span>
-            </td>
+            <td className={cell}>{row.reason}</td>
             <td className={cn(cell, 'text-right')}>{row.paid}</td>
             <td className={cn(cell, 'text-right font-semibold')}>
                 {row.amount}
             </td>
             <td className={cell}>
                 <Badge {...row.state} />
-                {row.note && (
-                    <span className="mt-1 block text-[13px] text-quiet">
-                        {row.note}
-                    </span>
-                )}
             </td>
-            <td className={cn(cell, 'text-right whitespace-nowrap')}>
-                {row.payout ? (
-                    <PayRefundDialog
-                        refund={row.payout}
-                        methods={methods}
-                        today={today}
-                    />
-                ) : (
-                    row.id === null && (
-                        <span className="text-[13px] text-quiet">
-                            No action yet
-                        </span>
-                    )
-                )}
+            <td className={cell}>
+                <div className="flex justify-end">
+                    {row.payout ? (
+                        <RefundActions
+                            row={row}
+                            refund={row.payout}
+                            methods={methods}
+                            today={today}
+                        />
+                    ) : (
+                        // It has no refund yet, so there is only its inquiry to view.
+                        <>
+                            <ViewInquiry
+                                reference={row.reference}
+                                href={page}
+                            />
+                            <NoMenu />
+                        </>
+                    )}
+                </div>
             </td>
         </tr>
+    );
+}
+
+function RefundActions({
+    row,
+    refund,
+    methods,
+    today,
+}: {
+    row: RefundListRow;
+    refund: Payout;
+    methods: Option[];
+    today: string;
+}) {
+    const [open, setOpen] = useState<'view' | 'pay' | null>(null);
+    const dots = useRef<HTMLButtonElement>(null);
+    const name = `the refund of ${row.reference}`;
+    const proofs = refund.parts.flatMap((part) => part.proof ?? []);
+
+    return (
+        <>
+            <ViewButton name={name} onClick={() => setOpen('view')} />
+            {row.can_pay ? (
+                <RowMenu ref={dots} name={name}>
+                    <DropdownMenuItem onSelect={() => setOpen('pay')}>
+                        <Undo2 aria-hidden={true} /> Pay refund
+                    </DropdownMenuItem>
+                </RowMenu>
+            ) : (
+                <NoMenu />
+            )}
+
+            <ViewDialog
+                open={open === 'view'}
+                onOpenChange={(next) => !next && setOpen(null)}
+                title={`Refund of ${refund.amount}`}
+                badge={<Badge {...row.state} />}
+                description={`${row.reference}, ${row.client}. ${row.title}.`}
+                footer={
+                    <>
+                        <Link
+                            href={show(row.reference, {
+                                query: { tab: 'payments' },
+                            })}
+                            className={staffButton({ variant: 'outline' })}
+                        >
+                            Open inquiry
+                        </Link>
+                        {row.can_pay ? (
+                            <StaffButton onClick={() => setOpen('pay')}>
+                                Pay refund
+                            </StaffButton>
+                        ) : (
+                            <StaffButton
+                                variant="outline"
+                                onClick={() => setOpen(null)}
+                            >
+                                Close
+                            </StaffButton>
+                        )}
+                    </>
+                }
+            >
+                <Details
+                    rows={[
+                        ['Refund', refund.amount],
+                        [
+                            'Reason',
+                            [row.reason, refund.reason]
+                                .filter(Boolean)
+                                .join('. '),
+                        ],
+                        ['Requested by', refund.requested],
+                        ['Approved by', refund.decided],
+                        ['The owner said', refund.decision_reason],
+                        ['The client paid', refund.paid],
+                        ['Still to pay back', refund.left],
+                    ]}
+                />
+                {row.can_pay && (
+                    <ViewSection title="How it goes back">
+                        {refund.online.map((part, index) => (
+                            <ViewItem
+                                key={index}
+                                title={part.how}
+                                text={
+                                    part.refused
+                                        ? 'PayMongo refused it before'
+                                        : 'Through PayMongo, the way it was paid'
+                                }
+                            >
+                                <strong>{part.amount}</strong>
+                            </ViewItem>
+                        ))}
+                        {refund.by_hand && (
+                            <ViewItem
+                                title="Bank transfer, check or cash"
+                                text="Paid by Accounting, with proof"
+                            >
+                                <strong>{refund.by_hand}</strong>
+                            </ViewItem>
+                        )}
+                    </ViewSection>
+                )}
+                <ViewSection title="Paid back so far">
+                    {refund.parts.length === 0 && (
+                        <p className="text-quiet">Nothing yet.</p>
+                    )}
+                    {refund.parts.map((part) => (
+                        <ViewItem
+                            key={part.id}
+                            title={`${part.how}, ${part.when}`}
+                            text={part.number && `Reference ${part.number}`}
+                        >
+                            <strong
+                                className={cn(part.failed && 'line-through')}
+                            >
+                                {part.amount}
+                            </strong>
+                        </ViewItem>
+                    ))}
+                    {proofs.length > 0 && <FileLinks files={proofs} />}
+                </ViewSection>
+            </ViewDialog>
+            {row.can_pay && (
+                <PayRefundDialog
+                    refund={refund}
+                    methods={methods}
+                    today={today}
+                    open={open === 'pay'}
+                    onClose={() => setOpen(null)}
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        dots.current?.focus();
+                    }}
+                />
+            )}
+        </>
     );
 }
 
@@ -228,20 +378,23 @@ function PayRefundDialog({
     refund,
     methods,
     today,
+    open,
+    onClose,
+    onCloseAutoFocus,
 }: {
     refund: Payout;
     methods: Option[];
     today: string;
+    open: boolean;
+    onClose: () => void;
+    onCloseAutoFocus: (event: Event) => void;
 }) {
-    const [isOpen, setIsOpen] = useState(false);
     const [sending, setSending] = useState(false);
 
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogTrigger asChild>
-                <StaffButton size="small">Pay refund</StaffButton>
-            </DialogTrigger>
+        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent
+                onCloseAutoFocus={onCloseAutoFocus}
                 className={cn(
                     dialogClass,
                     'grid-cols-[minmax(0,1fr)] gap-5 text-sm sm:max-w-[640px]',
@@ -335,7 +488,7 @@ function PayRefundDialog({
                         isNumbered={refund.online.length > 0}
                         methods={methods}
                         today={today}
-                        onClose={() => setIsOpen(false)}
+                        onClose={onClose}
                     />
                 )}
             </DialogContent>

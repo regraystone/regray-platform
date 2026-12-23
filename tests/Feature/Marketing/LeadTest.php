@@ -10,6 +10,8 @@ use App\Models\Client;
 use App\Models\Lead;
 use App\Services\ConversationService;
 use App\Services\LeadService;
+use App\Services\ShowroomBookingService;
+use App\Support\LocalTime;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('the first to claim becomes the owner, and the second is told who was first', function () {
@@ -73,6 +75,30 @@ test('the Leads page shows only the user’s own leads, with the next step', fun
         ->where('leads.0.next.kind', 'create')
         ->where('leads.1.next.kind', 'decide')
         ->where('qualify.reference', $inquiry->reference));
+});
+
+test('a lead has what its view window and its menu show', function () {
+    $bea = staff(Role::Marketing, 'Bea Navarro');
+    $open = leadOf($bea, 'Elena Cruz', phone: '09175550119');
+    $inquiry = inquiryOf($open);
+    $open->notes()->create(['user_id' => $bea->id, 'body' => 'Call after lunch.']);
+    app(ShowroomBookingService::class)->book($open, $bea, LocalTime::now()->addDays(3)->setTime(11, 0), null);
+    app(LeadService::class)->markLost(inquiryOf(leadOf($bea, 'Pia Lorenzo', phone: '09175550120')), $bea, 'No reply.');
+
+    $this->actingAs($bea)->get(route('marketing.leads'))->assertInertia(fn (Assert $page) => $page
+        ->has('leads', 1)
+        ->where('leads.0.can_qualify', true)
+        ->where('leads.0.view.client_id', $open->client_id)
+        ->where('leads.0.view.phone', '0917 555 0119')
+        ->where('leads.0.view.owner', 'Bea Navarro')
+        ->where('leads.0.view.lost_reason', null)
+        ->where('leads.0.view.inquiries.0.reference', $inquiry->reference)
+        ->where('leads.0.view.visits.0.status.label', 'No sales person')
+        ->where('leads.0.view.notes.0.body', 'Call after lunch.'));
+
+    $this->get(route('marketing.leads', ['status' => 'lost']))->assertInertia(fn (Assert $page) => $page
+        ->where('leads.0.can_qualify', false)
+        ->where('leads.0.view.lost_reason', 'No reply.'));
 });
 
 test('the Leads list opens one page at a time, and the last one when the page is gone', function () {

@@ -2,6 +2,11 @@ import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, Download, Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Details } from '@/components/staff/details';
+import {
+    ViewButton,
+    ViewDialog,
+    ViewSection,
+} from '@/components/staff/row-actions';
 import { Select } from '@/components/staff/select';
 import {
     Badge,
@@ -66,11 +71,8 @@ export default function AuditLog({
     entries,
 }: Props) {
     const [search, setSearch] = useState(filters.q);
-    const [chosen, setChosen] = useState<number | null>(null);
     const [showsFilters, setShowsFilters] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    // The first one, until another is chosen.
-    const selected = entries.find((entry) => entry.id === chosen) ?? entries[0];
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -254,14 +256,7 @@ export default function AuditLog({
                     </EmptyRow>
                 </div>
             ) : (
-                <div className="hidden items-start gap-6 lg:flex">
-                    <EntryTable
-                        entries={entries}
-                        selected={selected?.id}
-                        onSelect={setChosen}
-                    />
-                    {selected && <EntryPanel entry={selected} />}
-                </div>
+                <EntryTable entries={entries} />
             )}
             <DayLists entries={entries} />
 
@@ -343,48 +338,38 @@ function OldToNew({ old, now }: { old: string | null; now: string | null }) {
     );
 }
 
-function EntryTable({
-    entries,
-    selected,
-    onSelect,
-}: {
-    entries: AuditEntry[];
-    selected?: number;
-    onSelect: (id: number) => void;
-}) {
+function EntryTable({ entries }: { entries: AuditEntry[] }) {
     return (
-        <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-neutral-200">
+        <div className="hidden overflow-hidden rounded-md border border-neutral-200 lg:block">
             <table className="w-full table-fixed border-collapse">
                 <thead>
                     <tr className="border-b border-neutral-200">
-                        <th scope="col" className={cn(thClass, 'w-[14%]')}>
+                        <th scope="col" className={cn(thClass, 'w-[11%]')}>
                             When
                         </th>
-                        <th scope="col" className={cn(thClass, 'w-[20%]')}>
+                        <th scope="col" className={cn(thClass, 'w-[17%]')}>
                             Who
                         </th>
-                        <th scope="col" className={cn(thClass, 'w-[15%]')}>
+                        <th scope="col" className={cn(thClass, 'w-[14%]')}>
                             History
                         </th>
                         <th scope="col" className={thClass}>
                             What changed
                         </th>
-                        <th scope="col" className={cn(thClass, 'w-[16%]')}>
+                        <th scope="col" className={cn(thClass, 'w-[14%]')}>
                             Inquiry
+                        </th>
+                        <th
+                            scope="col"
+                            className={cn(thClass, 'w-[9%] text-right')}
+                        >
+                            Actions
                         </th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
                     {entries.map((entry) => (
-                        <tr
-                            key={entry.id}
-                            className={cn(
-                                'relative',
-                                entry.id === selected
-                                    ? 'bg-neutral-100'
-                                    : 'hover:bg-neutral-50',
-                            )}
-                        >
+                        <tr key={entry.id}>
                             <td className="p-3">
                                 <p className="text-sm font-semibold">
                                     {entry.time}
@@ -405,19 +390,18 @@ function EntryTable({
                                 <Badge {...entry.kind} />
                             </td>
                             <td className="p-3">
-                                {/* The whole row can be clicked. */}
-                                <button
-                                    type="button"
-                                    aria-pressed={entry.id === selected}
-                                    onClick={() => onSelect(entry.id)}
-                                    className="cursor-pointer text-left text-sm break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-neutral-950 focus-visible:after:ring-inset"
-                                >
+                                <p className="text-sm break-words">
                                     {entry.title}
-                                </button>
+                                </p>
                                 <Change entry={entry} />
                             </td>
                             <td className="p-3 text-sm break-words">
                                 {entry.about}
+                            </td>
+                            <td className="p-3">
+                                <div className="flex justify-end">
+                                    <ViewEntry entry={entry} />
+                                </div>
                             </td>
                         </tr>
                     ))}
@@ -427,19 +411,40 @@ function EntryTable({
     );
 }
 
-function EntryPanel({ entry }: { entry: AuditEntry }) {
+function ViewEntry({ entry }: { entry: AuditEntry }) {
+    const [isOpen, setIsOpen] = useState(false);
+
     return (
-        <section
-            aria-label="The chosen entry"
-            className="sticky top-20 w-[300px] shrink-0 rounded-md border border-neutral-200"
-        >
-            <div className="flex flex-col items-start gap-2 border-b border-neutral-200 p-5">
-                <h2 className="max-w-full font-semibold break-words">
-                    {entry.title}
-                </h2>
-                <Badge {...entry.kind} />
-            </div>
-            <div className="flex flex-col gap-4 p-5">
+        <>
+            <ViewButton
+                name={`${entry.title}, ${entry.day} at ${entry.time}`}
+                onClick={() => setIsOpen(true)}
+            />
+            <ViewDialog
+                open={isOpen}
+                onOpenChange={setIsOpen}
+                title={entry.title}
+                badge={<Badge {...entry.kind} />}
+                description={`${entry.date} at ${entry.time}`}
+                footer={
+                    <>
+                        <StaffButton
+                            variant="outline"
+                            onClick={() => setIsOpen(false)}
+                        >
+                            Close
+                        </StaffButton>
+                        {entry.reference && (
+                            <Link
+                                href={show(entry.reference)}
+                                className={staffButton()}
+                            >
+                                Open inquiry
+                            </Link>
+                        )}
+                    </>
+                }
+            >
                 <Details
                     rows={[
                         [entry.reference ? 'Inquiry' : 'Client', entry.about],
@@ -450,20 +455,16 @@ function EntryPanel({ entry }: { entry: AuditEntry }) {
                         ['IP address', entry.ip],
                     ]}
                 />
-                <Values entry={entry} />
-                {entry.reference && (
-                    <Link
-                        href={show(entry.reference)}
-                        className={staffButton({
-                            variant: 'outline',
-                            size: 'tap',
-                        })}
-                    >
-                        Open inquiry
-                    </Link>
+                {entry.detail && (
+                    <ViewSection title="Details">
+                        <p className="break-words whitespace-pre-line">
+                            {entry.detail}
+                        </p>
+                    </ViewSection>
                 )}
-            </div>
-        </section>
+                <Values entry={entry} />
+            </ViewDialog>
+        </>
     );
 }
 

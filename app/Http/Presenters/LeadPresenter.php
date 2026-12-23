@@ -3,13 +3,17 @@
 namespace App\Http\Presenters;
 
 use App\Enums\BookingStatus;
+use App\Enums\ContactType;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
+use App\Models\Client;
 use App\Models\Inquiry;
 use App\Models\Lead;
+use App\Models\LeadNote;
 use App\Models\Message;
 use App\Models\ShowroomBooking;
 use App\Support\LocalTime;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Str;
 
 /** Leads as the Marketing pages show them. */
@@ -63,6 +67,64 @@ class LeadPresenter
             'source' => $lead->source->label(),
             'status' => $lead->status()->value,
             'next' => self::next($lead),
+            'can_qualify' => $inquiry !== null && $inquiry->awaitsDecision(),
+        ];
+    }
+
+    /**
+     * What the view window of a lead shows. Needs client.contacts, client.user,
+     * client.teamChat, client.inquiries.projects, owner, notes.user, and the
+     * bookings with their lead, sales and responses.
+     *
+     * @return array<string, mixed>
+     */
+    public static function view(Lead $lead): array
+    {
+        $client = $lead->client;
+
+        return [
+            ...self::contact($client),
+            'client_id' => $client->id,
+            'company' => $client->company,
+            'has_account' => $client->user_id !== null,
+            'chat_id' => $client->teamChat?->id,
+            'owner' => $lead->owner?->name,
+            'claimed_at' => $lead->claimed_at === null ? null : LocalTime::from($lead->claimed_at)->format('M j, Y').' at '.LocalTime::clock($lead->claimed_at),
+            'lost_reason' => $lead->status() === LeadStatus::Lost ? $lead->latestInquiry?->decision?->reason : null,
+            'inquiries' => array_values($client->inquiries->sortByDesc('id')->map(fn (Inquiry $inquiry): array => [
+                'reference' => $inquiry->reference,
+                'title' => $inquiry->title(),
+                'sent' => LocalTime::from($inquiry->created_at)->format('M j, Y'),
+                'status' => InquiryPresenter::status($inquiry),
+            ])->all()),
+            'visits' => array_values($lead->bookings->map(fn (ShowroomBooking $visit): array => [
+                'id' => $visit->id,
+                'when' => LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at),
+                'sales' => $visit->sales?->name,
+                'status' => VisitPresenter::status($visit),
+            ])->all()),
+            'notes' => array_values($lead->notes->sortByDesc('id')->map(fn (LeadNote $note): array => [
+                'key' => "lead-{$note->id}",
+                'body' => $note->body,
+                'by' => $note->user?->name,
+                'when' => LocalTime::ago($note->created_at),
+                'team' => false,
+            ])->all()),
+        ];
+    }
+
+    /**
+     * Needs the client's contacts and user.
+     *
+     * @return array{phone: string|null, email: string|null}
+     */
+    public static function contact(Client $client): array
+    {
+        $phone = $client->contact(ContactType::Phone);
+
+        return [
+            'phone' => $phone === null ? null : PhoneNumber::display($phone),
+            'email' => $client->contact(ContactType::Email) ?? $client->user?->email,
         ];
     }
 

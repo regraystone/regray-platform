@@ -36,10 +36,15 @@ class LeadController extends Controller
 
         $rows = Paging::of($leads
             ->with([
-                'client',
+                'client.contacts',
+                'client.user',
+                'client.teamChat',
+                'client.inquiries.projects',
+                'owner',
+                'notes.user',
                 'latestInquiry.projects',
                 'latestInquiry.decision',
-                'bookings' => fn ($booking) => $booking->whereIn('status', BookingStatus::upcoming())->orderBy('starts_at'),
+                'bookings' => fn ($booking) => $booking->whereIn('status', BookingStatus::upcoming())->with(['lead', 'sales', 'responses'])->orderBy('starts_at'),
             ])
             ->latest('claimed_at')
             ->latest('id'));
@@ -58,7 +63,7 @@ class LeadController extends Controller
             'unclaimed' => $work->unclaimedLeads()->map(fn (Lead $lead): array => LeadPresenter::unclaimed($lead)),
             'filters' => ['q' => $search, 'status' => $status],
             'paging' => Paging::present($rows),
-            'leads' => $rows->getCollection()->map(fn (Lead $lead): array => LeadPresenter::row($lead)),
+            'leads' => $rows->getCollection()->map(fn (Lead $lead): array => [...LeadPresenter::row($lead), 'view' => LeadPresenter::view($lead)]),
             'qualify' => $qualify === null ? null : [
                 'reference' => $qualify->reference,
                 'title' => $qualify->title(),
