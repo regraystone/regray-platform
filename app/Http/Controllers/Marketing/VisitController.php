@@ -88,14 +88,29 @@ class VisitController extends Controller
                 'has_account' => $client->user_id !== null,
             ],
             'clients' => $client !== null ? [] : InquiryController::clientsOf($user),
+            ...self::times(),
+        ]);
+    }
+
+    /**
+     * The times, the first day and the closed days to book with.
+     *
+     * @return array{times: list<array{value: string, label: string}>, today: string, closed: list<array{id: int, day: string, name: string}>}
+     */
+    public static function times(): array
+    {
+        $today = LocalTime::now()->format('Y-m-d');
+
+        return [
             'times' => ShowroomBookingService::startTimes(),
-            'today' => LocalTime::now()->format('Y-m-d'),
-            'closed' => Holiday::query()
-                ->where('holiday_date', '>=', LocalTime::now()->format('Y-m-d'))
+            'today' => $today,
+            'closed' => array_values(Holiday::query()
+                ->where('holiday_date', '>=', $today)
                 ->orderBy('holiday_date')
                 ->get()
-                ->map(fn (Holiday $holiday): array => ['id' => $holiday->id, 'day' => $holiday->holiday_date->format('D, M j'), 'name' => $holiday->name]),
-        ]);
+                ->map(fn (Holiday $holiday): array => ['id' => $holiday->id, 'day' => $holiday->holiday_date->format('D, M j'), 'name' => $holiday->name])
+                ->all()),
+        ];
     }
 
     public function store(VisitTimeRequest $request, ShowroomBookingService $visits): RedirectResponse

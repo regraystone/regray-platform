@@ -3,6 +3,7 @@
 namespace App\Http\Presenters;
 
 use App\Enums\ContactType;
+use App\Enums\InquiryDecisionType;
 use App\Enums\InquiryStatus;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\QuotationSource;
@@ -276,6 +277,7 @@ class SalesInquiryPresenter
         $approved = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
         $accepted = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
         $visit = $inquiry->siteVisits->first();
+        $marketing = $inquiry->decision->decidedBy ?? $inquiry->lead?->owner;
         // The first money that counted.
         $paid = $inquiry->paymentRequests
             ->flatMap(fn (PaymentRequest $request) => $request->payments)
@@ -296,7 +298,7 @@ class SalesInquiryPresenter
         };
 
         $steps = [
-            ['Qualified', ($inquiry->decision?->decidedBy === null ? '' : "{$inquiry->decision->decidedBy->name}, ").'Marketing', $inquiry->decision?->decided_at],
+            ['Qualified', ($marketing === null ? '' : "{$marketing->name}, ").'Marketing', $inquiry->decision?->decision === InquiryDecisionType::Qualified ? $inquiry->decision->decided_at : null],
             ['Site visited', match (true) {
                 $visited !== null => ($visited->changedBy === null ? '' : "{$visited->changedBy->name}, ").'Sales',
                 $visit !== null && SiteVisitService::isOpen($visit) => self::when($visit).', '.lcfirst($visit->state()->label()),

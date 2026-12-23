@@ -1,8 +1,7 @@
 import { useForm } from '@inertiajs/react';
-import { ReasonDialog } from '@/components/staff/reason-dialog';
 import { Select } from '@/components/staff/select';
 import { Field, inputClass, StaffButton } from '@/components/staff/ui';
-import { lost, qualify } from '@/routes/marketing/inquiries';
+import { qualify } from '@/routes/marketing/inquiries';
 import type { StaffOption } from '@/types/marketing';
 
 /** Qualifies an inquiry by giving it a team. */
@@ -11,14 +10,13 @@ export function QualifyForm({
     hasAccount,
     salesPeople,
     draftsmen,
-    stacked = false,
+    onBack,
 }: {
     reference: string;
     hasAccount: boolean;
     salesPeople: StaffOption[];
     draftsmen: StaffOption[];
-    /** For the narrow column of the inquiry's page, which also marks it as lost. */
-    stacked?: boolean;
+    onBack?: () => void;
 }) {
     const form = useForm({ sales_id: '', draftsman_id: '', note: '' });
 
@@ -48,12 +46,6 @@ export function QualifyForm({
         </Field>
     );
 
-    const submit = (
-        <StaffButton type="submit" disabled={form.processing}>
-            {hasAccount ? 'Qualify and create chat' : 'Qualify'}
-        </StaffButton>
-    );
-
     return (
         <form
             onSubmit={(event) => {
@@ -68,13 +60,7 @@ export function QualifyForm({
                     ? 'This opens the group chat and moves the inquiry to Negotiation.'
                     : 'This moves the inquiry to Negotiation. The client has no account, so there is no group chat and Sales keeps notes instead.'}
             </p>
-            <div
-                className={
-                    stacked
-                        ? 'flex flex-col gap-4'
-                        : 'grid gap-4 sm:grid-cols-2'
-                }
-            >
+            <div className="grid gap-4 sm:grid-cols-2">
                 {picker('sales_id', 'Sales person', salesPeople)}
                 {picker('draftsman_id', 'Draftsman', draftsmen)}
             </div>
@@ -95,27 +81,16 @@ export function QualifyForm({
                     className={inputClass}
                 />
             </Field>
-            {stacked ? (
-                <div className="flex flex-col gap-2">
-                    {submit}
-                    <ReasonDialog
-                        trigger={
-                            <StaffButton variant="danger">
-                                Mark as lost
-                            </StaffButton>
-                        }
-                        title={`Mark ${reference} as lost?`}
-                        description="The inquiry will be cancelled. The client can still send a new one later, and you stay their lead owner."
-                        label="Reason, only staff see it"
-                        confirm="Mark as lost"
-                        action={lost(reference)}
-                    />
-                </div>
-            ) : (
-                <div className="flex flex-col pt-1 sm:flex-row sm:justify-end">
-                    {submit}
-                </div>
-            )}
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+                {onBack && (
+                    <StaffButton variant="outline" onClick={onBack}>
+                        Back
+                    </StaffButton>
+                )}
+                <StaffButton type="submit" disabled={form.processing}>
+                    {hasAccount ? 'Qualify and create chat' : 'Qualify'}
+                </StaffButton>
+            </div>
         </form>
     );
 }
