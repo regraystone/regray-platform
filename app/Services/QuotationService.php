@@ -53,6 +53,7 @@ class QuotationService
         private readonly PaymentService $payments,
         private readonly RefundService $refunds,
         private readonly JobOrderService $jobOrders,
+        private readonly StockService $stock,
     ) {}
 
     /**
@@ -262,6 +263,15 @@ class QuotationService
      */
     public function respond(Quotation $quotation, User $by, QuotationResponseDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null): void
     {
+        // The stock is checked again: a stone another order took stops the approval.
+        $gone = $decision === QuotationResponseDecision::Approved ? StockService::approvalBlocker($quotation) : null;
+
+        if ($gone !== null) {
+            $this->notifier->stockShort($quotation->inquiry, ["{$quotation->inquiry->client->full_name} could not approve {$quotation->name()}: {$gone} is no longer in stock"]);
+
+            throw new ActionBlocked("{$gone} is no longer in stock for this order. Sales will send a revision with it as a preorder.");
+        }
+
         DB::transaction(function () use ($quotation, $by, $decision, $reason, $proof, $at): void {
             $quotation = $this->fresh($quotation);
             $inquiry = $quotation->inquiry;
@@ -313,6 +323,7 @@ class QuotationService
                 $this->payments->quotationAccepted($inquiry, $before);
                 $this->refunds->quotationAccepted($inquiry, $quotation);
                 $this->jobOrders->revisionAccepted($inquiry, $quotation);
+                $this->holdAfterRevision($inquiry);
             }
 
             // Declining it cancels the inquiry, which the lead owner and the client hear about too.
@@ -320,6 +331,16 @@ class QuotationService
                 $this->notifier->inquiryCancelled($inquiry, null);
             }
         });
+    }
+
+    /** A paid order's held stock follows the revision the client approved. */
+    private function holdAfterRevision(Inquiry $inquiry): void
+    {
+        $ledger = PaymentLedger::of($inquiry->load(PaymentLedger::LOAD));
+
+        if ($ledger->net() > 0 && $ledger->net() >= $ledger->initial) {
+            $this->stock->holdFor($inquiry, null);
+        }
     }
 
     /** Why this inquiry cannot get a quotation now. Null when it can. */

@@ -40,6 +40,7 @@ class JobOrderService
         private readonly PrivateFiles $files,
         private readonly WorkNotifier $notifier,
         private readonly ConversationService $chats,
+        private readonly MaterialReleaseService $release,
     ) {}
 
     /**
@@ -247,8 +248,9 @@ class JobOrderService
 
                 if ($installed) {
                     $this->notifier->jobOrderIssued($inquiry, $jobOrder, $by);
+                } else {
+                    $this->release->started($inquiry, $by, listed: false);
                 }
-                // Supply Operations is told about one with nothing installed once their side is built.
             }
 
             return $jobOrder->refresh();

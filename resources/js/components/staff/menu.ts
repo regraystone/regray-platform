@@ -9,6 +9,9 @@ import {
     HardHat,
     House,
     MessageCircleMore,
+    PackageCheck,
+    PackageOpen,
+    Truck,
     ScrollText,
     Signature,
     Stamp,
@@ -27,6 +30,7 @@ import * as owner from '@/routes/owner';
 import * as operations from '@/routes/operations';
 import * as records from '@/routes/records';
 import * as sales from '@/routes/sales';
+import * as supply from '@/routes/supply';
 import { show as profile } from '@/routes/profile';
 import { calendar, inbox } from '@/routes/staff';
 import type { StaffShared } from '@/types/marketing';
@@ -240,6 +244,38 @@ const installationMenu: MenuItem[] = [
     profileItem,
 ];
 
+const supplyMenu: MenuItem[] = [
+    {
+        title: 'Material release',
+        href: supply.releases(),
+        icon: PackageCheck,
+        pages: ['supply/releases', 'supply/release', 'supply/returns'],
+        count: 'release',
+    },
+    {
+        title: 'Inventory',
+        href: supply.inventory(),
+        icon: PackageOpen,
+        pages: ['supply/inventory'],
+    },
+    {
+        title: 'Preorders',
+        href: supply.preorders(),
+        icon: Truck,
+        pages: ['supply/preorders'],
+        count: 'preorders',
+    },
+    {
+        title: 'Inquiries',
+        href: supply.inquiries(),
+        icon: FileText,
+        pages: ['supply/inquiries', 'supply/inquiry'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -294,6 +330,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return operationsMenu;
         case 'Installation Coordinator':
             return installationMenu;
+        case 'Supply Operations':
+            return supplyMenu;
         default:
             return [
                 {
