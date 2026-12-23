@@ -3,7 +3,6 @@
 namespace App\Http\Presenters;
 
 use App\Enums\ContactType;
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\QuotationSource;
@@ -85,7 +84,7 @@ class SalesInquiryPresenter
             'quotations' => array_values($inquiry->quotations->map(fn (Quotation $quotation): array => QuotationPresenter::summary($quotation))->all()),
             'breakdown' => $latest === null ? null : QuotationPresenter::breakdown($latest),
             'documents' => self::documents($inquiry),
-            'can_visit' => in_array($inquiry->status, InquiryStatus::inNegotiation(), true) && ! $inquiry->siteVisits->contains(fn (SiteVisit $visit): bool => SiteVisitService::isOpen($visit)),
+            'can_visit' => $inquiry->isNegotiating() && ! $inquiry->siteVisits->contains(fn (SiteVisit $visit): bool => SiteVisitService::isOpen($visit)),
         ];
     }
 
@@ -181,9 +180,9 @@ class SalesInquiryPresenter
             $latest === null
                 ? $fact('Quotation total', 'None yet', 'R1 is not started')
                 : $fact('Quotation total', Money::pesos($latest->total), "{$latest->name()}, ".($latest->state() === QuotationState::Waiting ? 'waiting for the owner' : lcfirst($latest->state()->label()))),
-            $latest?->initial_payment_value === null
+            ($share = $latest === null ? null : QuotationPresenter::initial($latest)) === null
                 ? $fact('Initial payment', 'None yet', 'Set in the quotation')
-                : $fact('Initial payment', Money::pesos(Money::decimal(QuotationTotals::of($latest)->initial)), $latest->initial_payment_type === InitialPaymentType::Percent ? QuotationPresenter::initial($latest).' of the total' : 'A fixed amount'),
+                : $fact('Initial payment', Money::pesos(Money::decimal(QuotationTotals::of($latest)->initial)), str_ends_with($share, '%') ? "{$share} of the total" : 'A fixed amount'),
             $inquiry->target_date === null
                 ? $fact('Target date', 'Not set', 'The client gave no date')
                 : $fact('Target date', $inquiry->target_date->format('M j, Y'), $due['note'] ?? '', $due === null ? null : ['label' => $due['label'], 'tone' => $due['tone']]),
@@ -423,11 +422,11 @@ class SalesInquiryPresenter
             $add('visited', 'Site visited', 'The team has been to the site and measured it.', blocked: $ready ? null : 'The client has to confirm a site visit first, and it has to have started.');
         }
 
-        if ($inquiry->status === InquiryStatus::Quoted) {
+        if ($inquiry->status === InquiryStatus::Quoted && $inquiry->isNegotiating()) {
             $add('revision', 'For revision', 'The client asked for changes to the quotation.', 'What do they want changed?');
         }
 
-        if (in_array($inquiry->status, InquiryStatus::canBeHeld(), true)) {
+        if (in_array($inquiry->status, InquiryStatus::canBeHeld(), true) && $inquiry->isNegotiating()) {
             $add('hold', 'On hold', 'Pause the work. It comes back to this status when you resume it.', 'Why is it on hold?');
         }
 
@@ -437,8 +436,8 @@ class SalesInquiryPresenter
 
         $ledger = PaymentLedger::of($inquiry);
 
-        if (in_array($inquiry->status, InquiryStatus::salesCancels($inquiry->client->user_id !== null), true) && $ledger->net() === 0) {
-            $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?', $ledger->clearing === null ? null : 'The client gave a check that is still clearing. Accounting confirms or corrects it first.');
+        if ($inquiry->salesCanCancel() && $ledger->net() === 0) {
+            $add('cancel', 'Cancelled', 'The client asked to cancel before paying. This cannot be undone.', 'Why is it cancelled?');
         } elseif ($ledger->refundable() > 0 && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Completed], true)) {
             $add('refund', 'For refund', 'The client asked to cancel after paying. The owner decides on the refund.', 'Why does the client want it?', RefundService::blockedBecause($inquiry, $ledger), [
                 'most' => Money::decimal($ledger->refundable()),

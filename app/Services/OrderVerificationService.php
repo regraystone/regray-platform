@@ -28,6 +28,7 @@ class OrderVerificationService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly InquiryService $inquiries,
+        private readonly ConversationService $chats,
         private readonly WorkNotifier $notifier,
     ) {}
 
@@ -82,6 +83,8 @@ class OrderVerificationService
             // The note goes into the log, which Sales and Accounting read without it.
             $this->audit->record($by, 'order.verified', $inquiry, ['note' => [null, $note]]);
             $this->inquiries->changeStatus($inquiry, InquiryStatus::ForJobOrder, $by);
+            // Whoever approves the order check joins the group chat.
+            $this->chats->join($inquiry->conversation, $by, 'Records');
             $this->notifier->orderVerified($inquiry, $by, $note);
         });
     }

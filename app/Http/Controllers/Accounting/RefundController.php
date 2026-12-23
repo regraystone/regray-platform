@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Accounting;
 
 use App\Enums\PaymentMethod;
 use App\Enums\QuotationState;
+use App\Enums\RefundType;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\PaymentPresenter;
 use App\Http\Requests\Accounting\PaymentDetails;
 use App\Models\Inquiry;
 use App\Models\Refund;
-use App\Models\RefundPayment;
 use App\Queries\AccountingWork;
 use App\Services\RefundService;
 use App\Support\LocalTime;
@@ -19,6 +19,8 @@ use App\Support\PaymentLedger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,34 +32,50 @@ class RefundController extends Controller
 
     public function __construct(private readonly RefundService $refunds) {}
 
+    /** The statuses Accounting filters by, "To pay" first. */
+    private const array STATUSES = ['to_pay' => 'To pay', 'waiting' => 'Waiting for the client', 'paid' => 'Paid back', 'all' => 'All'];
+
+    private const array SORTS = ['oldest' => 'Oldest approval first', 'newest' => 'Newest first', 'largest' => 'Largest amount'];
+
+    /** Refunds to pay, those that wait for the client to approve a lower revision, and those paid back. Paying happens in the Pay refund window. */
     public function index(Request $request, AccountingWork $work): Response
     {
-        $toPay = $work->refundsToPay()->with(self::CARD)->get();
-        // The one that was opened, or else the one that has waited longest.
-        $selected = $toPay->firstWhere('id', $request->integer('refund'))
-            ?? $toPay->first(fn (Refund $refund): bool => $refund->left() > 0)
-            ?? $toPay->first();
-        $coming = $this->waitingForClient();
-        $paid = Paging::of(Refund::query()->paidBack()->with(self::CARD)
-            ->orderByDesc(RefundPayment::query()->whereColumn('refund_id', 'refunds.id')->selectRaw('max(paid_at)')));
-        $month = LocalTime::now()->startOfMonth();
-        $sent = RefundPayment::query()->where('paid_at', '>=', $month->utc());
-        $left = $toPay->filter(fn (Refund $refund): bool => $refund->left() > 0);
+        $search = mb_strtolower(trim($request->string('q')->toString()));
+        $status = array_key_exists($key = $request->string('status')->toString(), self::STATUSES) ? $key : 'to_pay';
+        $sort = array_key_exists($key = $request->string('sort')->toString(), self::SORTS) ? $key : 'oldest';
+
+        // shortcut: lists are built in PHP, fine for the few refunds a month; move the search to SQL if they grow to thousands.
+        $rows = collect([
+            ...(in_array($status, ['to_pay', 'all'], true) ? $work->refundsToPay()->with(self::CARD)->get()->map(fn (Refund $refund): array => $this->row($refund)) : []),
+            ...(in_array($status, ['waiting', 'all'], true) ? $this->waitingForClient() : []),
+            ...(in_array($status, ['paid', 'all'], true) ? Refund::query()->paidBack()->with(self::CARD)->get()->map(fn (Refund $refund): array => $this->row($refund)) : []),
+        ])
+            ->filter(fn (array $row): bool => $search === '' || str_contains(mb_strtolower("{$row['reference']} {$row['client']} {$row['title']}"), $search))
+            ->sortBy(fn (array $row): int => match ($sort) {
+                'largest' => -$row['centavos'],
+                'newest' => -$row['since'],
+                default => $row['since'],
+            })->values();
+        $page = Paging::slice($rows);
 
         return Inertia::render('accounting/refunds', [
-            'tiles' => [
-                ['label' => 'To pay now', 'value' => Money::signed((int) $left->sum(fn (Refund $refund): int => $refund->left())), 'note' => $this->many($left->count(), 'refund'), 'tone' => null],
-                ['label' => 'Waiting for the client', 'value' => Money::signed((int) array_sum(array_column($coming, 'centavos'))), 'note' => $this->many(count($coming), 'revision').' to approve', 'tone' => null],
-                ['label' => "Paid back in {$month->format('F')}", 'value' => Money::pesos((string) $sent->clone()->sum('amount')), 'note' => $this->many($sent->clone()->distinct()->count('refund_id'), 'refund'), 'tone' => null],
-            ],
-            'to_pay' => $toPay->map(fn (Refund $refund): array => $this->card($refund)),
-            'coming' => $coming,
-            'paid' => $paid->getCollection()->map(fn (Refund $refund): array => $this->card($refund)),
-            'paging' => Paging::present($paid),
-            'refund' => $selected === null ? null : PaymentPresenter::payout($selected, $selected->quotation->inquiry->loadMissing(PaymentLedger::LOAD)),
+            'filters' => ['q' => $search, 'status' => $status, 'sort' => $sort],
+            'statuses' => self::options(self::STATUSES),
+            'sorts' => self::options(self::SORTS),
+            'rows' => $page->getCollection()->map(fn (array $row): array => Arr::except($row, ['centavos', 'since']))->values(),
+            'paging' => Paging::present($page),
             'methods' => PaymentPresenter::methods(...PaymentMethod::forRefunds()),
             'today' => LocalTime::now()->format('Y-m-d'),
         ]);
+    }
+
+    /**
+     * @param  array<string, string>  $labels
+     * @return list<array{value: string, label: string}>
+     */
+    private static function options(array $labels): array
+    {
+        return array_map(fn (string $value): array => ['value' => $value, 'label' => $labels[$value]], array_keys($labels));
     }
 
     /** Sends it back to the card or e-wallet it came from. */
@@ -97,14 +115,14 @@ class RefundController extends Controller
      * Lower revisions the client has not approved yet. Each becomes a refund
      * once they do.
      *
-     * @return list<array{reference: string, client: string, name: string, amount: string, centavos: int}>
+     * @return list<array<string, mixed>>
      */
     private function waitingForClient(): array
     {
         $inquiries = Inquiry::query()->accepted()
             ->whereRaw(AccountingWork::NET.' > 0')
             ->whereHas('quotations', fn (Builder $quotation) => $quotation->whereNotNull('submitted_at')->whereNull('withdrawn_at')->whereDoesntHave('response'))
-            ->with([...PaymentLedger::LOAD, 'quotations.approval', 'client'])
+            ->with([...PaymentLedger::LOAD, 'quotations.approval', 'client', 'projects'])
             ->get();
         $rows = [];
 
@@ -119,11 +137,19 @@ class RefundController extends Controller
 
             if ($back > 0) {
                 $rows[] = [
+                    'id' => null,
                     'reference' => $inquiry->reference,
                     'client' => $inquiry->client->full_name,
-                    'name' => $latest->name(),
+                    'title' => $inquiry->title(),
+                    'reason' => "Revision {$latest->name()}",
+                    'reason_note' => 'Total lowered',
+                    'paid' => Money::pesos(Money::decimal(PaymentLedger::of($inquiry)->received)),
                     'amount' => Money::signed($back),
+                    'state' => ['label' => 'Waiting for the client', 'tone' => 'slate'],
+                    'note' => "Paid once they approve {$latest->name()}",
+                    'payout' => null,
                     'centavos' => $back,
+                    'since' => $latest->submitted_at?->getTimestamp() ?? 0,
                 ];
             }
         }
@@ -132,27 +158,31 @@ class RefundController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function card(Refund $refund): array
+    private function row(Refund $refund): array
     {
-        $inquiry = $refund->quotation->inquiry;
-        $sent = $refund->payments->whereNotNull('paid_at');
-        $last = $sent->last()?->paid_at;
+        $inquiry = $refund->quotation->inquiry->loadMissing(PaymentLedger::LOAD);
+        $left = max(0, $refund->left());
+        $sent = Money::centavos($refund->amount) - $left;
+        $state = PaymentPresenter::refundState($refund);
 
         return [
             'id' => $refund->id,
             'reference' => $inquiry->reference,
             'client' => $inquiry->client->full_name,
             'title' => $inquiry->title(),
+            'reason' => $refund->type === RefundType::Cancellation ? 'Cancellation' : "Revision {$refund->quotation->name()}",
+            'reason_note' => $refund->type === RefundType::Cancellation ? Str::limit((string) $refund->reason, 40) : 'Total lowered',
+            'paid' => Money::pesos(Money::decimal(PaymentLedger::of($inquiry)->received)),
             'amount' => Money::pesos($refund->amount),
-            'approved' => $refund->decided_at === null ? '' : LocalTime::shortDay($refund->decided_at),
-            'state' => PaymentPresenter::refundState($refund),
-            'paid' => $last === null ? null : LocalTime::shortDay($last),
-            'how' => $sent->map(fn (RefundPayment $row): string => $row->method->label())->unique()->implode(' and '),
+            'state' => $left > 0 && $sent > 0 ? ['label' => 'Partly paid back', 'tone' => 'amber'] : $state,
+            'note' => match (true) {
+                $refund->isPaid() => 'Paid back '.LocalTime::shortDay($refund->payments->whereNotNull('paid_at')->max('paid_at')),
+                $left > 0 && $sent > 0 => Money::signed($left).' left to send',
+                default => $refund->decided_at === null ? null : 'Approved by owner '.LocalTime::shortDay($refund->decided_at),
+            },
+            'payout' => $left > 0 ? PaymentPresenter::payout($refund, $inquiry) : null,
+            'centavos' => Money::centavos($refund->amount),
+            'since' => $refund->decided_at?->getTimestamp() ?? 0,
         ];
-    }
-
-    private function many(int $count, string $one): string
-    {
-        return "{$count} {$one}".($count === 1 ? '' : 's');
     }
 }

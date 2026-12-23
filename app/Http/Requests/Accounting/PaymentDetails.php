@@ -42,7 +42,6 @@ final class PaymentDetails
         return [
             'reference_number' => 'number',
             'received_on' => 'date received',
-            'cleared_on' => 'date cleared',
             'paid_on' => 'date sent',
             'invoice' => 'BIR invoice',
         ];
@@ -53,9 +52,8 @@ final class PaymentDetails
     {
         return [
             'before_or_equal' => 'Choose today or a day before it.',
-            'cleared_on.after_or_equal' => 'A check clears on or after the day it was received.',
+            'invoice.required' => 'Attach the invoice.',
             'receipt.required' => 'Attach the receipt.',
-            'receipt.required_with' => 'Attach the receipt.',
             'proof.required' => 'Attach the proof.',
         ];
     }

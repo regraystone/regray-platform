@@ -134,8 +134,12 @@ export function QuotationView({
                                       ],
                                   ] as [string, string | null][])),
                             ['Total', pesos(totals.total)],
-                            ['Initial payment', pesos(totals.initial)],
-                            ['Balance', pesos(totals.balance)],
+                            ...quotation.payment_steps.map(
+                                (step, index): [string, string] => [
+                                    `${index + 1}. ${step.name}`,
+                                    pesos(totals.steps[index] ?? 0),
+                                ],
+                            ),
                             ['Valid until', quotation.valid_until],
                         ]}
                     />

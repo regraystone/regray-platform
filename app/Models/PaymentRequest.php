@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $quotation_id
+ * @property int|null $quotation_payment_step_id
  * @property PaymentRequestType $type
  * @property string $amount
  * @property int|null $requested_by
@@ -27,14 +28,15 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Quotation $quotation
+ * @property-read QuotationPaymentStep|null $paymentStep
  * @property-read User|null $requestedBy
  * @property-read File|null $billingFile
  * @property-read Collection<int, Payment> $payments
  */
-#[Fillable(['quotation_id', 'type', 'amount', 'requested_by', 'billing_file_id', 'reminded_at', 'cancelled_at'])]
+#[Fillable(['quotation_id', 'quotation_payment_step_id', 'type', 'amount', 'requested_by', 'billing_file_id', 'reminded_at', 'cancelled_at'])]
 class PaymentRequest extends Model
 {
-    /** A balance is overdue when it is not paid a week after it was requested. */
+    /** A step after the initial payment is overdue when it is not paid a week after it was billed. */
     public const int DUE_DAYS = 7;
 
     protected function casts(): array
@@ -51,6 +53,24 @@ class PaymentRequest extends Model
     public function quotation(): BelongsTo
     {
         return $this->belongsTo(Quotation::class);
+    }
+
+    /** @return BelongsTo<QuotationPaymentStep, $this> */
+    public function paymentStep(): BelongsTo
+    {
+        return $this->belongsTo(QuotationPaymentStep::class, 'quotation_payment_step_id');
+    }
+
+    /** "Initial payment", "Upon delivery" or "Added initial payment". */
+    public function name(): string
+    {
+        return $this->type === PaymentRequestType::AddedInitial ? 'Added initial payment' : ($this->paymentStep->name ?? 'Payment');
+    }
+
+    /** The initial payment, or what a revision added to it: work waits for it, and its quotation expires instead of a due day. */
+    public function isInitial(): bool
+    {
+        return $this->type === PaymentRequestType::AddedInitial || $this->paymentStep?->position === 1;
     }
 
     /** @return BelongsTo<User, $this> */
@@ -71,12 +91,10 @@ class PaymentRequest extends Model
         return $this->hasMany(Payment::class)->orderBy('id')->chaperone('request');
     }
 
-    /** The last day to pay a balance. An initial payment has none: its quotation expires instead. */
+    /** The last day to pay a later step. An initial payment has none: its quotation expires instead. */
     public function dueOn(): ?CarbonImmutable
     {
-        return $this->type === PaymentRequestType::Balance
-            ? LocalTime::from($this->created_at)->startOfDay()->addDays(self::DUE_DAYS)
-            : null;
+        return $this->isInitial() ? null : LocalTime::from($this->created_at)->startOfDay()->addDays(self::DUE_DAYS);
     }
 
     /** How many days past its last day it is. Zero when it is not late. */

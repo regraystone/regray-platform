@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Record a payment</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@300;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 12px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;min-height:44px;padding:8px 18px;box-sizing:border-box;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.cap{font-size:11px;line-height:16px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#6b6b6b}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.opt{display:flex;gap:12px;border:2px solid #e5e5e5;border-radius:6px;padding:12px 14px;font-size:14px;cursor:pointer}
+.in{font:inherit;font-size:15px;border:1px solid #d4d4d4;border-radius:6px;min-height:44px;padding:8px 12px;box-sizing:border-box;width:100%;background:#fff;color:#0a0a0a}
+.field{display:flex;flex-direction:column;gap:6px}
+</style>
+</helmet>
+<div style="width: 720px; height: 1040px; box-sizing: border-box; display: grid; place-items: center; padding: 32px; background: rgba(10, 10, 10, 0.5); font-family: 'Hanken Grotesk', sans-serif; font-size: 14px; line-height: 1.45; color: #0a0a0a">
+  <section role="dialog" aria-modal="true" aria-labelledby="t" style="width: 640px; box-sizing: border-box; background: #ffffff; border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2)">
+    <div style="display: flex; justify-content: space-between; gap: 16px">
+      <div>
+        <h2 id="t" style="margin: 0; font-family: Lexend, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -0.03em">Update payment</h2>
+        <p style="margin: 4px 0 0">INQ-1008, Marco Reyes</p>
+      </div>
+      <button type="button" aria-label="Close" style="width: 44px; height: 44px; margin: -10px -10px 0 0; border: 0; background: none; display: grid; place-items: center; color: #525252; flex-shrink: 0"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+    <div>
+      <p class="cap" style="margin: 0 0 8px">Current payment status</p>
+      <span class="badge" style="color: #92400e; border-color: #fde68a; background: #fffbeb">Awaiting payment</span>
+      <span style="margin-left: 8px; font-size: 13px; color: #525252">Step 2 of 3, Upon delivery, billed Dec 20</span>
+    </div>
+    <fieldset style="border: 0; margin: 0; padding: 0; min-width: 0">
+      <legend class="cap" style="padding: 0; margin-bottom: 8px">Move to</legend>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <label class="opt" style="border-color: #171717"><input type="radio" name="to" checked style="width: 20px; height: 20px; margin: 0; accent-color: #171717; flex-shrink: 0"><span><b style="display: block">Partially paid</b><span style="font-size: 13px; color: #6b6b6b">Paid the bill, ₱161,125.44</span></span></label>
+        <label class="opt"><input type="radio" name="to" style="width: 20px; height: 20px; margin: 0; flex-shrink: 0"><span><b style="display: block">Fully paid</b><span style="font-size: 13px; color: #6b6b6b">Paid everything left, ₱268,542.40</span></span></label>
+      </div>
+    </fieldset>
+    <div style="border-top: 1px solid #e5e5e5; padding-top: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+      <div class="field">
+        <label for="amt" class="cap">Amount paid (₱)</label>
+        <input id="amt" class="in" value="161,125.44" readonly style="background: #f5f5f5">
+        <span style="font-size: 13px; color: #6b6b6b">The billed amount. It is counted toward the total.</span>
+      </div>
+      <div class="field">
+        <label for="mth" class="cap">Paid with</label>
+        <select id="mth" class="in"><option>Bank transfer</option><option>Cash</option><option>Check</option></select>
+      </div>
+      <div class="field">
+        <label for="ref" class="cap">Reference number</label>
+        <input id="ref" class="in" value="TRF-61842">
+        <span style="font-size: 13px; color: #6b6b6b">OR, bank reference or check number</span>
+      </div>
+      <div class="field">
+        <label for="day" class="cap">Date received</label>
+        <input id="day" class="in" value="12/22/2026">
+      </div>
+      <div class="field" style="grid-column: 1 / -1">
+        <span class="cap">Invoice</span>
+        <div style="display: flex; align-items: center; gap: 12px; border: 1px dashed #a3a3a3; border-radius: 6px; padding: 12px">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.5l-8.5 8.5a6 6 0 01-8.5-8.5L12.5 4a4 4 0 015.7 5.7L9.6 18.2a2 2 0 01-2.8-2.8L14.5 7.7"></path></svg>
+          <span style="flex: 1">Required for every payment.</span>
+          <button type="button" class="btn" style="min-height: 36px; padding: 6px 12px">Attach invoice</button>
+        </div>
+      </div>
+      <div class="field" style="grid-column: 1 / -1">
+        <span class="cap">Receipt <span style="text-transform: none; letter-spacing: 0; font-weight: 400">(optional)</span></span>
+        <div style="display: flex; align-items: center; gap: 12px; border: 1px dashed #d4d4d4; border-radius: 6px; padding: 12px">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.5l-8.5 8.5a6 6 0 01-8.5-8.5L12.5 4a4 4 0 015.7 5.7L9.6 18.2a2 2 0 01-2.8-2.8L14.5 7.7"></path></svg>
+          <span style="flex: 1; color: #525252">Deposit slip, OR or a photo of the check</span>
+          <button type="button" class="btn" style="min-height: 36px; padding: 6px 12px">Attach</button>
+        </div>
+      </div>
+    </div>
+    <p style="margin: 0; background: #f5f5f5; border-radius: 6px; padding: 10px 14px">After this, ₱107,416.96 is left, for step 3, After completion.</p>
+    <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e5e5e5; padding-top: 20px">
+      <button type="button" class="btn">Cancel</button>
+      <button type="button" class="btn solid">Update to Partially paid</button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

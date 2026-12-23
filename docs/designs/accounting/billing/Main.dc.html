@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>An inquiry's payments</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@300;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 12px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;white-space:nowrap;min-height:44px;padding:8px 16px;box-sizing:border-box;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.nav{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 24px;font-size:14px;letter-spacing:.02em;text-transform:uppercase;text-decoration:none;color:#0a0a0a}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.cap{font-size:11px;line-height:16px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#6b6b6b}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;font-size:14px;border-bottom:1px dashed #e5e5e5}
+.tab{padding:12px 14px;font-size:15px;color:#0a0a0a;text-decoration:none;white-space:nowrap}
+.file{display:flex;align-items:center;gap:10px;background:#f5f5f5;border-radius:6px;padding:10px 12px;font-size:14px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1240px; font-family: 'Hanken Grotesk', sans-serif; font-size: 15px; line-height: 1.45; color: #0a0a0a; background: #ffffff">
+  <nav aria-label="Main" style="flex: 1 1 256px; max-width: 256px; border-right: 1px solid #e5e5e5; box-sizing: border-box">
+    <div style="height: 64px; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #e5e5e5; font-family: Lexend, sans-serif; font-size: 17px"><span style="font-weight: 500; letter-spacing: .12em">REGRAY</span>&#160;<span style="font-weight: 300">Design Group</span></div>
+    <div style="padding: 24px 4px 0">
+      <a class="nav" href="#">Payments <span style="margin-left: auto; font-size: 12px; background: #f0f0f0; border-radius: 99px; padding: 2px 8px">3</span></a>
+      <a class="nav" href="#">Refunds <span style="margin-left: auto; font-size: 12px; background: #f0f0f0; border-radius: 99px; padding: 2px 8px">1</span></a>
+      <a class="nav" href="#" aria-current="page" style="background: #171717; color: #fafafa">Inquiries</a>
+      <a class="nav" href="#">Reports</a>
+      <a class="nav" href="#">Calendar</a>
+      <a class="nav" href="#">Inbox</a>
+      <a class="nav" href="#">Profile</a>
+    </div>
+  </nav>
+  <div style="flex: 999 1 560px; min-width: 0">
+    <header style="height: 64px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #e5e5e5">
+      <span style="font-size: 13px; letter-spacing: .05em; text-transform: uppercase">Inquiries&#160;&#160;/&#160;&#160;<b>INQ-1008</b></span>
+      <span style="display: flex; align-items: center; gap: 12px"><span style="width: 36px; height: 36px; border-radius: 50%; background: #171717; color: #fafafa; display: grid; place-items: center; font-size: 12px; font-weight: 700">CM</span><span style="font-size: 13px; line-height: 1.3"><b style="display: block">Carla Mendoza</b><span style="color: #6b6b6b">Accounting</span></span></span>
+    </header>
+    <main style="padding: 32px 32px 48px; max-width: 1184px; box-sizing: border-box">
+      <a href="#" style="font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; text-decoration: none">‹&#160;&#160;Back to inquiries</a>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px">
+        <h1 style="margin: 0; font-family: Lexend, sans-serif; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.04em">INQ-1008</h1>
+        <span class="badge" style="color: #6d28d9; border-color: #ddd6fe; background: #f5f3ff">Quoted</span>
+        <span class="badge" style="color: #92400e; border-color: #fde68a; background: #fffbeb">Awaiting payment</span>
+      </div>
+      <p style="margin: 6px 0 0; font-size: 14px">Lobby wall and 1 more, for Marco Reyes. Sent Nov 17, 2026.</p>
+
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #e5e5e5; border-radius: 8px; margin-top: 24px">
+        <div style="padding: 16px 20px"><p style="margin: 0; font-size: 13px; color: #6b6b6b">Quotation total</p><p style="margin: 2px 0 0; font-family: Lexend, sans-serif; font-size: 18px; font-weight: 600">₱537,084.80</p><p style="margin: 2px 0 0; font-size: 13px; color: #6b6b6b">R1, approved by client</p></div>
+        <div style="padding: 16px 20px; border-left: 1px solid #e5e5e5"><p style="margin: 0; font-size: 13px; color: #6b6b6b">Received</p><p style="margin: 2px 0 0; font-family: Lexend, sans-serif; font-size: 18px; font-weight: 600">₱268,542.40</p><p style="margin: 2px 0 0; font-size: 13px; color: #6b6b6b">1 of 3 steps paid</p></div>
+        <div style="padding: 16px 20px; border-left: 1px solid #e5e5e5"><p style="margin: 0; font-size: 13px; color: #6b6b6b">Left to pay</p><p style="margin: 2px 0 0; font-family: Lexend, sans-serif; font-size: 18px; font-weight: 600">₱268,542.40</p><p style="margin: 2px 0 0; font-size: 13px; color: #6b6b6b">50% of the total</p></div>
+        <div style="padding: 16px 20px; border-left: 1px solid #e5e5e5"><p style="margin: 0; font-size: 13px; color: #6b6b6b">Target date</p><p style="margin: 2px 0 0; font-family: Lexend, sans-serif; font-size: 18px; font-weight: 600">Feb 20, 2027</p><p style="margin: 2px 0 0; font-size: 13px; color: #6b6b6b">60 days left</p></div>
+      </div>
+
+      <div style="display: flex; gap: 4px; border-bottom: 1px solid #e5e5e5; margin-top: 28px; overflow-x: auto">
+        <a class="tab" href="#">Overview</a>
+        <a class="tab" href="#">Projects</a>
+        <a class="tab" href="#">Quotations</a>
+        <a class="tab" href="#" aria-current="page" style="font-weight: 600; border-bottom: 2px solid #0a0a0a">Payments <span style="font-size: 12px; background: #f0f0f0; border-radius: 99px; padding: 1px 7px">2</span></a>
+        <a class="tab" href="#">Documents</a>
+        <a class="tab" href="#">Activity</a>
+      </div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; margin-top: 24px">
+        <div style="display: flex; flex-direction: column; gap: 24px; min-width: 0">
+          <section aria-labelledby="sched" style="border: 1px solid #e5e5e5; border-radius: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #e5e5e5">
+              <h2 id="sched" style="margin: 0; font-size: 16px; font-weight: 600">Payment schedule</h2>
+              <span style="font-size: 13px; color: #6b6b6b">Set by Paolo Santiago on R1</span>
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+              <thead><tr style="border-bottom: 1px solid #e5e5e5">
+                <th scope="col" class="cap" style="text-align: left; padding: 12px 20px">Step</th>
+                <th scope="col" class="cap" style="text-align: right; padding: 12px">Amount</th>
+                <th scope="col" class="cap" style="text-align: left; padding: 12px">Status</th>
+                <th scope="col" class="cap" style="text-align: left; padding: 12px 20px 12px 12px">Billing statement</th>
+              </tr></thead>
+              <tbody>
+                <tr style="border-bottom: 1px solid #e5e5e5">
+                  <td style="padding: 14px 20px"><b style="display: block">1. Initial payment</b><span style="font-size: 13px; color: #6b6b6b">50% of the total</span></td>
+                  <td style="padding: 14px 12px; text-align: right; font-weight: 600">₱268,542.40</td>
+                  <td style="padding: 14px 12px"><span class="badge" style="color: #166534; border-color: #bbf7d0; background: #f0fdf4">Paid</span><span style="display: block; font-size: 13px; color: #6b6b6b; margin-top: 4px">Dec 1, bank transfer</span></td>
+                  <td style="padding: 14px 20px 14px 12px"><a href="#" style="font-size: 14px">Billing-INQ-1008-1.pdf</a><span style="display: block; font-size: 13px; color: #6b6b6b">Sent Nov 28</span></td>
+                </tr>
+                <tr style="border-bottom: 1px solid #e5e5e5; background: #fffbeb">
+                  <td style="padding: 14px 20px"><b style="display: block">2. Upon delivery</b><span style="font-size: 13px; color: #6b6b6b">30% of the total</span></td>
+                  <td style="padding: 14px 12px; text-align: right; font-weight: 600">₱161,125.44</td>
+                  <td style="padding: 14px 12px"><span class="badge" style="color: #92400e; border-color: #fde68a; background: #fffbeb">Awaiting</span><span style="display: block; font-size: 13px; color: #6b6b6b; margin-top: 4px">Billed 2 days ago</span></td>
+                  <td style="padding: 14px 20px 14px 12px"><a href="#" style="font-size: 14px">Billing-INQ-1008-2.pdf</a><span style="display: block; font-size: 13px; color: #6b6b6b">Sent Dec 20</span></td>
+                </tr>
+                <tr>
+                  <td style="padding: 14px 20px"><b style="display: block">3. After completion</b><span style="font-size: 13px; color: #6b6b6b">What is left</span></td>
+                  <td style="padding: 14px 12px; text-align: right; font-weight: 600">₱107,416.96</td>
+                  <td style="padding: 14px 12px"><span class="badge" style="color: #525252; border-color: #e5e5e5; background: #fafafa">Not billed</span></td>
+                  <td style="padding: 14px 20px 14px 12px; color: #6b6b6b">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section aria-labelledby="recv" style="border: 1px solid #e5e5e5; border-radius: 8px">
+            <div style="padding: 16px 20px; border-bottom: 1px solid #e5e5e5"><h2 id="recv" style="margin: 0; font-size: 16px; font-weight: 600">Payments received</h2></div>
+            <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 4px">
+              <div style="display: flex; justify-content: space-between; align-items: start; gap: 12px"><div><b>Initial payment</b><span style="display: block; font-size: 13px; color: #6b6b6b">Step 1 of 3</span></div><div style="text-align: right"><b>₱268,542.40</b><span class="badge" style="display: block; margin-top: 4px; color: #166534; border-color: #bbf7d0; background: #f0fdf4">Partially paid</span></div></div>
+              <div class="row" style="margin-top: 8px"><span style="color: #6b6b6b">Paid with</span><b>Bank transfer</b></div>
+              <div class="row"><span style="color: #6b6b6b">Reference number</span><b>TRF-60156</b></div>
+              <div class="row"><span style="color: #6b6b6b">Received</span><b>Dec 1</b></div>
+              <div class="row" style="border-bottom: 0"><span style="color: #6b6b6b">Recorded</span><b>Dec 1 by Carla Mendoza</b></div>
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px">
+                <div class="file"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4"></path></svg>Invoice.pdf<span style="margin-left: auto; font-size: 12px; color: #6b6b6b">14 KB</span></div>
+                <div class="file"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4"></path></svg>Receipt.pdf<span style="margin-left: auto; font-size: 12px; color: #6b6b6b">12 KB</span></div>
+              </div>
+              <div style="margin-top: 12px"><button type="button" class="btn">Correct</button></div>
+            </div>
+          </section>
+        </div>
+
+        <aside style="display: flex; flex-direction: column; gap: 24px">
+          <section aria-labelledby="pay" style="border: 2px solid #171717; border-radius: 8px; padding: 20px">
+            <span class="badge" style="color: #92400e; border-color: #fde68a; background: #fffbeb">Awaiting payment</span>
+            <h2 id="pay" style="margin: 10px 0 4px; font-family: Lexend, sans-serif; font-size: 22px; font-weight: 600">Payment</h2>
+            <p style="margin: 0 0 8px; font-size: 14px">Step 2, Upon delivery, was billed Dec 20.</p>
+            <div class="row"><span style="color: #6b6b6b">Billed now</span><b>₱161,125.44</b></div>
+            <div class="row"><span style="color: #6b6b6b">Or everything left</span><b>₱268,542.40</b></div>
+            <div class="row" style="border-bottom: 0"><span style="color: #6b6b6b">Received so far</span><b>₱268,542.40</b></div>
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px">
+              <a href="PaidWindow.dc.html" class="btn solid">Update payment</a>
+              <button type="button" class="btn">Remind client</button>
+            </div>
+            <p style="margin: 10px 0 0; font-size: 13px; color: #6b6b6b">Online payments through PayMongo update this on their own.</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

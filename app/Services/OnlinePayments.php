@@ -48,10 +48,6 @@ class OnlinePayments
                 throw new ActionBlocked('This payment request is no longer open.');
             }
 
-            if ($ledger->clearing !== null) {
-                throw new ActionBlocked('Your check is still clearing, so there is nothing to pay now.');
-            }
-
             if (! $method->isOnline() || ! in_array($amount, $ledger->payable(), true)) {
                 throw new ActionBlocked('Pay '.implode(' or ', array_map(Money::signed(...), $ledger->payable())).'.');
             }
@@ -73,7 +69,7 @@ class OnlinePayments
 
         try {
             $session = $this->paymongo->createCheckout([
-                'line_items' => [['name' => "{$request->type->label()}, {$inquiry->reference}", 'amount' => $amount, 'currency' => 'PHP', 'quantity' => 1]],
+                'line_items' => [['name' => "{$request->name()}, {$inquiry->reference}", 'amount' => $amount, 'currency' => 'PHP', 'quantity' => 1]],
                 'payment_method_types' => [$method->value],
                 'success_url' => $returnUrl,
                 'cancel_url' => $cancelUrl,

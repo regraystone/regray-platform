@@ -4,7 +4,6 @@ namespace App\Http\Presenters;
 
 use App\Enums\ContactType;
 use App\Enums\DeliveryMethod;
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
@@ -95,7 +94,7 @@ class OrderCheckPresenter
         $noReceipt = $payments->filter(fn (Payment $payment): bool => $payment->receipt === null && ! $payment->method->isOnline())->count();
         $noInvoice = $payments->filter(fn (Payment $payment): bool => $payment->invoice === null)->count();
         $initial = Money::signed($ledger->initial);
-        $share = $quotation->initial_payment_type === InitialPaymentType::Percent && $quotation->initial_payment_value !== null
+        $share = str_ends_with((string) QuotationPresenter::initial($quotation), '%')
             ? QuotationPresenter::initial($quotation).' of the total is '.$initial
             : "The initial payment is {$initial}";
 

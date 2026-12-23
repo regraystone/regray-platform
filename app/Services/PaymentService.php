@@ -40,42 +40,54 @@ class PaymentService
         private readonly OpenRequests $openRequests,
     ) {}
 
-    /** Asks the client for what is due, with a billing statement. */
-    public function request(Inquiry $inquiry, User $by): PaymentRequest
+    /**
+     * Bills the client the next step of the payment schedule, with the
+     * billing statement the system makes or Accounting's own file. The first
+     * bill moves the inquiry to Awaiting payment, and whoever sends it joins
+     * the group chat.
+     */
+    public function request(Inquiry $inquiry, User $by, ?UploadedFile $statement = null): PaymentRequest
     {
-        return DB::transaction(function () use ($inquiry, $by): PaymentRequest {
+        return DB::transaction(function () use ($inquiry, $by, $statement): PaymentRequest {
             $inquiry = $this->locked($inquiry);
             $ledger = PaymentLedger::of($inquiry);
             $due = $ledger->due();
 
             if ($ledger->request !== null) {
-                throw new ActionBlocked("The client was already asked to pay for {$inquiry->reference}.");
-            }
-
-            if ($ledger->clearing !== null) {
-                throw new ActionBlocked('A check for this inquiry is still clearing. Confirm it first.');
+                throw new ActionBlocked("{$inquiry->reference} already has a billing statement waiting to be paid.");
             }
 
             if ($due === null || $ledger->quotation === null) {
                 throw new ActionBlocked("{$inquiry->reference} has nothing to pay now.");
             }
 
+            $before = $ledger->status();
             $request = $ledger->quotation->paymentRequests()->create([
+                'quotation_payment_step_id' => $due['step']?->id,
                 'type' => $due['type'],
                 'amount' => Money::decimal($due['amount']),
                 'requested_by' => $by->id,
             ]);
-            $request->update(['billing_file_id' => $this->statement->store($request, $inquiry, $ledger)->id]);
-            $inquiry->unsetRelation('paymentRequests');
+            $file = $statement === null ? $this->statement->store($request, $inquiry, $ledger) : $this->files->store($statement, 'payments', $by);
+            $request->update(['billing_file_id' => $file->id]);
+            $inquiry->unsetRelation('paymentRequests')->load(PaymentLedger::LOAD);
 
             $this->audit->record($by, 'payment.requested', $inquiry, [
-                'type' => [null, $due['type']],
+                'step' => [null, $request->name()],
                 'amount' => [null, $request->amount],
                 'balance' => [null, Money::decimal($ledger->balance())],
+                ...($statement === null ? [] : ['file' => [null, $file->original_name]]),
             ]);
 
+            if ($inquiry->isApprovedUnbilled()) {
+                $this->inquiries->changeStatus($inquiry, InquiryStatus::AwaitingPayment, $by);
+            }
+
+            $this->recordStatus($inquiry, $before);
+            $this->chats->join($inquiry->conversation, $by, 'Accounting');
+
             if ($inquiry->conversation !== null) {
-                $this->chats->postCard($inquiry->conversation, "Payment request, {$due['type']->label()}", $request);
+                $this->chats->postCard($inquiry->conversation, "Billing statement, {$request->name()}", $request);
             }
 
             $this->notifier->paymentRequested($request, $inquiry, $by);
@@ -85,9 +97,11 @@ class PaymentService
     }
 
     /**
-     * Records money received in person. A check counts only once it clears.
+     * Records money received in person: the billed amount, or everything that
+     * is left. A check counts once it is recorded; one that bounces is
+     * corrected to zero.
      *
-     * @param  array{method: PaymentMethod, amount: int, reference_number: string, received_on: string, cleared_on?: string|null, receipt?: UploadedFile|null, invoice?: UploadedFile|null}  $data  The amount is in centavos.
+     * @param  array{method: PaymentMethod, amount: int, reference_number: string, received_on: string, invoice: UploadedFile, receipt?: UploadedFile|null}  $data  The amount is in centavos.
      */
     public function record(PaymentRequest $request, User $by, array $data): Payment
     {
@@ -96,28 +110,19 @@ class PaymentService
             $ledger = PaymentLedger::of($inquiry);
 
             if ($ledger->request?->is($request) !== true) {
-                throw new ActionBlocked('This payment request is no longer open.');
-            }
-
-            if ($ledger->clearing !== null) {
-                throw new ActionBlocked('A check for this inquiry is still clearing. Confirm or correct it first.');
+                throw new ActionBlocked('This billing statement is no longer open.');
             }
 
             if (! in_array($data['amount'], $ledger->payable(), true)) {
                 throw new ActionBlocked('The client pays '.implode(' or ', array_map(Money::signed(...), $ledger->payable())).'.');
             }
 
-            $isCheck = $data['method'] === PaymentMethod::Check;
             $payment = $request->payments()->create([
                 'method' => $data['method'],
                 'amount' => Money::decimal($data['amount']),
                 'reference_number' => $data['reference_number'],
                 'received_at' => self::moment($data['received_on']),
-                'confirmed_at' => match (true) {
-                    ! $isCheck => now(),
-                    filled($data['cleared_on'] ?? null) => self::moment((string) $data['cleared_on']),
-                    default => null,
-                },
+                'confirmed_at' => now(),
                 'recorded_by' => $by->id,
             ]);
             $this->keepFiles($payment, $inquiry, $by, $data);
@@ -129,38 +134,9 @@ class PaymentService
                 'received' => [null, $data['received_on']],
             ]);
 
-            if ($payment->confirmed_at !== null) {
-                $this->confirmed($payment, $inquiry, $ledger, $by);
-            }
+            $this->confirmed($payment, $inquiry, $ledger, $by);
 
             return $payment;
-        });
-    }
-
-    /**
-     * The bank cleared a check, so it counts now.
-     *
-     * @param  array{cleared_on: string, receipt?: UploadedFile|null, invoice?: UploadedFile|null}  $data
-     */
-    public function clear(Payment $payment, User $by, array $data): void
-    {
-        DB::transaction(function () use ($payment, $by, $data): void {
-            $inquiry = $this->locked($payment->request->quotation->inquiry);
-            $ledger = PaymentLedger::of($inquiry);
-
-            if ($ledger->clearing?->is($payment) !== true) {
-                throw new ActionBlocked('This check was already confirmed or corrected.');
-            }
-
-            $payment = $ledger->clearing;
-            $this->keepFiles($payment, $inquiry, $by, $data);
-
-            if ($payment->receipt_file_id === null) {
-                throw new ActionBlocked('Attach the receipt first.');
-            }
-
-            $payment->update(['confirmed_at' => self::moment($data['cleared_on'])]);
-            $this->confirmed($payment, $inquiry, $ledger, $by);
         });
     }
 
@@ -250,6 +226,10 @@ class PaymentService
             $open->update(['reminded_at' => now()]);
             $this->audit->record($by, 'payment.reminded', $inquiry, ['type' => [null, $open->type], 'amount' => [null, Money::decimal($ledger->due()['amount'] ?? 0)]]);
             $this->notifier->paymentReminder($open, $inquiry, $ledger, $by);
+
+            if ($inquiry->conversation !== null) {
+                $this->chats->postCard($inquiry->conversation, "Payment reminder, {$open->name()}", $open);
+            }
         });
     }
 
@@ -300,7 +280,7 @@ class PaymentService
     public function locked(Inquiry $inquiry): Inquiry
     {
         return Inquiry::query()->lockForUpdate()->with([
-            ...PaymentLedger::LOAD, 'client.user', 'client.lead.owner', 'staff.user', 'projects', 'conversation', 'statusHistory',
+            ...PaymentLedger::LOAD, 'client.user', 'client.contacts', 'client.lead.owner', 'staff.user', 'projects', 'conversation', 'statusHistory',
         ])->findOrFail($inquiry->id);
     }
 
@@ -322,12 +302,20 @@ class PaymentService
             default => $inquiry->status,
         };
 
-        if ($ledger->status() !== $before) {
-            $this->audit->record(null, 'payment.status_changed', $inquiry, ['payment_status' => [$before, $ledger->status()]]);
-        }
+        $this->recordStatus($inquiry, $before);
 
         if ($status !== $inquiry->status) {
             $this->inquiries->changeStatus($inquiry, $status, null);
+        }
+    }
+
+    /** Writes a change of the payment status to the audit log. The system works it out, so no person is named. */
+    private function recordStatus(Inquiry $inquiry, ?PaymentStatus $before): void
+    {
+        $after = PaymentLedger::of($inquiry)->status();
+
+        if ($after !== $before) {
+            $this->audit->record(null, 'payment.status_changed', $inquiry, ['payment_status' => [$before, $after]]);
         }
     }
 

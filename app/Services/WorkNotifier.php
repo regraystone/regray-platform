@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\ContactType;
 use App\Enums\InquiryStatus;
-use App\Enums\PaymentRequestType;
 use App\Enums\Permission;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
@@ -182,7 +182,7 @@ class WorkNotifier
     {
         $amount = Money::pesos($request->amount);
 
-        $this->tellClient($inquiry, $by, 'payment.requested', "{$request->type->label()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. The billing statement shows how to pay.", alwaysMail: true, fileId: $request->billing_file_id);
+        $this->tellClient($inquiry, $by, 'payment.requested', "{$request->name()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. The billing statement shows how to pay.", alwaysMail: true, fileId: $request->billing_file_id);
     }
 
     /**
@@ -202,17 +202,17 @@ class WorkNotifier
         $this->tellClient($inquiry, $by, 'payment.confirmed', "We received your payment of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}", alwaysMail: true);
     }
 
-    /** The client always gets this by email. A balance that is late also goes to Sales, and to Accounting when the system sends it. */
+    /** The client always gets this by email. A step that is late also goes to Sales and Accounting. */
     public function paymentReminder(PaymentRequest $request, Inquiry $inquiry, PaymentLedger $ledger, ?User $by): void
     {
         $amount = Money::signed($ledger->due()['amount'] ?? 0);
         $late = $request->daysLate();
         $since = $late > 0 ? "It was due on {$request->dueOn()?->format('F j')}." : 'We asked for it on '.LocalTime::from($request->created_at)->format('F j').'.';
 
-        $this->tellClient($inquiry, $by, 'payment.reminder', "Reminder: {$request->type->label()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$since}", alwaysMail: true, fileId: $request->billing_file_id);
+        $this->tellClient($inquiry, $by, 'payment.reminder', "Reminder: {$request->name()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$since}", alwaysMail: true, fileId: $request->billing_file_id, toEmailOnRecord: true);
 
-        if ($request->type === PaymentRequestType::Balance) {
-            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting()], $inquiry, 'payment.overdue', "{$inquiry->client->full_name} has not paid the balance of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. ".($late > 0 ? "{$late} ".str('day')->plural($late).' late. ' : '').'We reminded the client.', $by);
+        if ($late > 0) {
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting()], $inquiry, 'payment.overdue', "{$inquiry->client->full_name} has not paid ".lcfirst($request->name())." of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. ".("{$late} ".str('day')->plural($late).' late. ').'We reminded the client.', $by);
         }
     }
 
@@ -453,12 +453,20 @@ class WorkNotifier
             ->each(fn (User $user) => $user->notify(new WorkNotice($kind, $title, $body, $this->inquiryUrl($user, $inquiry), "inquiry:{$inquiry->id}")));
     }
 
-    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, bool $alwaysMail = false, ?int $fileId = null): void
+    /** @param  bool  $toEmailOnRecord  A client with no account is emailed at the address on their client record. */
+    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, bool $alwaysMail = false, ?int $fileId = null, bool $toEmailOnRecord = false): void
     {
         $client = $inquiry->client->user;
+        $notice = new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}", alwaysMail: $alwaysMail, fileId: $fileId);
 
         if ($client !== null && $client->isNot($by)) {
-            $client->notify(new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}", alwaysMail: $alwaysMail, fileId: $fileId));
+            $client->notify($notice);
+        }
+
+        $email = $client === null && $toEmailOnRecord ? $inquiry->client->contact(ContactType::Email) : null;
+
+        if ($email !== null) {
+            Notification::route('mail', $email)->notify($notice);
         }
     }
 

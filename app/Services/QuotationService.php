@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
+use App\Enums\PaymentStepType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationResponseDecision;
@@ -17,6 +17,7 @@ use App\Models\InquiryItem;
 use App\Models\InquiryProject;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
+use App\Models\QuotationPaymentStep;
 use App\Models\QuotationTermTemplate;
 use App\Models\User;
 use App\Support\LocalTime;
@@ -34,6 +35,12 @@ use Illuminate\Support\Facades\DB;
  */
 class QuotationService
 {
+    /** The schedule a first quotation starts with: an initial payment Sales fills in, then the rest. */
+    private const array FIRST_STEPS = [
+        ['name' => 'Initial payment', 'value_type' => PaymentStepType::Percent, 'value' => null],
+        ['name' => 'After completion', 'value_type' => PaymentStepType::Percent, 'value' => null],
+    ];
+
     private const string OPENING = 'Thank you for considering Regray for your project. We are pleased to send you our proposal, prepared from the details and measurements you shared with us.';
 
     public function __construct(
@@ -79,8 +86,6 @@ class QuotationService
                 'source' => QuotationSource::Form,
                 'discount' => $latest->discount ?? 0,
                 'vat_rate' => Quotation::VAT_RATE,
-                'initial_payment_type' => $latest->initial_payment_type ?? InitialPaymentType::Percent,
-                'initial_payment_value' => $latest?->initial_payment_value,
                 'valid_days' => $latest->valid_days ?? Quotation::VALID_DAYS,
                 'letter_subject' => $latest->letter_subject ?? $inquiry->title(),
                 'opening_message' => $latest->opening_message ?? self::OPENING,
@@ -93,6 +98,8 @@ class QuotationService
             foreach ($latest->fees ?? [] as $fee) {
                 $quotation->fees()->create($fee->only(['inquiry_project_id', 'type', 'description', 'amount']));
             }
+
+            $this->saveSteps($quotation, $latest?->paymentSteps->map(fn (QuotationPaymentStep $step): array => $step->only(['name', 'value_type', 'value']))->values()->all() ?? self::FIRST_STEPS);
 
             // New wording in the settings is for new quotations only, so a revision keeps its own.
             $terms = $latest?->terms->pluck('body') ?? QuotationTermTemplate::query()->orderBy('position')->pluck('body');
@@ -122,8 +129,6 @@ class QuotationService
             $quotation->update([
                 'source' => $data['source'],
                 'discount' => $data['discount'] ?? 0,
-                'initial_payment_type' => $data['initial_payment_type'],
-                'initial_payment_value' => $data['initial_payment_value'] ?? null,
                 'valid_days' => $data['valid_days'],
                 'letter_subject' => $data['letter_subject'] ?? null,
                 'opening_message' => $data['opening_message'] ?? null,
@@ -133,6 +138,7 @@ class QuotationService
 
             $this->saveItems($quotation, array_values($data['items'] ?? []));
             $this->saveFees($quotation, $data);
+            $this->saveSteps($quotation, array_values($data['payment_steps']));
 
             $quotation->terms()->delete();
 
@@ -184,6 +190,10 @@ class QuotationService
 
             if (($why = self::blockedBecause($inquiry)) !== null) {
                 throw new ActionBlocked($why);
+            }
+
+            if (in_array(0, QuotationTotals::of($quotation)->steps, true)) {
+                throw new ActionBlocked('The payment steps come to more than the total. Lower them so every step has something to pay.');
             }
 
             $quotation->update([
@@ -311,13 +321,16 @@ class QuotationService
                 ...($at === null ? [] : ['answered_at' => [null, $at->toIso8601String()]]),
             ], $reason);
 
-            // A paid inquiry keeps its status while a revision is decided.
-            if (in_array($inquiry->status, [InquiryStatus::Quoted, InquiryStatus::ForRevision], true)) {
-                $this->inquiries->changeStatus($inquiry, match ($decision) {
-                    QuotationResponseDecision::Approved => InquiryStatus::AwaitingPayment,
-                    QuotationResponseDecision::Changes => InquiryStatus::ForRevision,
-                    QuotationResponseDecision::Declined => InquiryStatus::Cancelled,
-                }, $by, $reason);
+            // A paid inquiry keeps its status while a revision is decided. An
+            // approved one stays at Quoted until Accounting sends the first bill.
+            $to = match ($decision) {
+                QuotationResponseDecision::Approved => InquiryStatus::Quoted,
+                QuotationResponseDecision::Changes => InquiryStatus::ForRevision,
+                QuotationResponseDecision::Declined => InquiryStatus::Cancelled,
+            };
+
+            if (in_array($inquiry->status, [InquiryStatus::Quoted, InquiryStatus::ForRevision], true) && $inquiry->status !== $to) {
+                $this->inquiries->changeStatus($inquiry, $to, $by, $reason);
             }
 
             $this->notifier->quotationAnswered($quotation, $decision, $reason);
@@ -445,6 +458,28 @@ class QuotationService
         }
     }
 
+    /**
+     * The schedule as Sales entered it. The last step is what is left, so it
+     * keeps no value.
+     *
+     * @param  array<int, array{name: string, value_type: PaymentStepType|string, value?: string|null}>  $steps  In order.
+     */
+    private function saveSteps(Quotation $quotation, array $steps): void
+    {
+        $steps = array_values($steps);
+        $quotation->paymentSteps()->delete();
+        $last = count($steps) - 1;
+
+        foreach ($steps as $index => $step) {
+            $quotation->paymentSteps()->create([
+                'position' => $index + 1,
+                'name' => $step['name'],
+                'value_type' => $index === $last ? PaymentStepType::Percent : $step['value_type'],
+                'value' => $index === $last ? null : ($step['value'] ?? null),
+            ]);
+        }
+    }
+
     private function replaceLetter(Quotation $quotation, File $file, ?User $by): void
     {
         $old = $quotation->letters()->first();
@@ -456,7 +491,7 @@ class QuotationService
 
     private function refreshTotal(Quotation $quotation): void
     {
-        $quotation->unsetRelation('items')->unsetRelation('fees')->unsetRelation('terms')->unsetRelation('drawings');
+        $quotation->unsetRelation('items')->unsetRelation('fees')->unsetRelation('terms')->unsetRelation('drawings')->unsetRelation('paymentSteps');
         $quotation->update(['total' => Money::decimal(QuotationTotals::of($quotation)->total)]);
     }
 
@@ -465,7 +500,7 @@ class QuotationService
         return Inquiry::query()->lockForUpdate()->with([
             'client.user', 'client.lead.owner', 'staff.user', 'conversation', 'statusHistory', 'address.barangay.city.province',
             'projects.service', 'projects.application', 'projects.items.product', 'projects.items.finish', 'projects.items.edgeProfile',
-            'quotations.approval', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.terms', 'quotations.drawings',
+            'quotations.approval', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.paymentSteps', 'quotations.terms', 'quotations.drawings',
         ])->findOrFail($inquiry->id);
     }
 

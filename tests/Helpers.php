@@ -121,8 +121,10 @@ function pricingOf(Inquiry $inquiry, array $changes = []): array
             'quantity' => '1.92',
             'unit_price' => '18500',
         ])->all(),
-        'initial_payment_type' => 'percent',
-        'initial_payment_value' => '50',
+        'payment_steps' => [
+            ['name' => 'Initial payment', 'value_type' => 'percent', 'value' => '50'],
+            ['name' => 'After completion', 'value_type' => 'percent', 'value' => null],
+        ],
         'valid_days' => '30',
         'terms' => ['Delivery time is 30 to 45 days.'],
         ...$changes,
@@ -191,6 +193,7 @@ function paidBy(Inquiry $inquiry, User $accounting, ?int $amount = null, Payment
         'amount' => $amount ?? Money::centavos($request->amount),
         'reference_number' => 'TRF-88213',
         'received_on' => LocalTime::now()->format('Y-m-d'),
+        'invoice' => UploadedFile::fake()->create('invoice.pdf', 20, 'application/pdf'),
         'receipt' => UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf'),
     ]);
 }

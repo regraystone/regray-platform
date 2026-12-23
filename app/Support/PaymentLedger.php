@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Enums\CheckoutStatus;
 use App\Enums\InquiryStatus;
-use App\Enums\PaymentMethod;
 use App\Enums\PaymentRequestType;
 use App\Enums\PaymentStatus;
 use App\Enums\RefundDecision;
@@ -13,6 +12,7 @@ use App\Models\Inquiry;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
 use App\Models\Quotation;
+use App\Models\QuotationPaymentStep;
 use App\Models\Refund;
 use Illuminate\Support\Collection;
 
@@ -24,7 +24,7 @@ use Illuminate\Support\Collection;
 final readonly class PaymentLedger
 {
     /** What it reads. */
-    public const array LOAD = ['quotations.response', 'paymentRequests.payments.checkout', 'paymentRequests.payments.refunds', 'refunds.payments'];
+    public const array LOAD = ['quotations.response', 'quotations.paymentSteps', 'paymentRequests.paymentStep', 'paymentRequests.payments.checkout', 'paymentRequests.payments.refunds', 'refunds.payments'];
 
     /**
      * @param  Quotation|null  $quotation  The revision in force.
@@ -33,7 +33,6 @@ final readonly class PaymentLedger
      * @param  int  $toRefund  What is approved to go back but has not yet.
      * @param  Collection<int, Payment>  $payments  Those that count, oldest first.
      * @param  PaymentRequest|null  $request  The one the client can pay now.
-     * @param  Payment|null  $clearing  A check that has not cleared.
      */
     private function __construct(
         private Inquiry $inquiry,
@@ -45,7 +44,6 @@ final readonly class PaymentLedger
         public int $toRefund,
         public Collection $payments,
         public ?PaymentRequest $request,
-        public ?Payment $clearing,
     ) {}
 
     public static function of(Inquiry $inquiry): self
@@ -71,7 +69,6 @@ final readonly class PaymentLedger
             $counted,
             $inquiry->paymentRequests->last(fn (PaymentRequest $request): bool => $request->cancelled_at === null
                 && self::sum($counted->where('payment_request_id', $request->id)) < Money::centavos($request->amount)),
-            $standing->first(fn (Payment $payment): bool => $payment->confirmed_at === null && $payment->method === PaymentMethod::Check),
         );
     }
 
@@ -101,41 +98,66 @@ final readonly class PaymentLedger
         return match (true) {
             $this->quotation === null => null,
             $isCancelled => PaymentStatus::Refunded,
-            $this->net() <= 0 => PaymentStatus::Awaiting,
-            $this->net() >= $this->total => PaymentStatus::FullyPaid,
-            default => PaymentStatus::PartiallyPaid,
+            $this->net() > 0 && $this->net() >= $this->total => PaymentStatus::FullyPaid,
+            $this->request !== null => PaymentStatus::Awaiting,
+            $this->net() > 0 => PaymentStatus::PartiallyPaid,
+            // Approved, and nothing billed yet.
+            default => null,
         };
     }
 
     /**
-     * What the client has to pay now: what is left of the open request, or
-     * else what Accounting can ask for.
+     * What the client has to pay now: what is left of the open billing
+     * statement, or else the next step Accounting can bill. Steps already paid
+     * stay paid when a revision changes the schedule, the steps after them take
+     * the revision's amounts, and the last is always what is left. A revision
+     * that raises the initial payment adds to it first.
      *
-     * @return array{type: PaymentRequestType, amount: int}|null
+     * @return array{type: PaymentRequestType, step: QuotationPaymentStep|null, amount: int}|null
      */
     public function due(): ?array
     {
-        $status = $this->inquiry->status;
-
         if ($this->request !== null) {
             return [
                 'type' => $this->request->type,
+                'step' => $this->request->paymentStep,
                 'amount' => Money::centavos($this->request->amount) - self::sum($this->payments->where('payment_request_id', $this->request->id)),
             ];
         }
 
-        if ($this->quotation === null || $this->balance() === 0 || in_array($status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled, ...InquiryStatus::beforeApproval()], true)) {
+        $isWorkedOn = in_array($this->inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled, ...InquiryStatus::beforeApproval()], true)
+            && $this->inquiry->status !== InquiryStatus::Quoted;
+
+        if ($this->quotation === null || $this->balance() === 0 || $isWorkedOn) {
             return null;
         }
 
-        return match (true) {
-            $status === InquiryStatus::Completed => ['type' => PaymentRequestType::Balance, 'amount' => $this->balance()],
-            $this->net() >= $this->initial => null,
-            default => [
-                'type' => $status === InquiryStatus::AwaitingPayment ? PaymentRequestType::Initial : PaymentRequestType::AddedInitial,
+        $steps = $this->quotation->paymentSteps->values();
+
+        if ($this->net() < $this->initial) {
+            return [
+                'type' => $this->net() > 0 ? PaymentRequestType::AddedInitial : PaymentRequestType::Step,
+                'step' => $steps->first(),
                 'amount' => $this->initial - $this->net(),
-            ],
-        };
+            ];
+        }
+
+        $paid = $this->inquiry->paymentRequests
+            ->filter(fn (PaymentRequest $request): bool => $request->type === PaymentRequestType::Step && $request->paymentStep !== null
+                && self::sum($this->payments->where('payment_request_id', $request->id)) >= Money::centavos($request->amount))
+            ->map(fn (PaymentRequest $request): int => $request->paymentStep->position);
+        $amounts = QuotationTotals::stepsOf($this->quotation, $this->total);
+        $last = $steps->count() - 1;
+        $next = $steps->search(fn (QuotationPaymentStep $step, int $index): bool => $index > 0 && ($index === $last || ! $paid->contains($step->position)));
+
+        // A schedule of one step was paid in full above; a revision that raised the total leaves the rest.
+        $at = $next === false ? $last : $next;
+
+        return [
+            'type' => PaymentRequestType::Step,
+            'step' => $steps->get($at),
+            'amount' => $at === $last ? $this->balance() : min($amounts[$at] ?? 0, $this->balance()),
+        ];
     }
 
     /**

@@ -30,7 +30,7 @@ The "sales accounting manager" is named **Records Coordinator** here. This role 
 | Sales                    | Negotiates in the group chat, updates the inquiry status, books site visits, uploads quotations and revisions, approves showroom bookings                                            | Owner                                                               |
 | Draftsman                | Supports the negotiation with measurements and technical answers, prepares the drawings attached to the quotation                                                                    | Sales                                                               |
 | Owner                    | Approves or returns every quotation and revision before the client sees it, approves refunds                                                                                         | Client                                                              |
-| Accounting               | Requests the initial payment stated in the quotation, confirms payments, collects the balance, pays refunds                                                                          | Records Coordinator                                                 |
+| Accounting               | Sends a billing statement for each step of the quotation's payment schedule, records each payment with its invoice, pays refunds                                                     | Records Coordinator                                                 |
 | Records Coordinator      | Checks the quotation and payments, adds a note for operations if needed, approves the order, records approvals a client gives outside the app                                        | Operations Coordinator                                              |
 | Operations Coordinator   | Creates and uploads the job order                                                                                                                                                    | Installation Coordinator                                            |
 | Installation Coordinator | Manages the installer list, checks installer schedules, assigns installers to the project, lists the materials they need                                                             | Supply Operations                                                   |
@@ -201,15 +201,36 @@ Marketing decides this for each inquiry. A client keeps one lead and one lead ow
 - Sales and the client negotiate there. The draftsman answers drawing, measurement and technical questions.
 - The owner can read every group chat. The lead owner can read the chats of their own leads.
 - Messages support text, images, files and read receipts.
-- The system posts cards for quotations, payment requests, receipts, schedules and status changes.
+- Staff join the chat when their part of the inquiry starts, and can send messages. The Accounting user who sends the first billing statement joins then. After the initial payment, the Records Coordinator who approves the order check joins. Later roles join the same way, when their own step starts. The system posts who joined.
+- The system posts cards for site visits, quotations, billing statements, payment reminders, receipts, schedules and status changes.
 - A card never shows a quotation the owner has not approved.
 - A client with no account has no group chat. Sales logs the negotiation as notes on the inquiry.
+
+### Chat cards
+
+The system posts three kinds of message, so the client and the team can follow the inquiry from the chat.
+
+- **A card** for something the client may act on or keep. It always shows how that thing stands now, so its badge and buttons change after it is posted.
+- **A status card** each time the inquiry status or the payment status changes. It shows the old and new status as the client sees them, who set it, and the reason when the status needs one.
+- **A line** when someone joins the chat.
+
+| Chat       | Cards                                                                                                                                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team chat  | Inquiry sent, updated, cancelled by the client, or closed by Regray when the lead is lost. Showroom visit booked, confirmed, changed, attended, cancelled, not attended or expired                               |
+| Group chat | Site visit to confirm, another date asked, moved or confirmed. Quotation and revision. Billing statement, payment reminder, payment received or corrected, refund paid. Schedule to approve, changed or approved |
+
+- The team chat carries the cards of a client's inquiries and showroom visits until an inquiry has its own group chat. From then on, that inquiry's cards go to its group chat.
+- A lost lead's card says only that Regray closed the inquiry. Marketing's reason stays inside the team.
+- The client sees a card's buttons, such as Confirm visit, Approve quotation, Pay online and Approve schedule. Staff see the same cards without them.
+- A client with no account has no chat, so nothing is posted for them.
 
 ### Site visit
 
 A site visit is for checking and measuring the client’s site before the quotation. An inquiry that does not need one skips it.
 
-1. Sales books the date, time and duration. The site address and map pin come from the inquiry.
+Only the sales person assigned to the inquiry books it, so a visit can be booked only after Marketing qualifies the inquiry and assigns Sales, and only during the negotiation. Marketing and the client cannot book one.
+
+1. Sales books the date, time and duration. The site address and map pin come from the inquiry. The system posts the visit as a card in the group chat.
 2. The client confirms the visit, or asks for another date with a reason. The visit goes ahead only after the client confirms.
 3. The client, Sales and the draftsman are reminded before the visit.
 4. The draftsman joins Sales at the site and takes the measurements.
@@ -230,8 +251,9 @@ _Diagram: Only an approved quotation crosses to the client (quotation approval �
 - One quotation covers every project in the inquiry. Each project has its own section and subtotal, and the client approves them together.
 - The draftsman sends the final drawings to Sales in the chat. Sales attaches them to the quotation, and the client approves them together with it.
 - The quotation shows the items, discount, delivery and installation fees, 12% VAT, loyalty points used, the total and the payment terms.
-- The payment terms are decided for each quotation. Sales enters the initial payment as a percentage or an amount, up to full payment, and the rest is the balance. The owner and the client approve the terms together with the quotation.
-- No percentage is fixed in the system. The quotation letter prints the terms entered for that quotation under Payment Scheme. Changing the terms after the client approves needs a new revision.
+- The payment schedule is decided for each quotation. Sales enters its steps in order, each with a name, such as Initial payment, Upon delivery or After completion, and a percentage or an amount. The first step is the initial payment, up to full payment. The last step is always what is left of the total. The owner and the client approve the schedule together with the quotation.
+- A schedule can have one step (full payment), two steps (initial payment, then the rest after completion), or more for progressive payments.
+- No percentage is fixed in the system. The quotation letter prints the schedule entered for that quotation under Payment Scheme. Changing the schedule after the client approves needs a new revision.
 - A quotation is valid for 30 days unless it states another period. An expired quotation cannot be approved, so Sales sends a new revision.
 - Only one quotation waits for the owner at a time.
 - The owner must give a reason when returning a quotation. Sales corrects it and submits again.
@@ -254,7 +276,7 @@ The new system creates its own quotation letter as a PDF. Regray’s quotation t
 | Cover          | Client, subject, date, location, the sales person and draftsman, and an opening message                                                      |
 | Scope          | Each project with its photo, stones, price table and subtotal                                                                                |
 | Cost summary   | Subtotals, discount, delivery and installation fees, 12% VAT, the total and the loyalty points used                                          |
-| Payment scheme | The initial payment and balance entered for this quotation                                                                                   |
+| Payment scheme | Each step of the payment schedule entered for this quotation, with its name and amount                                                       |
 | Other terms    | Delivery time, delivery and unloading rules, extra charges, projects outside Metro Manila, how long the quotation is valid, and bank details |
 | Signatures     | The owner, and the client under Conforme                                                                                                     |
 
@@ -286,8 +308,10 @@ The examples use a first total of ₱100,000 and a quotation that asks for half 
 | Lower total, balance remains       | Paid ₱50,000. New total is ₱90,000   | The balance becomes ₱40,000. Nothing is returned                                                                               |
 | Lower total than the amount paid   | Paid ₱100,000. New total is ₱90,000  | The client gets ₱10,000 back                                                                                                   |
 
+- The revision carries its own payment schedule. Steps already paid stay as they were, and the steps not yet billed take the revision's amounts.
+- A billing statement that is sent but not paid when the client approves a revision is cancelled. Accounting sends a new one with the revision's amount for that step.
 - The revision shows the new initial payment, and any amount the client must add or will get back.
-- When more initial payment is due, Accounting sends a payment request for it. The inquiry keeps its status but cannot move to the next step until the amount is confirmed.
+- When more initial payment is due, Accounting sends a billing statement for it. The inquiry keeps its status but cannot move to the next step until the payment is recorded.
 - When money is returned, the owner approves the revision and the refund together. After the client approves the revision, Accounting returns the money and attaches the proof.
 - Returning the difference does not move the inquiry to For refund, so the work continues.
 
@@ -295,31 +319,39 @@ The examples use a first total of ₱100,000 and a quotation that asks for half 
 
 Accounting confirms the initial payment, then the Records Coordinator checks the whole order. Operations cannot start until both are done.
 
-### Initial payment
+### Billing and payments
 
-1. The inquiry appears in Accounting's list when the client approves the quotation.
-2. The system works out the initial payment from the terms in the approved quotation. Accounting checks it and sends a payment request for that amount with a billing statement. The request also shows the full amount of the inquiry, so the client can choose to pay in full.
-3. The client pays either the full initial amount or the full amount, online or in person. The inquiry does not move forward until the full initial amount is received.
-4. Accounting confirms the payment, and both the inquiry and payment status move to **Partially paid** or **Fully paid**.
+Accounting bills the client one step of the payment schedule at a time. Each bill and each payment updates the payment status, the same way Sales updates the inquiry status: in a window, with what the step needs.
 
-    Partially paid means the initial payment is complete but a balance remains on the inquiry’s total.
+1. The inquiry appears in Accounting's list when the client approves the quotation. Nothing is billed yet, and the payment status is empty.
+2. Accounting sends the billing statement for the first step, the initial payment. The system makes the billing statement as a PDF with the step's amount and the full amount left, and Accounting can replace it with their own file. Sending it moves the payment status to **Awaiting payment** and the inquiry to **Awaiting payment**, posts a card in the group chat and notifies the client. The Accounting user who sends it joins the group chat.
+3. The client pays either the billed amount or everything that is left, online or in person. Any other amount is refused.
+4. For a payment made in person, Accounting updates the payment status in a window:
+    - **Partially paid** when the client paid the billed amount and some of the total is left.
+    - **Fully paid** when the client paid everything that is left.
 
-5. The system reserves the inquiry’s stock as soon as the initial payment is confirmed, so two clients cannot be promised the same slab.
-6. The order goes to the Records Coordinator for checking.
+    Each update records the amount paid, the method, the reference number and the date received, and needs the invoice. The amount is kept, so the system always knows what was paid and what is left.
 
-| Channel                  | Methods                    | How it is confirmed                                                                       |
-| ------------------------ | -------------------------- | ----------------------------------------------------------------------------------------- |
-| Online, through PayMongo | Card, GCash, Maya, QR Ph   | PayMongo notifies the system, which records the payment and posts a receipt card          |
-| In person                | Cash, bank transfer, check | Accounting enters the amount, method, reference number and date, and attaches the receipt |
+5. A payment made online through PayMongo is recorded and the status updated automatically. PayMongo's receipt is kept as the payment's invoice.
+6. When the initial payment is recorded, the system reserves the inquiry's stock, so two clients cannot be promised the same slab, and the order goes to the Records Coordinator for checking. The Records Coordinator who approves the order joins the group chat.
+7. For each next step, Accounting sends its billing statement when the step is due, such as on delivery. The payment status goes back to **Awaiting payment** until that step is paid, then to Partially paid, or Fully paid after the last step. The inquiry keeps its own status while later steps are billed.
+8. Only one billing statement is open at a time, and the steps are billed in order.
 
-The browser returning from PayMongo never counts as payment. Only the signed PayMongo notification does. A check counts once it clears.
+| Channel                  | Methods                    | How it is recorded                                                                                           |
+| ------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Online, through PayMongo | Card, GCash, Maya, QR Ph   | PayMongo notifies the system, which records the payment and its receipt and updates the payment status       |
+| In person                | Cash, bank transfer, check | Accounting enters the amount, method, reference number and date, attaches the invoice and updates the status |
 
-- A failed or expired online payment leaves the request open, so the client can try again.
-- If the client approves but does not pay, the system reminds them. Sales cancels the inquiry when the quotation expires.
+The browser returning from PayMongo never counts as payment. Only the signed PayMongo notification does.
+
+- A check counts when Accounting records it. If it bounces, Accounting corrects the payment to zero with a reason, and the step is open again.
+- A wrong entry is corrected with a new entry and a reason. The wrong one stays in the history. A payment confirmed by PayMongo cannot be corrected.
+- A failed or expired online payment leaves the billing statement open, so the client can try again.
+- If the client does not pay a billing statement, the system reminds them a day after it is sent and then once a week until it is paid, and Accounting can remind them sooner. A reminder goes in the app and by email, and is posted in the group chat as a card with the billing statement. A client with no account is reminded by email at the email on their client record.
+- If the client approves but does not pay the initial payment, Sales cancels the inquiry when the quotation expires.
 - If another project takes a stone after approval but before payment, Sales sends a revision with that item as a preorder and its new date. The owner and the client approve it before the client pays.
 - QR Ph is offered only up to ₱50,000 per payment. Larger amounts use the other methods.
-- Accounting attaches the official BIR invoice for every payment. The online receipt is only an acknowledgement.
-- The remaining balance is collected after every project in the inquiry is completed, as described in Stage 5.
+- Only the initial payment holds back the work. Later steps do not stop it; an unpaid step is reminded until it is paid.
 
 ### Order verification
 
@@ -394,10 +426,10 @@ A date change needs a reason and the client’s approval. The old date stays in 
 
 1. When every project is finished, the Project Coordinator moves the inquiry to **Completed**. This is their decision, and the client does not need to sign off.
 2. The client, Sales, the owner and Accounting are notified.
-3. Accounting sends a payment request for the remaining balance, less any loyalty points used. The client pays online or in person.
-4. When the balance is confirmed, the payment status moves to **Fully paid**, the client earns their points and the inquiry is locked.
+3. If the schedule has a step left, such as After completion, Accounting sends its billing statement, less any loyalty points used. The client pays online or in person.
+4. When the last step is recorded, the payment status moves to **Fully paid**, the client earns their points and the inquiry is locked.
 
-A client who already paid in full skips the balance. They earn their points, and the inquiry is locked, as soon as it is Completed.
+A client who already paid in full skips this. They earn their points, and the inquiry is locked, as soon as it is Completed.
 
 If the balance is not paid, the system reminds the client, Accounting and Sales. The owner sees overdue balances in the reports.
 
@@ -408,7 +440,7 @@ A client can cancel the inquiry themselves until they approve the quotation. Bet
 1. The client asks in the chat or in writing. Sales moves the inquiry to **For refund** with the reason, and all work on it stops.
 2. Sales proposes the refund amount, based on how far the work has gone: materials bought or cut, and delivery or installation already done.
 3. The owner approves or declines the amount. If declined, the inquiry returns to the status it had before.
-4. Accounting pays the refund and attaches the proof. Online payments go back to the same card or e-wallet through PayMongo. Other payments are refunded by bank transfer or check.
+4. Accounting pays the refund and attaches the proof. Online payments go back to the same card or e-wallet through PayMongo. Other payments are refunded by bank transfer, check or cash. A cash refund needs a receipt the client signs, attached as the proof.
 5. Supply Operations decides which stock goes back to the inventory. Materials already cut or used cannot be returned.
 6. The inquiry moves to **Cancelled**, its installers are freed and the points it earned are removed.
 
@@ -463,7 +495,7 @@ An inquiry cannot move forward until the approval for its current step is record
 | Added initial payment, if a revision raises it | Accounting          | The inquiry’s next step                          |
 | Order verification                             | Records Coordinator | Job order                                        |
 | Schedule                                       | Client              | Production, delivery and installation            |
-| Finished work                                  | Project Coordinator | Completed status and the balance payment request |
+| Finished work                                  | Project Coordinator | Completed status                                 |
 | Refund                                         | Owner               | Paying the refund                                |
 
 - The client can approve the schedule or ask for another date, with a reason. The Project Coordinator then sends a new schedule.
@@ -499,9 +531,9 @@ The status covers every project in the inquiry. It moves forward when the last p
 | For approval         | System                       | Sales submits a quotation or revision                                                                             | Negotiation              |
 | Quoted               | System                       | The owner approves the quotation                                                                                  | Quoted                   |
 | For revision         | Sales or Client              | The client asks for changes                                                                                       | For revision             |
-| Awaiting payment     | System                       | The client approves the quotation                                                                                 | Awaiting initial payment |
-| Partially paid       | System                       | Accounting confirms the initial payment and a balance remains. The Records Coordinator checks the order           | Partially paid           |
-| Fully paid           | System                       | Accounting confirms payment of the full amount. The Records Coordinator checks the order                          | Fully paid               |
+| Awaiting payment     | Accounting                   | Accounting sends the billing statement for the initial payment                                                    | Awaiting initial payment |
+| Partially paid       | Accounting or System         | The initial payment is recorded and some of the total is left. The Records Coordinator checks the order           | Partially paid           |
+| Fully paid           | Accounting or System         | Everything is paid. The Records Coordinator checks the order                                                      | Fully paid               |
 | For job order        | System                       | The Records Coordinator approves the order                                                                        | Order confirmed          |
 | Assigning installers | System                       | The job order is uploaded and the order needs installation                                                        | Order confirmed          |
 | Preparing materials  | System                       | Installers are assigned and their materials list is submitted, or no installers are needed                        | Preparing materials      |
@@ -517,16 +549,16 @@ The status covers every project in the inquiry. It moves forward when the last p
 | For refund           | Sales                        | The client asks for a refund after paying                                                                         | For refund               |
 | Cancelled            | Client, Sales or System      | The client cancels or declines, the lead is lost, Sales cancels an unpaid inquiry, or the approved refund is paid | Cancelled                |
 
-Sales updates the status up to the client's approval, and sets For refund. The Project Coordinator updates it from **Production** to Completed. The balance is paid after completion and changes only the payment status, so the inquiry stays at Completed. After On hold or Delayed, the inquiry goes back to the status it had before.
+Sales updates the status up to the client's approval, and sets For refund. The Project Coordinator updates it from **Production** to Completed. Later steps of the payment schedule change only the payment status, so the inquiry keeps its own status, such as Production or Completed. After On hold or Delayed, the inquiry goes back to the status it had before.
 
 ### Payment status
 
-| Status         | Meaning                                         |
-| -------------- | ----------------------------------------------- |
-| Awaiting       | Payment requested, nothing received             |
-| Partially paid | Some of the total is confirmed                  |
-| Fully paid     | The whole total is confirmed                    |
-| Refunded       | The approved refund was paid back to the client |
+| Status         | Meaning                                                 |
+| -------------- | ------------------------------------------------------- |
+| Awaiting       | A billing statement was sent and is not paid            |
+| Partially paid | The billed steps are paid and some of the total is left |
+| Fully paid     | The whole total is paid                                 |
+| Refunded       | The approved refund was paid back to the client         |
 
 On the Sales pages, and on the page where the Owner opens an inquiry, the payment status has its own badge beside the inquiry status. While the inquiry is at Awaiting payment, Partially paid or Fully paid, the inquiry badge reads Quoted.
 
@@ -848,7 +880,7 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 | Approve or return a quotation                                                                                            | `quotations.decide`         | Owner, or their named backup                                                                                  |
 | Name a backup approver                                                                                                   | `approvals.name-backup`     | Administrator                                                                                                 |
 | Accept, decline or ask to revise a quotation                                                                             | `quotations.respond`        | Client                                                                                                        |
-| Request and record payments, attach receipts and invoices, pay approved refunds                                          | `payments.manage`           | Accounting                                                                                                    |
+| Send billing statements, record payments with their invoices, pay approved refunds                                       | `payments.manage`           | Accounting                                                                                                    |
 | Pay online                                                                                                               | `payments.pay`              | Client                                                                                                        |
 | Request a refund for a client and propose the amount                                                                     | `refunds.request`           | Sales                                                                                                         |
 | Approve or decline a refund                                                                                              | `refunds.decide`            | Owner, or their named backup                                                                                  |
@@ -1014,32 +1046,33 @@ erDiagram
 
 ### Quotations
 
-| Table                      | Main columns                                                                                                                                                                                                                                            | What it holds                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `quotations`               | inquiry\_id, revision, source (ai, upload), discount, vat\_rate, total, initial\_payment\_type (percent, amount), initial\_payment\_value, valid\_until, letter\_subject, opening\_message, revision\_reason, created\_by, submitted\_at, withdrawn\_at | One row per revision                                                                                |
-| `quotation_items`          | quotation\_id, inquiry\_item\_id, unit, quantity, unit\_price                                                                                                                                                                                           | Priced stones and furniture. The project comes from the inquiry item                                |
-| `quotation_fees`           | quotation\_id, inquiry\_project\_id, type, description, amount                                                                                                                                                                                          | Delivery, installation and other fees. inquiry\_project\_id is empty for a fee on the whole inquiry |
-| `quotation_terms`          | quotation\_id, position, body                                                                                                                                                                                                                           | The other terms printed on that quotation                                                           |
-| `quotation_term_templates` | position, body                                                                                                                                                                                                                                          | The current wording, edited in settings                                                             |
-| `quotation_files`          | quotation\_id, file\_id, type (letter, drawing)                                                                                                                                                                                                         | The quotation letter and the drawings                                                               |
-| `quotation_approvals`      | quotation\_id, decision, reason, decided\_by, decided\_at                                                                                                                                                                                               | The owner’s decision                                                                                |
-| `quotation_responses`      | quotation\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                                                                                                                                                           | The client’s decision                                                                               |
-| `approval_backups`         | owner\_id, backup\_id, starts\_at, ends\_at                                                                                                                                                                                                             | Who approves while the owner is away                                                                |
+| Table                      | Main columns                                                                                                                                                                         | What it holds                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `quotations`               | inquiry\_id, revision, source (ai, upload), discount, vat\_rate, total, valid\_until, letter\_subject, opening\_message, revision\_reason, created\_by, submitted\_at, withdrawn\_at | One row per revision                                                                                |
+| `quotation_items`          | quotation\_id, inquiry\_item\_id, unit, quantity, unit\_price                                                                                                                        | Priced stones and furniture. The project comes from the inquiry item                                |
+| `quotation_fees`           | quotation\_id, inquiry\_project\_id, type, description, amount                                                                                                                       | Delivery, installation and other fees. inquiry\_project\_id is empty for a fee on the whole inquiry |
+| `quotation_terms`          | quotation\_id, position, body                                                                                                                                                        | The other terms printed on that quotation                                                           |
+| `quotation_term_templates` | position, body                                                                                                                                                                       | The current wording, edited in settings                                                             |
+| `quotation_files`          | quotation\_id, file\_id, type (letter, drawing)                                                                                                                                      | The quotation letter and the drawings                                                               |
+| `quotation_approvals`      | quotation\_id, decision, reason, decided\_by, decided\_at                                                                                                                            | The owner’s decision                                                                                |
+| `quotation_responses`      | quotation\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                                                                                        | The client’s decision                                                                               |
+| `approval_backups`         | owner\_id, backup\_id, starts\_at, ends\_at                                                                                                                                          | Who approves while the owner is away                                                                |
 
 ### Payments, refunds and points
 
-| Table                     | Main columns                                                                                                                                                    | What it holds                                            |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `payment_requests`        | quotation\_id, type (initial, added initial, balance), amount, requested\_by, billing\_file\_id, cancelled\_at                                                  | What Accounting asked the client to pay                  |
-| `payments`                | payment\_request\_id, method, amount, reference\_number, received\_at, confirmed\_at, recorded\_by, receipt\_file\_id, invoice\_file\_id, corrects\_payment\_id | Online and in-person payments. A correction is a new row |
-| `payment_checkouts`       | payment\_id, checkout\_session\_id, status, card\_brand, card\_last4, expires\_at                                                                               | PayMongo details of an online payment                    |
-| `paymongo_webhook_events` | event\_id, type, payload, processed\_at                                                                                                                         | Signed messages from PayMongo, each handled once         |
-| `refunds`                 | quotation\_id, type (cancellation, revision), amount, reason, requested\_by, decision, decision\_reason, decided\_by, decided\_at                               | Each refund. The inquiry comes from the quotation        |
-| `refund_payments`         | refund\_id, payment\_id, amount, paid\_by, paid\_at, proof\_file\_id                                                                                            | Which payment the money was returned from                |
-| `order_verifications`     | inquiry\_id, verified\_by, verified\_at, note                                                                                                                   | The Records Coordinator’s check                          |
-| `loyalty_tiers`           | name, lifetime\_from, rate                                                                                                                                      | Silver, Gold, Platinum and Black                         |
-| `loyalty_entries`         | inquiry\_id, type (earned, used, returned, removed), points, point\_value                                                                                       | Every change to a client’s points                        |
-| `loyalty_opening_points`  | client\_id, points                                                                                                                                              | Points brought over from Regray                          |
+| Table                     | Main columns                                                                                                                                                    | What it holds                                                      |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `quotation_payment_steps` | quotation\_id, position, name, value\_type (percent, amount), value                                                                                             | The payment schedule of a quotation. The last step is what is left |
+| `payment_requests`        | quotation\_id, quotation\_payment\_step\_id, type (step, added initial), amount, requested\_by, billing\_file\_id, cancelled\_at                                | Each billing statement Accounting sent                             |
+| `payments`                | payment\_request\_id, method, amount, reference\_number, received\_at, confirmed\_at, recorded\_by, receipt\_file\_id, invoice\_file\_id, corrects\_payment\_id | Online and in-person payments. A correction is a new row           |
+| `payment_checkouts`       | payment\_id, checkout\_session\_id, status, card\_brand, card\_last4, expires\_at                                                                               | PayMongo details of an online payment                              |
+| `paymongo_webhook_events` | event\_id, type, payload, processed\_at                                                                                                                         | Signed messages from PayMongo, each handled once                   |
+| `refunds`                 | quotation\_id, type (cancellation, revision), amount, reason, requested\_by, decision, decision\_reason, decided\_by, decided\_at                               | Each refund. The inquiry comes from the quotation                  |
+| `refund_payments`         | refund\_id, payment\_id, amount, paid\_by, paid\_at, proof\_file\_id                                                                                            | Which payment the money was returned from                          |
+| `order_verifications`     | inquiry\_id, verified\_by, verified\_at, note                                                                                                                   | The Records Coordinator’s check                                    |
+| `loyalty_tiers`           | name, lifetime\_from, rate                                                                                                                                      | Silver, Gold, Platinum and Black                                   |
+| `loyalty_entries`         | inquiry\_id, type (earned, used, returned, removed), points, point\_value                                                                                       | Every change to a client’s points                                  |
+| `loyalty_opening_points`  | client\_id, points                                                                                                                                              | Points brought over from Regray                                    |
 
 ### Job orders, installers and schedules
 
@@ -1137,7 +1170,7 @@ When a step waits for 24 hours, the system reminds the person or role it is wait
 | Quotation approved by the client                         | Accounting, Sales                                                          |
 | Client asks for changes to the quotation, or declines it | Sales, Draftsman                                                           |
 | Inquiry cancelled                                        | Client, Marketing, Sales, Draftsman                                        |
-| Payment requested                                        | Client                                                                     |
+| Billing statement sent                                   | Client                                                                     |
 | Payment confirmed                                        | Client, Sales, and the Records Coordinator for an initial payment          |
 | Order verified                                           | Operations Coordinator                                                     |
 | Job order uploaded                                       | Installation Coordinator, or Supply Operations if there is no installation |
@@ -1175,7 +1208,7 @@ Every user has a switch in Account & Security: **Email me about new messages and
 | Verify email, reset password                                                                    | Everyone               | Always                   |
 | Inquiry received, every status change the client can see, and a new arrival date for a preorder | Client                 | Always                   |
 | Quotation or schedule waiting for approval                                                      | Client                 | Always                   |
-| Payment requests, payments received, balance reminders and refunds                              | Client                 | Always                   |
+| Billing statements, payments received, payment reminders and refunds                            | Client                 | Always                   |
 | Showroom and site visit updates and reminders                                                   | Client                 | Always                   |
 | Quotation or refund waiting for a decision                                                      | Owner, or their backup | Always                   |
 
@@ -1195,7 +1228,7 @@ Each kind of change has its own history:
 | History          | What it records                                                                                                                                                                                                |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                                             |
-| Payment          | Payment requests, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                                 |
+| Payment          | Billing statements, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                               |
 | Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was                           |
 | Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                                       |
 | Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                                         |
@@ -1309,7 +1342,7 @@ Each step can be tested on its own before the next one starts. After step 6, the
 | 2. Products and stock               | Brands, products, services, price list, inventory and the public website                                                                          | A stone shows as in stock or available as a preorder             |
 | 3. Leads and inquiries              | Saved items and addresses, chat, claiming, inquiries, showroom bookings and site visits                                                           | An inquiry is claimed and qualified, and has its group chat      |
 | 4. Quotations                       | AI draft, upload, quotation letter, owner approval, client approval and revisions                                                                 | The client sees only what the owner approved, and can approve it |
-| 5. Payments                         | Payment requests, PayMongo, in-person payments, refunds and order verification                                                                    | A paid order reaches For job order                               |
+| 5. Payments                         | Billing statements, PayMongo, in-person payments, refunds and order verification                                                                  | A paid order reaches For job order                               |
 | 6. Operations                       | Job orders, installers, material release, schedules, completion and the balance                                                                   | An order reaches Completed and Fully paid                        |
 | 7. Points, AI analytics and reports | Loyalty points, analytics and reports                                                                                                             | Points are used automatically, and the figures match the records |
 | 8. Move from Regray                 | Copying the data, testing the copy and switching over                                                                                             | Totals match in both systems                                     |

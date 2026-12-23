@@ -209,7 +209,7 @@ class WaitingWorkReminder
         foreach ($this->accounting->open() as ['inquiry' => $inquiry, 'ledger' => $ledger]) {
             $since = collect([$inquiry->statusHistory->max('changed_at'), $ledger->quotation?->response?->responded_at])->filter()->max();
 
-            if ($ledger->request !== null || $ledger->clearing !== null || $since === null || $since->gt($before)) {
+            if ($ledger->request !== null || $since === null || $since->gt($before)) {
                 continue;
             }
 

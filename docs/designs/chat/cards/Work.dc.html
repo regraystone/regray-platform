@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Group chat: order to completion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+.lbl{margin:0;text-align:center;font-size:11px;line-height:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0a0a0a}
+.lbl span{color:#6b6b6b;font-weight:600}
+.box{display:flex;overflow:hidden;border:1px solid #e5e5e5;border-radius:6px;background:#f5f5f5}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 11px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;min-height:36px;padding:6px 12px;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.why{margin:0;border-radius:6px;background:#fff;border:1px solid #e5e5e5;padding:8px 12px;font-size:13px}
+</style>
+</helmet>
+<div style="width: 760px; min-height: 2587px; box-sizing: border-box; padding: 32px 60px; background: #ffffff; font-family: 'Hanken Grotesk', sans-serif; font-size: 14px; line-height: 1.45; color: #0a0a0a; display: flex; flex-direction: column; gap: 20px">
+<div style="border-bottom: 1px solid #e5e5e5; padding-bottom: 14px">
+<h1 style="margin: 0; font-family: Lexend, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.03em">Group chat: order to completion</h1>
+<p style="margin: 2px 0 0; font-size: 13px; color: #525252">The Project Coordinator joins when the work starts. Statuses from Order confirmed to Completed.</p>
+</div>
+<sc-for list="{{items}}" as="c" hint-placeholder-count="6">
+<sc-if value="{{c.isLine}}" hint-placeholder-val="{{false}}"><p style="margin: 0; text-align: center; font-size: 13px; color: #6b6b6b">{{c.text}}</p></sc-if>
+<sc-if value="{{c.isStatus}}" hint-placeholder-val="{{false}}">
+<section aria-label="{{c.label}}" style="display: flex; flex-direction: column; gap: 8px">
+<p class="lbl">{{c.label}} <span>· {{c.time}}</span></p>
+<div style="border: 1px solid #e5e5e5; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<sc-if value="{{c.hasFrom}}" hint-placeholder-val="{{true}}"><span class="badge" style="{{c.fromB.style}}; opacity: .7">{{c.fromB.label}}</span><svg aria-label="to" role="img" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#525252" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></sc-if>
+<span class="badge" style="{{c.toB.style}}">{{c.toB.label}}</span>
+<span style="font-size: 13px; color: #525252">{{c.text}}</span>
+</div>
+<sc-if value="{{c.hasReason}}" hint-placeholder-val="{{false}}"><p class="why"><b>Reason:</b> {{c.reason}}</p></sc-if>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{c.isCard}}" hint-placeholder-val="{{true}}">
+<section aria-label="{{c.label}}" style="display: flex; flex-direction: column; gap: 8px">
+<p class="lbl">{{c.label}} <span>· {{c.time}}</span></p>
+<div class="box">
+<div style="width: 120px; flex-shrink: 0; display: grid; place-items: center; background: #e5e5e5"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{c.icon}}"></path></svg></div>
+<div style="min-width: 0; flex: 1; padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+<div><p style="margin: 0; font-weight: 600">{{c.title}}</p><p style="margin: 0; font-size: 13px; color: #525252">{{c.text}}</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{c.badges}}" as="b" hint-placeholder-count="1"><span class="badge" style="{{b.style}}">{{b.label}}</span></sc-for></div>
+<sc-if value="{{c.hasReason}}" hint-placeholder-val="{{false}}"><p class="why" style="align-self: stretch"><b>Reason:</b> {{c.reason}}</p></sc-if>
+<sc-if value="{{c.hasFile}}" hint-placeholder-val="{{false}}"><div style="display: flex; gap: 8px"><button type="button" class="btn">{{c.file}}</button><button type="button" class="btn">Download</button></div></sc-if>
+<sc-if value="{{c.hasActions}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px"><sc-for list="{{c.actions}}" as="a" hint-placeholder-count="2"><button type="button" class="{{a.cls}}">{{a.label}}</button></sc-for></div></sc-if>
+</div>
+</div>
+</section>
+</sc-if>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":2587}}'>
+class Component extends DCLogic {
+renderVals() {
+return { items: [{"kind": "line", "text": "Leo Garcia (Project Coordinator) joined the chat.", "isLine": true, "isStatus": false, "isCard": false, "badges": [], "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Feb 1, 9:00 AM", "from": ["Order confirmed", "blue"], "to": ["Preparing materials", "blue"], "text": "The installers and their materials are set.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Order confirmed", "style": "color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff"}, "hasFrom": true, "toB": {"label": "Preparing materials", "style": "color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Feb 2, 9:00 AM", "from": ["Preparing materials", "blue"], "to": ["Sourcing", "amber"], "text": "Waiting for Calacatta Gold, arriving Feb 20.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Preparing materials", "style": "color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff"}, "hasFrom": true, "toB": {"label": "Sourcing", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Feb 20, 3:00 PM", "from": ["Sourcing", "amber"], "to": ["Not started", "slate"], "text": "All materials are ready. Please approve the schedule.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Sourcing", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}, "hasFrom": true, "toB": {"label": "Not started", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Schedule to approve", "time": "Feb 20, 3:10 PM", "icon": "M2 6h12v10H2z M14 9h4l3 3v4h-7 M6.5 18.5a1.5 1.5 0 100-.01 M17.5 18.5a1.5 1.5 0 100-.01", "title": "Production Mar 1 to 10, delivery Mar 12, installation Mar 13 to 15", "text": "Sent by Leo Garcia.", "badges": [{"label": "To approve", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}], "actions": [{"label": "Approve schedule", "cls": "btn solid"}, {"label": "Ask for another date", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Schedule changed", "time": "Feb 22, 11:00 AM", "icon": "M2 6h12v10H2z M14 9h4l3 3v4h-7 M6.5 18.5a1.5 1.5 0 100-.01 M17.5 18.5a1.5 1.5 0 100-.01", "title": "Production Mar 3 to 12, delivery Mar 14, installation Mar 15 to 17", "text": "Changed by Leo Garcia. The approved schedule stays until you approve this one.", "badges": [{"label": "To approve", "style": "color:#92400e;border-color:#fde68a;background:#fffbeb"}], "reason": "The cutting machine is under repair.", "actions": [{"label": "Approve schedule", "cls": "btn solid"}, {"label": "Ask for another date", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": true, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Schedule approved", "time": "Feb 22, 2:30 PM", "icon": "M2 6h12v10H2z M14 9h4l3 3v4h-7 M6.5 18.5a1.5 1.5 0 100-.01 M17.5 18.5a1.5 1.5 0 100-.01", "title": "Production Mar 3 to 12, delivery Mar 14, installation Mar 15 to 17", "text": "Approved by Marco Reyes.", "badges": [{"label": "Approved", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 3, 8:00 AM", "from": ["Not started", "slate"], "to": ["Production", "sky"], "text": "Set by Leo Garcia, Project Coordinator.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Not started", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}, "hasFrom": true, "toB": {"label": "Production", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 12, 5:00 PM", "from": ["Production", "sky"], "to": ["For delivery", "sky"], "text": "Your order is ready for delivery on Mar 14.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Production", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "hasFrom": true, "toB": {"label": "For delivery", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 14, 1:00 PM", "from": ["For delivery", "sky"], "to": ["For installation", "sky"], "text": "Delivered to the site.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "For delivery", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "hasFrom": true, "toB": {"label": "For installation", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 15, 8:30 AM", "from": ["For installation", "sky"], "to": ["Ongoing", "sky"], "text": "The installers are on site.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "For installation", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "hasFrom": true, "toB": {"label": "Ongoing", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 16, 4:00 PM", "from": ["Ongoing", "sky"], "to": ["Delayed", "rose"], "text": "New target date: Mar 19.", "reason": "Heavy rain stopped the outdoor work.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Ongoing", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "hasFrom": true, "toB": {"label": "Delayed", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 18, 8:00 AM", "from": ["Delayed", "rose"], "to": ["Ongoing", "sky"], "text": "Work is back on.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Delayed", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}, "hasFrom": true, "toB": {"label": "Ongoing", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "status", "label": "Inquiry status", "time": "Mar 19, 5:30 PM", "from": ["Ongoing", "sky"], "to": ["Completed", "green"], "text": "Every project is finished. Thank you.", "isLine": false, "isStatus": true, "isCard": false, "badges": [], "fromB": {"label": "Ongoing", "style": "color:#0369a1;border-color:#bae6fd;background:#f0f9ff"}, "hasFrom": true, "toB": {"label": "Completed", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}, "icon": "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h4", "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}] };
+}
+}
+</script>
+</body>
+</html>

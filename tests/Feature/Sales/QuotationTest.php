@@ -10,6 +10,8 @@ use App\Notifications\WorkNotice;
 use App\Services\PrivateFiles;
 use App\Services\QuotationService;
 use App\Support\LocalTime;
+use App\Support\Money;
+use App\Support\QuotationTotals;
 use Database\Seeders\QuotationTermSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -50,11 +52,44 @@ test('a draft may have gaps, but one sent to the owner is complete', function ()
     $this->quotations->open($this->inquiry, $this->paolo);
     $line = pricingOf($this->inquiry)['items'][0];
 
-    ($this->save)(['items' => [[...$line, 'unit_price' => '']], 'initial_payment_value' => ''])->assertSessionHasNoErrors();
-    ($this->save)(['submit' => '1', 'items' => [[...$line, 'unit_price' => '']], 'initial_payment_value' => ''])->assertSessionHasErrors(['items.0.unit_price', 'initial_payment_value']);
+    $unset = [['name' => 'Initial payment', 'value_type' => 'percent', 'value' => ''], ['name' => 'After completion', 'value_type' => 'percent']];
+
+    ($this->save)(['items' => [[...$line, 'unit_price' => '']], 'payment_steps' => $unset])->assertSessionHasNoErrors();
+    ($this->save)(['submit' => '1', 'items' => [[...$line, 'unit_price' => '']], 'payment_steps' => $unset])->assertSessionHasErrors(['items.0.unit_price', 'payment_steps.0.value']);
     ($this->save)(['submit' => '1', 'items' => []])->assertSessionHasErrors('items');
     ($this->save)(['submit' => '1', 'items' => [[...$line, 'is_preorder' => '1']]])->assertSessionHasErrors('items.0.expected_on');
-    ($this->save)(['initial_payment_value' => '120'])->assertSessionHasErrors('initial_payment_value');
+    ($this->save)(['payment_steps' => [['name' => 'Initial payment', 'value_type' => 'percent', 'value' => '100'], ['name' => 'After completion', 'value_type' => 'percent']]])->assertSessionHasErrors('payment_steps.0.value');
+    ($this->save)(['payment_steps' => []])->assertSessionHasErrors('payment_steps');
+
+    expect($this->inquiry->quotations()->sole()->submitted_at)->toBeNull();
+});
+
+test('the payment schedule is kept in order, and the last step is what is left', function () {
+    $this->quotations->open($this->inquiry, $this->paolo);
+
+    ($this->save)(['payment_steps' => [
+        ['name' => 'Initial payment', 'value_type' => 'percent', 'value' => '50'],
+        ['name' => 'Upon delivery', 'value_type' => 'amount', 'value' => '10000'],
+        ['name' => 'After completion', 'value_type' => 'amount', 'value' => '99'],
+    ]])->assertSessionHasNoErrors();
+
+    $quotation = $this->inquiry->quotations()->with('paymentSteps')->sole();
+    $total = Money::centavos($quotation->total);
+
+    expect($quotation->paymentSteps->pluck('name')->all())->toBe(['Initial payment', 'Upon delivery', 'After completion'])
+        ->and($quotation->paymentSteps->last()->value)->toBeNull()
+        ->and(QuotationTotals::of($quotation->load('items', 'fees'))->steps)->toBe([(int) round($total / 2), 1000000, $total - (int) round($total / 2) - 1000000]);
+});
+
+test('a schedule that comes to more than the total cannot be sent', function () {
+    $this->quotations->open($this->inquiry, $this->paolo);
+
+    ($this->save)(['payment_steps' => [
+        ['name' => 'Initial payment', 'value_type' => 'amount', 'value' => '999999'],
+        ['name' => 'After completion', 'value_type' => 'percent'],
+    ]])->assertSessionHasNoErrors();
+
+    expect(fn () => $this->quotations->submit($this->inquiry->quotations()->sole(), $this->paolo))->toThrow(ActionBlocked::class);
 
     expect($this->inquiry->quotations()->sole()->submitted_at)->toBeNull();
 });
@@ -113,7 +148,8 @@ test('the client gets an approved quotation, and their changes start the next re
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForRevision);
 
     $this->actingAs($this->paolo)->post(route('sales.quotations.store', $this->inquiry))->assertRedirect(route('sales.quotations.edit', [$this->inquiry, 2]));
-    expect($this->inquiry->quotations()->firstWhere('revision', 2)->items()->sole()->unit_price)->toBe('18500.00');
+    expect($this->inquiry->quotations()->firstWhere('revision', 2)->items()->sole()->unit_price)->toBe('18500.00')
+        ->and($this->inquiry->quotations()->firstWhere('revision', 2)->paymentSteps()->pluck('value')->all())->toBe(['50.00', null]);
 
     // The first one stays with the client until the owner approves the second.
     $second = $this->inquiry->quotations()->firstWhere('revision', 2);

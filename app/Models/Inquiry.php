@@ -220,6 +220,33 @@ class Inquiry extends Model
         return $this->quotations->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
     }
 
+    /**
+     * The client approved the quotation and Accounting has not billed it yet,
+     * so the status still reads Quoted. Reads quotations.response.
+     */
+    public function isApprovedUnbilled(): bool
+    {
+        return $this->status === InquiryStatus::Quoted && $this->acceptedQuotation() !== null;
+    }
+
+    /**
+     * Sales can cancel it for the client before they pay: once they approved
+     * the quotation, or at any time before that when the client has no account
+     * to cancel it themselves. Reads client and quotations.response.
+     */
+    public function salesCanCancel(): bool
+    {
+        return $this->client->user_id === null
+            ? in_array($this->status, InquiryStatus::salesCancels(false), true)
+            : $this->status === InquiryStatus::AwaitingPayment || $this->isApprovedUnbilled();
+    }
+
+    /** Sales can still pause it, mark it for revision or book a site visit: the client has not approved it. Reads quotations.response. */
+    public function isNegotiating(): bool
+    {
+        return in_array($this->status, InquiryStatus::inNegotiation(), true) && ! $this->isApprovedUnbilled();
+    }
+
     /** Once the client approves a quotation, its details are locked. Reads quotations.response. */
     public function isLocked(): bool
     {

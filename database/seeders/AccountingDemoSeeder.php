@@ -88,13 +88,13 @@ class AccountingDemoSeeder extends SalesDemoSeeder
         }
     }
 
-    /** Clients who have to pay: a check that clears, a balance to ask for, and one who has not paid yet. */
+    /** Clients who have to pay: one who paid by check, a last step to bill, and one who has not paid yet. */
     private function unpaid(): void
     {
         $luis = $this->qualified('Luis Ferrer', '09175550401', ['Bar top'], 16);
         $this->accepted($luis, 9, [[...self::STONE, 6.4, 24800]], ['delivery' => 5500]);
         $this->ask($luis, 6);
-        $this->on(3, '14:20', fn (): Payment => $this->record($luis, PaymentMethod::Check, isCleared: false));
+        $this->on(3, '14:20', fn (): Payment => $this->record($luis, PaymentMethod::Check));
 
         $alma = $this->qualified('Alma Roque', '09185550402', ['Shower walls'], 13);
         $this->accepted($alma, 8, [[...self::STONE, 7.5, 19800]], ['delivery' => 5500, 'installation' => 16000]);
@@ -162,7 +162,7 @@ class AccountingDemoSeeder extends SalesDemoSeeder
             : $this->record($inquiry, $method, $full));
     }
 
-    private function record(Inquiry $inquiry, PaymentMethod $method, bool $full = false, bool $isCleared = true): Payment
+    private function record(Inquiry $inquiry, PaymentMethod $method, bool $full = false): Payment
     {
         $ledger = PaymentLedger::of($inquiry->refresh());
         $request = $ledger->request ?? throw new LogicException('Nothing was asked for.');
@@ -178,9 +178,8 @@ class AccountingDemoSeeder extends SalesDemoSeeder
                 default => 'TRF-'.(60100 + $inquiry->id * 7),
             },
             'received_on' => $today,
-            'cleared_on' => $method === PaymentMethod::Check && $isCleared ? $today : null,
-            'receipt' => $method === PaymentMethod::Check && ! $isCleared ? null : $this->paper('Official receipt', Money::decimal($amount)),
-            'invoice' => $method === PaymentMethod::BankTransfer ? $this->paper('BIR invoice', Money::decimal($amount)) : null,
+            'receipt' => $this->paper('Official receipt', Money::decimal($amount)),
+            'invoice' => $this->paper('BIR invoice', Money::decimal($amount)),
         ]);
     }
 

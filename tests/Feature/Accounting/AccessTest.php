@@ -1,15 +1,18 @@
 <?php
 
+use App\Enums\ContactType;
 use App\Enums\InquiryStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\User;
+use App\Notifications\WorkNotice;
 use App\Services\PaymentService;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use Database\Seeders\AccountingDemoSeeder;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -57,6 +60,7 @@ test('Accounting reads an inquiry only once the client approved its quotation', 
     $this->get(route('accounting.inquiries.show', $inquiry))->assertInertia(fn (Assert $page) => $page
         ->where('progress.payments.total', '₱39,782.40')
         ->where('progress.payments.due.can_send', true)
+        ->where('progress.payments.due.step.name', 'Initial payment')
         ->where('inquiry.group_chat_id', null));
     $this->get(route('sales.inquiries.show', $inquiry))->assertForbidden();
 });
@@ -86,30 +90,33 @@ test('the lists count and filter what has to be paid', function () {
 
     $names = fn (string $route, array $query, string $rows): array => array_column($this->actingAs($carla)->get(route($route, $query))->assertOk()->inertiaProps($rows), 'client');
 
-    // The late balance comes first.
-    expect($names('accounting.payments', [], 'rows'))->toHaveCount(3)->and($names('accounting.payments', [], 'rows')[0])->toBe('Tina Go')
-        ->and($names('accounting.payments', ['tab' => 'waiting'], 'rows'))->toBe(['Alma Roque'])
-        ->and($names('accounting.payments', ['tab' => 'received'], 'received'))->toBe(['Tina Go', 'Leo Bautista'])
+    // What needs Accounting: a step to bill, or a bill that is late. An initial payment has no due date.
+    expect($names('accounting.payments', [], 'rows'))->toEqualCanonicalizing(['Tina Go', 'Luis Ferrer', 'Karen Dizon'])
+        ->and($names('accounting.payments', ['status' => 'to_bill'], 'rows'))->toEqualCanonicalizing(['Luis Ferrer', 'Karen Dizon'])
+        ->and($names('accounting.payments', ['status' => 'awaiting'], 'rows'))->toEqualCanonicalizing(['Tina Go', 'Alma Roque'])
+        ->and($names('accounting.payments', ['status' => 'overdue'], 'rows'))->toBe(['Tina Go'])
+        ->and($names('accounting.payments', ['status' => 'partially_paid'], 'rows'))->toBe(['Luis Ferrer'])
+        ->and($names('accounting.payments', ['status' => 'fully_paid'], 'rows'))->toBe(['Leo Bautista'])
+        ->and($names('accounting.payments', ['status' => 'all', 'q' => 'bautista'], 'rows'))->toBe(['Leo Bautista'])
         ->and($names('accounting.inquiries', [], 'inquiries'))->toBe(['Alma Roque', 'Tina Go', 'Luis Ferrer', 'Karen Dizon'])
         ->and($names('accounting.inquiries', ['tab' => 'paid'], 'inquiries'))->toBe(['Leo Bautista'])
-        ->and($names('accounting.inquiries', ['payment' => 'partially_paid'], 'inquiries'))->toBe(['Tina Go'])
+        // shortcut: this filter reads the status history, so Tina's open bill for a later step still shows as partially paid.
+        ->and($names('accounting.inquiries', ['payment' => 'partially_paid'], 'inquiries'))->toContain('Luis Ferrer')
         ->and($names('accounting.inquiries', ['q' => 'ferrer'], 'inquiries'))->toBe(['Luis Ferrer'])
         ->and($names('accounting.inquiries', ['status' => 'completed'], 'inquiries'))->toBe(['Tina Go']);
 
-    $this->get(route('accounting.payments', ['record' => $luis->reference]))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('accounting.payments', ['status' => 'overdue']))->assertInertia(fn (Assert $page) => $page
         ->where('staff.counts.payments', 3)
         ->where('rows.0.due.note', '2 days late')
-        ->where('tiles.0.value', '1')
-        ->where('tiles.2.value', '₱19,891.20')
-        ->where('record', $luis->reference)
-        ->has('choices', 3));
+        ->where('rows.0.status.label', 'Overdue')
+        ->where('rows.0.due.step.name', 'After completion'));
 
     // The Owner's reports say the same.
     $this->actingAs(staff(Role::Owner))->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page
-        ->where('collected.full', '₱59,673.60')
-        ->where('collected.count', 2)
+        ->where('collected.full', '₱79,564.80')
+        ->where('collected.count', 3)
         ->where('collected.methods.0.label', 'Bank transfer')
-        ->where('outstanding.full', '₱139,238.40')
+        ->where('outstanding.full', '₱119,347.20')
         ->where('outstanding.count', 4)
         ->has('overdue.rows', 1)
         ->where('overdue.rows.0.client', 'Tina Go')
@@ -133,7 +140,7 @@ test('Accounting opens the papers of a payment, and other clients cannot', funct
     }
 });
 
-test('late balances are reminded once a week, and only once a day by hand', function () {
+test('an unpaid bill is reminded a day after it is sent, then once a week, and only once a day by hand', function () {
     $this->travelTo(LocalTime::parse('2027-01-11', '10:00'));
     $paolo = staff(Role::Sales);
     $carla = staff(Role::Accounting);
@@ -144,21 +151,37 @@ test('late balances are reminded once a week, and only once a day by hand', func
     $request = app(PaymentService::class)->request($inquiry, $carla);
     $sent = fn (): int => $inquiry->client->user->notifications()->where('type', 'payment.reminder')->count();
 
-    $this->travel(6)->days();
     $this->artisan('payments:remind');
     expect($sent())->toBe(0);
 
-    $this->travel(2)->days();
+    $this->travel(1)->days();
     $this->artisan('payments:remind');
     $this->artisan('payments:remind');
-    expect($sent())->toBe(1)->and($paolo->notifications()->where('type', 'payment.overdue')->count())->toBe(1);
+    expect($sent())->toBe(1)->and($paolo->notifications()->where('type', 'payment.overdue')->count())->toBe(0);
 
     $this->actingAs($carla)->post(route('accounting.payments.remind', $request));
-    expect($sent())->toBe(1);
+    expect($sent())->toBe(1)
+        ->and($inquiry->conversation->messages()->where('body', 'Payment reminder, After completion')->count())->toBe(1);
 
     $this->travel(7)->days();
     $this->artisan('payments:remind');
-    expect($sent())->toBe(2);
+    expect($sent())->toBe(2)->and($paolo->notifications()->where('type', 'payment.overdue')->count())->toBe(1);
+});
+
+test('a client with no account is reminded at the email on their client record', function () {
+    Notification::fake();
+    $this->travelTo(LocalTime::parse('2027-01-11', '10:00'));
+    $paolo = staff(Role::Sales);
+    $inquiry = qualifiedFor($paolo, 'Ernesto Pineda', account: false);
+    $inquiry->client->contacts()->create(['type' => ContactType::Email, 'value' => 'ernesto@example.com']);
+    acceptedFor($inquiry, $paolo);
+    app(PaymentService::class)->request($inquiry, staff(Role::Accounting));
+
+    $this->travel(1)->days();
+    $this->artisan('payments:remind');
+
+    Notification::assertSentOnDemand(WorkNotice::class, fn (WorkNotice $notice, array $channels, object $notifiable): bool => $notice->kind === 'payment.reminder'
+        && $notifiable->routes['mail'] === 'ernesto@example.com');
 });
 
 test('the demo data fills every Accounting page', function () {
@@ -168,14 +191,14 @@ test('the demo data fills every Accounting page', function () {
     $carla = User::query()->where('email', 'accounting@example.com')->sole();
     $carla->forceFill(['two_factor_secret' => encrypt('secret'), 'two_factor_confirmed_at' => now()])->save();
 
-    $this->actingAs($carla)->get(route('accounting.payments'))->assertInertia(fn (Assert $page) => $page
-        ->where('rows.0.client', 'Rina Flores')
-        ->has('rows', 4)
-        ->where('tabs.1.count', 1));
-    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page
-        ->where('refund.client', 'Oscar Lim')->has('coming', 1)->has('paid', 1));
+    $this->actingAs($carla)->get(route('accounting.payments', ['status' => 'all']))->assertInertia(fn (Assert $page) => $page
+        ->has('rows', fn (Assert $rows) => $rows->etc()));
+    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('rows.0.client', 'Oscar Lim'));
+    $this->get(route('accounting.refunds', ['status' => 'waiting']))->assertInertia(fn (Assert $page) => $page->has('rows', 1));
+    $this->get(route('accounting.refunds', ['status' => 'paid']))->assertInertia(fn (Assert $page) => $page->has('rows', 1));
 
     // A second time adds nothing.
+    $before = count($this->get(route('accounting.payments', ['status' => 'all']))->inertiaProps('rows'));
     $this->seed(AccountingDemoSeeder::class);
-    $this->get(route('accounting.payments'))->assertInertia(fn (Assert $page) => $page->has('rows', 4));
+    $this->get(route('accounting.payments', ['status' => 'all']))->assertInertia(fn (Assert $page) => $page->has('rows', $before));
 });

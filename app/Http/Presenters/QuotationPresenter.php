@@ -2,8 +2,8 @@
 
 namespace App\Http\Presenters;
 
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
+use App\Enums\PaymentStepType;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationSource;
 use App\Enums\QuotationState;
@@ -15,6 +15,7 @@ use App\Models\InquiryProject;
 use App\Models\Quotation;
 use App\Models\QuotationFee;
 use App\Models\QuotationItem;
+use App\Models\QuotationPaymentStep;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\Money;
@@ -188,8 +189,11 @@ class QuotationPresenter
             'installation' => $fee(QuotationFeeType::Installation),
             'other_fees' => array_values($quotation->fees->where('type', QuotationFeeType::Other)->map(fn (QuotationFee $row): array => ['description' => (string) $row->description, 'amount' => self::input($row->amount)])->all()),
             'total_value' => self::input($quotation->total),
-            'initial_payment_type' => $quotation->initial_payment_type->value,
-            'initial_payment_value' => self::input($quotation->initial_payment_value),
+            'payment_steps' => array_values($quotation->paymentSteps->map(fn (QuotationPaymentStep $step): array => [
+                'name' => $step->name,
+                'value_type' => $step->value_type->value,
+                'value' => self::input($step->value),
+            ])->all()),
             'valid_days' => (string) $quotation->valid_days,
             'letter_subject' => (string) $quotation->letter_subject,
             'opening_message' => (string) $quotation->opening_message,
@@ -205,13 +209,17 @@ class QuotationPresenter
         return $project->items->map(fn (InquiryItem $item): ?string => $item->product->images->first()?->file->url())->filter()->first();
     }
 
-    /** "50%" or "₱100,000.00" */
+    /** "50%" or "₱100,000.00": what the first step of the payment schedule asks for. Null until it is set. */
     public static function initial(Quotation $quotation): ?string
     {
+        $first = $quotation->paymentSteps->first();
+
         return match (true) {
-            $quotation->initial_payment_value === null => null,
-            $quotation->initial_payment_type === InitialPaymentType::Amount => Money::pesos($quotation->initial_payment_value),
-            default => self::input($quotation->initial_payment_value).'%',
+            $first === null => null,
+            $quotation->paymentSteps->count() === 1 => '100%',
+            $first->value === null => null,
+            $first->value_type === PaymentStepType::Amount => Money::pesos($first->value),
+            default => self::input($first->value).'%',
         };
     }
 
@@ -253,7 +261,7 @@ class QuotationPresenter
     {
         return $inquiry->loadMissing([
             'client', 'statusHistory', 'projects.service', 'projects.application', 'projects.items.product.images.file', 'projects.items.finish', 'projects.items.edgeProfile',
-            ...PaymentLedger::LOAD, 'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
+            ...PaymentLedger::LOAD, 'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.paymentSteps', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
         ]);
     }
 }

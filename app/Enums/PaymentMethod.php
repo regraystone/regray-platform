@@ -57,6 +57,6 @@ enum PaymentMethod: string
      */
     public static function forRefunds(): array
     {
-        return [self::BankTransfer, self::Check];
+        return [self::BankTransfer, self::Check, self::Cash];
     }
 }

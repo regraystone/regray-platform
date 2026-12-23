@@ -16,7 +16,6 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::post('inquiries/{inquiry}/request', [PaymentController::class, 'ask'])->name('payments.ask');
         Route::post('requests/{paymentRequest}/remind', [PaymentController::class, 'remind'])->name('payments.remind');
         Route::post('requests/{paymentRequest}/payments', [PaymentController::class, 'store'])->name('payments.store');
-        Route::post('payments/{payment}/clear', [PaymentController::class, 'clear'])->name('payments.clear');
         Route::post('payments/{payment}/correct', [PaymentController::class, 'correct'])->name('payments.correct');
         Route::post('payments/{payment}/files', [PaymentController::class, 'attach'])->name('payments.attach');
 

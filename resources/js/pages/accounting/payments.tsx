@@ -1,392 +1,230 @@
-import { Head, Link } from '@inertiajs/react';
-import { CircleAlert, Hourglass, Plus, Send, Wallet } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { Figure } from '@/components/staff/figure';
+import { Head, Link, router } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
 import { DueButton } from '@/components/staff/money-parts';
 import { Paging } from '@/components/staff/paging';
-import { PaymentCard } from '@/components/staff/payment-card';
-import { RecordPayment } from '@/components/staff/record-payment';
-import { Select } from '@/components/staff/select';
 import {
-    ActionBar,
     Badge,
     EmptyRow,
-    Field,
     PageHead,
-    Panel,
     StaffButton,
-    TabCount,
-    tabClass,
     thClass,
 } from '@/components/staff/ui';
+import { UpdatePaymentDialog } from '@/components/staff/update-payment-dialog';
 import { cn } from '@/lib/utils';
 import { payments as paymentsPage } from '@/routes/accounting';
 import { show } from '@/routes/accounting/inquiries';
 import type { Option, Paging as PagingData } from '@/types/marketing';
-import type { DueRow, PaymentRow, Tile } from '@/types/payments';
+import type { DueRow } from '@/types/payments';
 
-type Tab = 'needs' | 'waiting' | 'received';
+type Filters = { q: string; status: string; sort: string };
 
 type Props = {
-    tab: Tab;
-    tabs: { value: Tab; label: string; count: number }[];
-    tiles: Tile[];
+    filters: Filters;
+    statuses: Option[];
+    sorts: Option[];
     rows: DueRow[];
-    received: PaymentRow[];
     paging: PagingData;
-    today_received: PaymentRow[];
-    /** What a payment can be recorded for. */
-    choices: DueRow[];
-    /** The inquiry the page was opened for. */
-    record: string | null;
     methods: Option[];
     today: string;
 };
 
-const icons = [Send, Hourglass, CircleAlert, Wallet];
-
+/** Every inquiry whose client approved a quotation: bill each step, and record what is paid in person. */
 export default function Payments({
-    tab,
-    tabs,
-    tiles,
+    filters,
+    statuses,
+    sorts,
     rows,
-    received,
     paging,
-    today_received,
-    choices,
-    record,
     methods,
     today,
 }: Props) {
-    const [reference, setReference] = useState(record);
-    const box = useRef<HTMLDivElement>(null);
-    // The one picked, or else a check that waits, which only needs its date.
-    const chosen =
-        choices.find((row) => row.reference === reference) ??
-        choices.find((row) => row.due?.check) ??
-        choices[0];
+    const [search, setSearch] = useState(filters.q);
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    const openForm = (next?: string) => {
-        if (next) {
-            setReference(next);
-        }
+    useEffect(() => () => clearTimeout(timer.current), []);
 
-        box.current?.scrollIntoView({ behavior: 'smooth' });
-        box.current?.focus({ preventScroll: true });
-    };
-    const action = (row: DueRow, size: 'small' | 'tap') =>
-        row.due?.check ? (
-            <StaffButton
-                variant="outline"
-                size={size}
-                onClick={() => openForm(row.reference)}
-            >
-                Confirm
-            </StaffButton>
-        ) : (
-            row.due && (
-                <DueButton
-                    reference={row.reference}
-                    due={row.due}
-                    size={size}
-                />
-            )
+    const filter = (changes: Partial<Filters>) => {
+        const next = { ...filters, q: search, ...changes };
+
+        router.get(
+            paymentsPage({
+                query: {
+                    ...(next.q ? { q: next.q } : {}),
+                    ...(next.status !== statuses[0]?.value
+                        ? { status: next.status }
+                        : {}),
+                    ...(next.sort !== sorts[0]?.value
+                        ? { sort: next.sort }
+                        : {}),
+                },
+            }).url,
+            {},
+            { preserveState: true, preserveScroll: true, replace: true },
         );
+    };
+
+    const find = (q: string) => {
+        setSearch(q);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => filter({ q }), 300);
+    };
 
     return (
         <>
             <Head title="Payments" />
-            <PageHead
-                title="Payments"
-                action={
-                    <StaffButton onClick={() => openForm()}>
-                        <Plus aria-hidden={true} className="size-4" />
-                        Record payment
-                    </StaffButton>
-                }
-            >
-                Request the initial payment and the balance, and confirm what
-                clients pay in person.
+            <PageHead title="Payments">
+                Bill each step of the payment schedule, and record what clients
+                pay in person.
             </PageHead>
 
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-                {tiles.map((tile, index) => (
-                    <Figure
-                        key={tile.label}
-                        title={tile.label}
-                        icon={icons[index] ?? Wallet}
-                        value={tile.value}
-                    >
-                        {tile.note}
-                    </Figure>
-                ))}
-            </div>
+            <InquiryFilters
+                label="Search payments"
+                allLabel={null}
+                search={search}
+                onSearch={find}
+                status={filters.status}
+                onStatus={(status) =>
+                    filter({ status: status ?? statuses[0]?.value })
+                }
+                statuses={<Options options={statuses} />}
+                sort={filters.sort}
+                sorts={sorts}
+                onSort={(sort) => filter({ sort })}
+            />
 
-            <nav
-                aria-label="Payments"
-                className="-mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:mt-8 lg:gap-1 lg:border-b lg:border-neutral-200 lg:px-0"
+            <div
+                id="payments"
+                className="overflow-hidden rounded-md border border-neutral-200"
             >
-                {tabs.map((row) => (
-                    <Link
-                        key={row.value}
-                        href={paymentsPage({
-                            query:
-                                row.value === 'needs' ? {} : { tab: row.value },
-                        })}
-                        preserveState
-                        preserveScroll
-                        aria-current={row.value === tab ? 'page' : undefined}
-                        className={tabClass(row.value === tab)}
-                    >
-                        {row.label}
-                        <TabCount count={row.count} />
-                    </Link>
-                ))}
-            </nav>
-
-            <div id="payments" className="scroll-mt-20">
-                {tab === 'received' ? (
-                    <ReceivedList payments={received} today={today} />
-                ) : (
-                    <DueList rows={rows} tab={tab} action={action} />
-                )}
-                <Paging paging={paging} list="payments" />
-            </div>
-
-            <div className="flex flex-col gap-6 lg:mt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-                <div
-                    ref={box}
-                    tabIndex={-1}
-                    className="scroll-mt-20 outline-none"
-                >
-                    <Panel
-                        title={
-                            chosen
-                                ? `Record payment for ${chosen.reference}`
-                                : 'Record payment'
-                        }
-                        bodyClassName="flex flex-col gap-5 p-4 lg:p-5"
-                    >
-                        {chosen?.due ? (
-                            <>
-                                <Field id="choice" label="Inquiry">
-                                    <Select
-                                        id="choice"
-                                        value={chosen.reference}
-                                        onChange={(event) =>
-                                            setReference(event.target.value)
-                                        }
-                                    >
-                                        {choices.map((row) => (
-                                            <option
-                                                key={row.reference}
-                                                value={row.reference}
-                                            >
-                                                {row.reference}, {row.client},{' '}
-                                                {row.due?.for},{' '}
-                                                {row.due?.amount}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </Field>
-                                <RecordPayment
-                                    due={chosen.due}
+                <div className="overflow-x-auto">
+                    <table className="w-full min-w-[900px] border-collapse text-sm">
+                        <thead>
+                            <tr className="border-b border-neutral-200 bg-neutral-50">
+                                <th scope="col" className={thClass}>
+                                    Inquiry
+                                </th>
+                                <th scope="col" className={thClass}>
+                                    Step
+                                </th>
+                                <th
+                                    scope="col"
+                                    className={cn(thClass, 'text-right')}
+                                >
+                                    Paid amount
+                                </th>
+                                <th
+                                    scope="col"
+                                    className={cn(thClass, 'text-right')}
+                                >
+                                    Balance
+                                </th>
+                                <th scope="col" className={thClass}>
+                                    Status
+                                </th>
+                                <th scope="col" className={thClass}>
+                                    <span className="sr-only">Actions</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((row) => (
+                                <PaymentRow
+                                    key={row.reference}
+                                    row={row}
                                     methods={methods}
                                     today={today}
                                 />
-                            </>
-                        ) : (
-                            <p className="text-quiet">
-                                No client was asked to pay yet. Send a payment
-                                request first, then record what they pay here.
-                            </p>
-                        )}
-                    </Panel>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
-                <section
-                    aria-labelledby="received-today"
-                    className="flex flex-col gap-3"
-                >
-                    <h2
-                        id="received-today"
-                        className="text-lg font-semibold tracking-[-0.02em]"
-                    >
-                        Received today
-                    </h2>
-                    {today_received.length === 0 && (
-                        <div className="rounded-md border border-neutral-200">
-                            <EmptyRow>Nothing yet.</EmptyRow>
-                        </div>
-                    )}
-                    {today_received.map((payment) => (
-                        <PaymentCard
-                            key={payment.id}
-                            payment={payment}
-                            today={today}
-                            named
-                        />
-                    ))}
-                </section>
+                {rows.length === 0 && (
+                    <EmptyRow>
+                        {filters.q
+                            ? 'No payment matches. Try another search or status.'
+                            : 'Nothing here. Inquiries show once the client approves a quotation.'}
+                    </EmptyRow>
+                )}
+                <Paging paging={paging} list="payments" />
             </div>
-
-            <ActionBar>
-                <StaffButton size="bar" onClick={() => openForm()}>
-                    <Plus aria-hidden={true} className="size-4" />
-                    Record payment
-                </StaffButton>
-            </ActionBar>
         </>
     );
 }
 
-/** Who has to pay: a table, or cards on a phone. */
-function DueList({
-    rows,
-    tab,
-    action,
-}: {
-    rows: DueRow[];
-    tab: Tab;
-    action: (row: DueRow, size: 'small' | 'tap') => React.ReactNode;
-}) {
-    if (rows.length === 0) {
-        return (
-            <div className="rounded-md border border-neutral-200 lg:mt-4">
-                <EmptyRow>
-                    {tab === 'needs'
-                        ? 'Nothing needs you now. An inquiry shows here once its client approves the quotation.'
-                        : 'No client has a payment to make.'}
-                </EmptyRow>
-            </div>
-        );
-    }
-
-    const status = (row: DueRow) => (
-        <>
-            {row.due?.is_late ? (
-                <Badge label="Overdue" tone="rose" />
-            ) : (
-                row.status && <Badge {...row.status} />
-            )}
-            <span className="mt-1 block text-[13px] text-quiet">
-                {row.due?.note}
-            </span>
-        </>
-    );
-
-    return (
-        <>
-            <table className="mt-3 hidden w-full table-fixed border-collapse lg:table">
-                <thead>
-                    <tr className="border-b border-neutral-200">
-                        <th scope="col" className={cn(thClass, 'w-[26%]')}>
-                            Inquiry
-                        </th>
-                        <th scope="col" className={cn(thClass, 'w-[13%]')}>
-                            For
-                        </th>
-                        <th
-                            scope="col"
-                            className={cn(thClass, 'w-[14%] text-right')}
-                        >
-                            Amount
-                        </th>
-                        <th
-                            scope="col"
-                            className={cn(thClass, 'w-[14%] text-right')}
-                        >
-                            Inquiry total
-                        </th>
-                        <th scope="col" className={thClass}>
-                            Status
-                        </th>
-                        <th scope="col" className={cn(thClass, 'w-[16%]')}>
-                            <span className="sr-only">What you can do</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200 border-b border-neutral-200">
-                    {rows.map((row) => (
-                        <tr key={row.reference}>
-                            <td className="p-3">
-                                <Link
-                                    href={show(row.reference)}
-                                    className="block truncate font-semibold hover:underline"
-                                >
-                                    {row.reference}, {row.client}
-                                </Link>
-                                <p className="truncate text-[13px] text-quiet">
-                                    {row.title}
-                                </p>
-                            </td>
-                            <td className="p-3">{row.due?.for}</td>
-                            <td className="p-3 text-right font-semibold">
-                                {row.due?.amount}
-                            </td>
-                            <td className="p-3 text-right">{row.total}</td>
-                            <td className="p-3">{status(row)}</td>
-                            <td className="p-3 text-right">
-                                {action(row, 'small')}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-            <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 lg:hidden">
-                {rows.map((row) => (
-                    <li key={row.reference} className="p-4">
-                        <div className="flex items-start justify-between gap-3">
-                            <Link
-                                href={show(row.reference)}
-                                className="min-w-0"
-                            >
-                                <span className="block font-semibold">
-                                    {row.reference}, {row.client}
-                                </span>
-                                <span className="block text-[13px] text-quiet">
-                                    {row.due?.for} of {row.total}
-                                </span>
-                            </Link>
-                            <strong className="shrink-0 font-semibold">
-                                {row.due?.amount}
-                            </strong>
-                        </div>
-                        <div className="mt-3 flex items-center justify-between gap-3">
-                            <div>{status(row)}</div>
-                            {action(row, 'tap')}
-                        </div>
-                    </li>
-                ))}
-            </ul>
-        </>
-    );
-}
-
-function ReceivedList({
-    payments,
+function PaymentRow({
+    row,
+    methods,
     today,
 }: {
-    payments: PaymentRow[];
+    row: DueRow;
+    methods: Option[];
     today: string;
 }) {
-    return payments.length === 0 ? (
-        <div className="rounded-md border border-neutral-200 lg:mt-4">
-            <EmptyRow>No payments received yet.</EmptyRow>
-        </div>
-    ) : (
-        <div className="grid gap-4 lg:mt-4 lg:grid-cols-2 lg:items-start">
-            {payments.map((payment) => (
-                <PaymentCard
-                    key={payment.id}
-                    payment={payment}
-                    today={today}
-                    named
-                />
-            ))}
-        </div>
+    const [isOpen, setIsOpen] = useState(false);
+    const { due } = row;
+    const cell = 'px-3 py-3.5 align-top';
+
+    return (
+        <tr className="border-b border-neutral-200 last:border-b-0">
+            <td className={cell}>
+                <Link
+                    href={show(row.reference, { query: { tab: 'payments' } })}
+                    className="block font-semibold hover:underline"
+                >
+                    {row.reference}, {row.client}
+                </Link>
+                <span className="text-[13px] text-quiet">{row.title}</span>
+            </td>
+            <td className={cell}>
+                {due ? (
+                    <>
+                        {due.step.position} of {due.step.count}, {due.step.name}
+                        <span className="block text-[13px] text-quiet">
+                            {[due.step.share, due.amount]
+                                .filter(Boolean)
+                                .join(', ')}
+                        </span>
+                    </>
+                ) : (
+                    <span className="text-quiet">Nothing left to bill</span>
+                )}
+            </td>
+            <td className={cn(cell, 'text-right font-semibold')}>{row.paid}</td>
+            <td className={cn(cell, 'text-right')}>{row.balance}</td>
+            <td className={cell}>
+                {row.status && <Badge {...row.status} />}
+                {due && (
+                    <span className="mt-1 block text-[13px] text-quiet">
+                        {due.note}
+                    </span>
+                )}
+            </td>
+            <td className={cn(cell, 'text-right whitespace-nowrap')}>
+                {due && (
+                    <span className="inline-flex gap-2">
+                        <DueButton due={due} />
+                        <UpdatePaymentDialog
+                            reference={row.reference}
+                            client={row.client}
+                            status={row.status}
+                            due={due}
+                            methods={methods}
+                            today={today}
+                            open={isOpen}
+                            onOpenChange={setIsOpen}
+                            trigger={
+                                <StaffButton
+                                    size="small"
+                                    variant={due.request ? 'outline' : 'solid'}
+                                >
+                                    Update payment
+                                </StaffButton>
+                            }
+                        />
+                    </span>
+                )}
+            </td>
+        </tr>
     );
 }
-
-Payments.layout = {
-    breadcrumbs: [{ title: 'Payments', href: paymentsPage() }],
-};

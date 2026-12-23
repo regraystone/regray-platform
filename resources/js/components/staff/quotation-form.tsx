@@ -3,6 +3,7 @@ import { ChevronDown, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/staff/confirm-dialog';
 import { Details } from '@/components/staff/details';
+import { PaymentSchedule } from '@/components/staff/payment-schedule';
 import { QuotationDrawings } from '@/components/staff/quotation-drawings';
 import { QuotationProject } from '@/components/staff/quotation-project';
 import {
@@ -35,10 +36,6 @@ export function QuotationForm({
     const { reference, revision } = quotation;
     const [isConfirming, setIsConfirming] = useState(false);
     const submitting = useRef(false);
-    const [isFull, setIsFull] = useState(
-        quotation.initial_payment_type === 'percent' &&
-            quotation.initial_payment_value === '100',
-    );
     const form = useForm({
         source: (quotation.source === 'upload' ? 'upload' : 'form') as
             | 'form'
@@ -53,8 +50,7 @@ export function QuotationForm({
         delivery: quotation.delivery,
         installation: quotation.installation,
         other_fees: quotation.other_fees,
-        initial_payment_type: quotation.initial_payment_type,
-        initial_payment_value: quotation.initial_payment_value,
+        payment_steps: quotation.payment_steps,
         valid_days: quotation.valid_days,
         letter_subject: quotation.letter_subject,
         opening_message: quotation.opening_message,
@@ -74,10 +70,7 @@ export function QuotationForm({
         ],
         vatRate: quotation.vat_rate,
         uploadedTotal: isUpload ? data.total : null,
-        initial: {
-            type: data.initial_payment_type,
-            value: data.initial_payment_value,
-        },
+        steps: data.payment_steps,
     });
 
     form.transform((values) => ({
@@ -122,13 +115,7 @@ export function QuotationForm({
     const hasErrors = Object.keys(errors).length > 0;
 
     const money = (
-        name:
-            | 'discount'
-            | 'delivery'
-            | 'installation'
-            | 'valid_days'
-            | 'initial_payment_value'
-            | 'total',
+        name: 'discount' | 'delivery' | 'installation' | 'valid_days' | 'total',
         label: string,
         { step = '0.01', hint }: { step?: string; hint?: string } = {},
     ) => (
@@ -148,84 +135,6 @@ export function QuotationForm({
                 className={inputClass}
             />
         </Field>
-    );
-
-    const terms = (
-        <Panel
-            title="Payment terms"
-            bodyClassName="flex flex-col gap-4 p-4 lg:p-5"
-        >
-            <div
-                role="group"
-                aria-label="The initial payment is"
-                className="flex gap-2"
-            >
-                {(
-                    [
-                        ['percent', 'Percent'],
-                        ['amount', 'Amount'],
-                        ['full', 'Full'],
-                    ] as const
-                ).map(([type, label]) => {
-                    const active =
-                        type === 'full'
-                            ? isFull
-                            : !isFull && data.initial_payment_type === type;
-
-                    return (
-                        <button
-                            key={type}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => {
-                                setIsFull(type === 'full');
-                                form.clearErrors('initial_payment_value');
-                                setData((current) => ({
-                                    ...current,
-                                    initial_payment_type:
-                                        type === 'amount'
-                                            ? 'amount'
-                                            : 'percent',
-                                    initial_payment_value:
-                                        type === 'full'
-                                            ? '100'
-                                            : active
-                                              ? current.initial_payment_value
-                                              : '',
-                                }));
-                            }}
-                            className={staffButton({
-                                variant: active ? 'solid' : 'outline',
-                                size: 'small',
-                                className: 'max-lg:min-h-11',
-                            })}
-                        >
-                            {label}
-                        </button>
-                    );
-                })}
-            </div>
-            {!isFull &&
-                money(
-                    'initial_payment_value',
-                    data.initial_payment_type === 'percent'
-                        ? 'Initial payment (%)'
-                        : 'Initial payment (₱)',
-                    {
-                        hint: 'Set for this quotation only. The rest is due after completion.',
-                    },
-                )}
-            {isFull && <FieldError message={errors.initial_payment_value} />}
-            <Details
-                rows={[
-                    [
-                        isFull ? 'Full payment' : 'Initial payment',
-                        pesos(totals.initial),
-                    ],
-                    ['Balance', pesos(totals.balance)],
-                ]}
-            />
-        </Panel>
     );
 
     return (
@@ -358,6 +267,21 @@ export function QuotationForm({
                         editable
                     />
 
+                    <PaymentSchedule
+                        steps={data.payment_steps}
+                        amounts={totals.steps}
+                        total={totals.total}
+                        errors={errors}
+                        onChange={(steps) => {
+                            form.clearErrors(
+                                ...(Object.keys(errors).filter((name) =>
+                                    name.startsWith('payment_steps'),
+                                ) as (keyof typeof form.errors)[]),
+                            );
+                            setData('payment_steps', steps);
+                        }}
+                    />
+
                     {!isUpload && (
                         <LetterPanel
                             subject={data.letter_subject}
@@ -417,7 +341,6 @@ export function QuotationForm({
                             />
                         </Panel>
                     )}
-                    {terms}
                     <section
                         aria-labelledby="send-title"
                         className="flex flex-col gap-3 rounded-md border-2 border-neutral-900 p-4 lg:p-5"

@@ -82,7 +82,6 @@ class RefundService
             $inquiry->status === InquiryStatus::ForRefund => 'A refund was already requested for this inquiry.',
             $inquiry->status === InquiryStatus::Completed => 'This inquiry is completed, so it can no longer be cancelled.',
             $ledger->refundable() <= 0 => 'The client has not paid anything that can go back.',
-            $ledger->clearing !== null => 'A check for this inquiry is still clearing. Accounting confirms or corrects it first.',
             $inquiry->latestQuotation()?->state() === QuotationState::Waiting => "{$inquiry->latestQuotation()->name()} is waiting for the owner. Withdraw it first.",
             default => null,
         };

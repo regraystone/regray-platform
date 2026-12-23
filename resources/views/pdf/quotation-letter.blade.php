@@ -1,12 +1,13 @@
 @php
-    use App\Enums\InitialPaymentType;
+    use App\Enums\PaymentStepType;
     use App\Enums\QuotationFeeType;
     use App\Support\Money;
     use App\Support\QuotationTotals;
 
     $number = fn (string $value): string => rtrim(rtrim($value, '0'), '.');
-    $percent = $quotation->initial_payment_type === InitialPaymentType::Percent;
-    $isFull = $totals->balance === 0;
+    $steps = $quotation->paymentSteps->values();
+    $isSet = $steps->isNotEmpty() && ($steps->count() === 1 || $steps->first()->value !== null);
+    $share = fn (int $amount): string => $totals->total === 0 ? '0' : $number(number_format($amount * 100 / $totals->total, 2, '.', ''));
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -129,21 +130,25 @@
     {{-- Payment scheme --}}
     <div style="page-break-inside: avoid">
         <h2>Payment scheme</h2>
-        @if ($quotation->initial_payment_value === null)
+        @if (! $isSet)
             <p>The payment terms are not entered yet.</p>
         @else
-            <table class="sums">
-                <tr>
-                    <td>{{ $isFull ? 'Full payment' : 'Initial payment'.($percent ? ', '.$number($quotation->initial_payment_value).'%' : '') }}<br><span class="quiet">Settled before the work starts.</span></td>
-                    <td class="right strong">{{ Money::pesos(Money::decimal($totals->initial)) }}</td>
-                </tr>
-                @unless ($isFull)
-                    <tr>
-                        <td>Balance<br><span class="quiet">Settled upon completion.</span></td>
-                        <td class="right strong">{{ Money::pesos(Money::decimal($totals->balance)) }}</td>
-                    </tr>
-                @endunless
-            </table>
+            <p>
+                @foreach ($steps as $index => $step)
+                    @php
+                        $amount = $totals->steps[$index] ?? 0;
+                    @endphp
+                    @if ($steps->count() === 1)
+                        Full payment upon approval of this quotation, {{ Money::pesos(Money::decimal($amount)) }}.
+                    @elseif ($index === 0)
+                        {{ $step->value_type === PaymentStepType::Percent ? $number($step->value).'% '.lcfirst($step->name) : $step->name }} upon approval of this quotation, {{ Money::pesos(Money::decimal($amount)) }}.<br>
+                    @elseif ($loop->last)
+                        The remaining {{ $share($amount) }}% {{ lcfirst($step->name) }}, {{ Money::pesos(Money::decimal($amount)) }}.
+                    @else
+                        {{ $step->value_type === PaymentStepType::Percent ? $number($step->value).'% '.lcfirst($step->name) : $step->name }}, {{ Money::pesos(Money::decimal($amount)) }}.<br>
+                    @endif
+                @endforeach
+            </p>
             @if ($change)
                 <p style="margin-top: 8pt">
                     We have received {{ Money::signed($change['paid']) }} from you.

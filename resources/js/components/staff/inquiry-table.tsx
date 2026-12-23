@@ -23,6 +23,8 @@ export function InquiryFilters({
     sort,
     sorts,
     onSort,
+    label = 'Search inquiries',
+    allLabel = 'All open',
 }: {
     search: string;
     onSearch: (q: string) => void;
@@ -33,6 +35,10 @@ export function InquiryFilters({
     sort: string;
     sorts: Option[];
     onSort: (sort: string) => void;
+    /** What the search box is for. */
+    label?: string;
+    /** The first status, for none picked. Null when every status is listed. */
+    allLabel?: string | null;
 }) {
     return (
         <div className="flex flex-col gap-3 lg:-mt-2 lg:mb-4 lg:flex-row lg:items-center lg:justify-between">
@@ -44,8 +50,8 @@ export function InquiryFilters({
                 <input
                     type="search"
                     value={search}
-                    placeholder="Search inquiries"
-                    aria-label="Search inquiries"
+                    placeholder={label}
+                    aria-label={label}
                     onChange={(event) => onSearch(event.target.value)}
                     className={cn(inputClass, 'pl-10')}
                 />
@@ -66,7 +72,9 @@ export function InquiryFilters({
                                 onStatus(event.target.value || null)
                             }
                         >
-                            <option value="">All open</option>
+                            {allLabel !== null && (
+                                <option value="">{allLabel}</option>
+                            )}
                             {statuses}
                         </Select>
                     </div>

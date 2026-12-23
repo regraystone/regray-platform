@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Regray team chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+.lbl{margin:0;text-align:center;font-size:11px;line-height:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0a0a0a}
+.lbl span{color:#6b6b6b;font-weight:600}
+.box{display:flex;overflow:hidden;border:1px solid #e5e5e5;border-radius:6px;background:#f5f5f5}
+.badge{display:inline-block;border:1px solid;border-radius:6px;padding:3px 8px;font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 11px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;min-height:36px;padding:6px 12px;cursor:pointer}
+.solid{background:#171717;border-color:#171717;color:#fafafa}
+.why{margin:0;border-radius:6px;background:#fff;border:1px solid #e5e5e5;padding:8px 12px;font-size:13px}
+</style>
+</helmet>
+<div style="width: 760px; min-height: 2761px; box-sizing: border-box; padding: 32px 60px; background: #ffffff; font-family: 'Hanken Grotesk', sans-serif; font-size: 14px; line-height: 1.45; color: #0a0a0a; display: flex; flex-direction: column; gap: 20px">
+<div style="border-bottom: 1px solid #e5e5e5; padding-bottom: 14px">
+<h1 style="margin: 0; font-family: Lexend, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.03em">Regray team chat</h1>
+<p style="margin: 2px 0 0; font-size: 13px; color: #525252">One chat per client with Marketing, before an inquiry has its own group chat. Client view; staff see the same cards without the client's buttons.</p>
+</div>
+<sc-for list="{{items}}" as="c" hint-placeholder-count="6">
+<sc-if value="{{c.isLine}}" hint-placeholder-val="{{false}}"><p style="margin: 0; text-align: center; font-size: 13px; color: #6b6b6b">{{c.text}}</p></sc-if>
+<sc-if value="{{c.isStatus}}" hint-placeholder-val="{{false}}">
+<section aria-label="{{c.label}}" style="display: flex; flex-direction: column; gap: 8px">
+<p class="lbl">{{c.label}} <span>· {{c.time}}</span></p>
+<div style="border: 1px solid #e5e5e5; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<sc-if value="{{c.hasFrom}}" hint-placeholder-val="{{true}}"><span class="badge" style="{{c.fromB.style}}; opacity: .7">{{c.fromB.label}}</span><svg aria-label="to" role="img" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#525252" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></sc-if>
+<span class="badge" style="{{c.toB.style}}">{{c.toB.label}}</span>
+<span style="font-size: 13px; color: #525252">{{c.text}}</span>
+</div>
+<sc-if value="{{c.hasReason}}" hint-placeholder-val="{{false}}"><p class="why"><b>Reason:</b> {{c.reason}}</p></sc-if>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{c.isCard}}" hint-placeholder-val="{{true}}">
+<section aria-label="{{c.label}}" style="display: flex; flex-direction: column; gap: 8px">
+<p class="lbl">{{c.label}} <span>· {{c.time}}</span></p>
+<div class="box">
+<div style="width: 120px; flex-shrink: 0; display: grid; place-items: center; background: #e5e5e5"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{c.icon}}"></path></svg></div>
+<div style="min-width: 0; flex: 1; padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+<div><p style="margin: 0; font-weight: 600">{{c.title}}</p><p style="margin: 0; font-size: 13px; color: #525252">{{c.text}}</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{c.badges}}" as="b" hint-placeholder-count="1"><span class="badge" style="{{b.style}}">{{b.label}}</span></sc-for></div>
+<sc-if value="{{c.hasReason}}" hint-placeholder-val="{{false}}"><p class="why" style="align-self: stretch"><b>Reason:</b> {{c.reason}}</p></sc-if>
+<sc-if value="{{c.hasFile}}" hint-placeholder-val="{{false}}"><div style="display: flex; gap: 8px"><button type="button" class="btn">{{c.file}}</button><button type="button" class="btn">Download</button></div></sc-if>
+<sc-if value="{{c.hasActions}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px"><sc-for list="{{c.actions}}" as="a" hint-placeholder-count="2"><button type="button" class="{{a.cls}}">{{a.label}}</button></sc-for></div></sc-if>
+</div>
+</div>
+</section>
+</sc-if>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":2761}}'>
+class Component extends DCLogic {
+renderVals() {
+return { items: [{"kind": "card", "label": "Inquiry sent", "time": "Dec 2, 10:14 AM", "icon": "M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8.5 11h7 M8.5 15h5", "title": "INQ-1042, Kitchen countertop and 1 more", "text": "Makati City site, target date Mar 15, 2027. 2 projects.", "badges": [{"label": "Pending", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}], "actions": [{"label": "View inquiry", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Inquiry updated", "time": "Dec 3, 4:02 PM", "icon": "M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8.5 11h7 M8.5 15h5", "title": "INQ-1042, Kitchen countertop and 2 more", "text": "Changed by Marco Reyes: site address, target date and a new project.", "badges": [{"label": "Pending", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}], "actions": [{"label": "View inquiry", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Inquiry cancelled", "time": "Dec 5, 9:30 AM", "icon": "M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8.5 11h7 M8.5 15h5", "title": "INQ-1042, Kitchen countertop and 2 more", "text": "Cancelled by Marco Reyes.", "badges": [{"label": "Cancelled", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}], "reason": "We found a supplier closer to the site.", "isLine": false, "isStatus": false, "isCard": true, "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Inquiry closed", "time": "Dec 6, 11:00 AM", "icon": "M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8.5 11h7 M8.5 15h5", "title": "INQ-1043, Bar top", "text": "Closed by Regray. You can send a new inquiry anytime.", "badges": [{"label": "Cancelled", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Showroom visit booked", "time": "Dec 7, 8:45 AM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 9, 2027, 2:00 PM to 3:00 PM", "text": "Regray showroom. Waiting for Regray to confirm.", "badges": [{"label": "Pending", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}], "actions": [{"label": "Change", "cls": "btn"}, {"label": "Cancel visit", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Showroom visit confirmed", "time": "Dec 7, 1:20 PM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 9, 2027, 2:00 PM to 3:00 PM", "text": "Paolo Santiago will meet you at the showroom.", "badges": [{"label": "Confirmed", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "actions": [{"label": "Change", "cls": "btn"}, {"label": "Cancel visit", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Showroom visit changed", "time": "Dec 8, 10:05 AM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 16, 2027, 10:00 AM to 11:00 AM", "text": "Moved by Marco Reyes from Jan 9, 2:00 PM. Waiting for Regray to confirm again.", "badges": [{"label": "Pending", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}], "reason": "Out of town on the 9th.", "actions": [{"label": "Change", "cls": "btn"}, {"label": "Cancel visit", "cls": "btn"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": true, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Showroom visit attended", "time": "Jan 16, 11:10 AM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 16, 2027, 10:00 AM to 11:00 AM", "text": "Marked by Paolo Santiago.", "badges": [{"label": "Attended", "style": "color:#047857;border-color:#a7f3d0;background:#ecfdf5"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Showroom visit cancelled", "time": "Dec 9, 3:40 PM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 16, 2027, 10:00 AM to 11:00 AM", "text": "Cancelled by Marco Reyes.", "badges": [{"label": "Cancelled", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}], "reason": "Not available that week.", "isLine": false, "isStatus": false, "isCard": true, "hasReason": true, "hasActions": false, "hasFile": false, "actions": []}, {"kind": "card", "label": "Showroom visit missed", "time": "Jan 16, 11:30 AM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 16, 2027, 10:00 AM to 11:00 AM", "text": "Marked as not attended by Paolo Santiago.", "badges": [{"label": "Cancelled", "style": "color:#be123c;border-color:#fecdd3;background:#fff1f2"}], "actions": [{"label": "Book again", "cls": "btn solid"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}, {"kind": "card", "label": "Showroom visit expired", "time": "Jan 16, 10:00 AM", "icon": "M3 9l2-5h14l2 5 M4 9v11h16V9 M9.5 20v-6h5v6", "title": "Sat, Jan 16, 2027, 10:00 AM to 11:00 AM", "text": "The time passed before Regray confirmed it.", "badges": [{"label": "Expired", "style": "color:#404040;border-color:#e5e5e5;background:#fafafa"}], "actions": [{"label": "Book again", "cls": "btn solid"}], "isLine": false, "isStatus": false, "isCard": true, "hasReason": false, "hasActions": true, "hasFile": false}] };
+}
+}
+</script>
+</body>
+</html>

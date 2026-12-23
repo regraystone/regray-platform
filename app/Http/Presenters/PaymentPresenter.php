@@ -2,22 +2,24 @@
 
 namespace App\Http\Presenters;
 
-use App\Enums\InitialPaymentType;
 use App\Enums\InquiryStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentRequestType;
+use App\Enums\PaymentStepType;
 use App\Enums\RefundDecision;
 use App\Enums\RefundType;
 use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
+use App\Models\QuotationPaymentStep;
 use App\Models\Refund;
 use App\Models\RefundPayment;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\PaymentLedger;
+use App\Support\QuotationTotals;
 use App\Support\RefundPlan;
 
 /** Money as the staff pages show it. */
@@ -25,7 +27,7 @@ class PaymentPresenter
 {
     /** What money() reads besides PaymentLedger::LOAD. */
     public const array MORE = [
-        'paymentRequests.billingFile', 'paymentRequests.payments.receipt', 'paymentRequests.payments.invoice', 'paymentRequests.payments.recordedBy',
+        'paymentRequests.billingFile', 'quotations.createdBy', 'paymentRequests.payments.receipt', 'paymentRequests.payments.invoice', 'paymentRequests.payments.recordedBy',
         'refunds.requestedBy', 'refunds.decidedBy', 'refunds.payments.proof', 'refunds.payments.payment.checkout',
     ];
 
@@ -64,64 +66,124 @@ class PaymentPresenter
             // Nothing is owed any more once it is cancelled.
             'balance' => in_array($inquiry->status, [InquiryStatus::Cancelled, InquiryStatus::ForRefund], true) ? null : Money::signed($ledger->balance()),
             'due' => self::due($ledger),
+            'steps' => self::steps($inquiry, $ledger),
+            'schedule_by' => 'Set by '.($ledger->quotation->createdBy->name ?? 'Sales')." on {$ledger->quotation->name()}",
             'payments' => array_values($payments->map(fn (Payment $payment): array => self::payment($payment, $inquiry, $corrected->contains($payment->id)))->all()),
             'refunds' => array_values($inquiry->refunds->sortByDesc('id')->map(fn (Refund $refund): array => self::refund($refund))->all()),
         ];
     }
 
     /**
-     * What the client has to pay now, and what Accounting can do about it.
+     * What the client has to pay now, and what Accounting can do about it:
+     * send the next step's bill, or record what was paid on the open one.
      *
      * @return array<string, mixed>|null
      */
     public static function due(PaymentLedger $ledger): ?array
     {
         $due = $ledger->due();
-        $clearing = $ledger->clearing;
 
-        if ($due === null && $clearing === null) {
+        if ($due === null) {
             return null;
         }
 
         $request = $ledger->request;
-        $late = $request?->daysLate() ?? 0;
         $statement = $request?->billingFile;
+        $after = $ledger->balance() - $due['amount'];
+        $next = $after <= 0 || $ledger->quotation === null ? null : $ledger->quotation->paymentSteps->first(fn (QuotationPaymentStep $row): bool => $row->position > ($due['step']->position ?? 0));
 
         return [
-            'label' => $due === null ? 'Check' : $due['type']->label(),
-            'for' => $due === null ? 'Check' : self::for($ledger, $due['type']),
-            'amount' => Money::signed($due === null ? Money::centavos($clearing->amount) : $due['amount']),
+            'label' => $request?->name() ?? ($due['type'] === PaymentRequestType::AddedInitial ? 'Added initial payment' : ($due['step']->name ?? 'Payment')),
+            'step' => self::stepOf($ledger, $due['step'], $due['type']),
+            'amount' => Money::signed($due['amount']),
+            'everything' => Money::signed($ledger->balance()),
+            'received' => Money::signed($ledger->net()),
+            'after' => $next === null ? null : 'After this, '.Money::signed($after).' is left, for step '.$next->position.', '.$next->name.'.',
             'note' => self::note($ledger),
-            'is_late' => $late > 0,
+            'is_late' => ($request?->daysLate() ?? 0) > 0,
+            'billed' => $request === null ? null : LocalTime::shortDay($request->created_at),
             'statement' => $statement === null ? null : PrivateFiles::present($statement),
-            'can_send' => $request === null && $clearing === null,
-            'can_remind' => $request !== null && $clearing === null
+            'can_send' => $request === null,
+            'can_remind' => $request !== null
                 && ($request->reminded_at === null || ! LocalTime::from($request->reminded_at)->isSameDay(LocalTime::now())),
             'reminded' => $request?->reminded_at === null ? null : LocalTime::since($request->reminded_at),
-            'request' => $request === null || $clearing !== null ? null : [
+            'request' => $request === null ? null : [
                 'id' => $request->id,
-                'amounts' => array_map(fn (int $amount): array => [
-                    'value' => Money::decimal($amount),
-                    'label' => Money::signed($amount).($amount === $due['amount'] ? ', '.lcfirst($request->type->label()) : ', everything that is left'),
-                ], $ledger->payable()),
+                'amount' => Money::decimal($due['amount']),
+                'everything' => Money::decimal($ledger->balance()),
             ],
-            'check' => $clearing === null ? null : self::check($clearing),
         ];
     }
 
-    /** "Initial, 30%" or "Balance" */
-    public static function for(PaymentLedger $ledger, PaymentRequestType $type): string
+    /**
+     * The step and its place in the schedule: "2 of 3, Upon delivery (30%)".
+     *
+     * @return array{position: int, count: int, name: string, share: string|null}
+     */
+    private static function stepOf(PaymentLedger $ledger, ?QuotationPaymentStep $step, PaymentRequestType $type): array
+    {
+        $count = $ledger->quotation?->paymentSteps->count() ?? 1;
+
+        return [
+            'position' => $step->position ?? 1,
+            'count' => $count,
+            'name' => $type === PaymentRequestType::AddedInitial ? 'Added initial payment' : ($step->name ?? 'Payment'),
+            'share' => match (true) {
+                $step === null, $type === PaymentRequestType::AddedInitial => null,
+                $step->position === $count => 'What is left',
+                $step->value_type === PaymentStepType::Percent => QuotationPresenter::input($step->value).'%',
+                default => Money::pesos((string) $step->value),
+            },
+        ];
+    }
+
+    /**
+     * The payment schedule, with how far each step is: paid, billed and
+     * waiting, or not billed yet.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function steps(Inquiry $inquiry, PaymentLedger $ledger): array
     {
         $quotation = $ledger->quotation;
-        $percent = $quotation?->initial_payment_type === InitialPaymentType::Percent && $quotation->initial_payment_value !== null
-            ? ', '.rtrim(rtrim($quotation->initial_payment_value, '0'), '.').'%'
-            : '';
 
-        return match ($type) {
-            PaymentRequestType::Initial => "Initial{$percent}",
-            PaymentRequestType::AddedInitial => 'Added initial',
-            PaymentRequestType::Balance => 'Balance',
-        };
+        if ($quotation === null) {
+            return [];
+        }
+
+        $amounts = QuotationTotals::stepsOf($quotation, $ledger->total);
+        $last = $quotation->paymentSteps->count() - 1;
+        $requests = $inquiry->paymentRequests->filter(fn (PaymentRequest $request): bool => $request->cancelled_at === null && $request->paymentStep !== null);
+
+        return array_values($quotation->paymentSteps->values()->map(function (QuotationPaymentStep $step, int $index) use ($ledger, $amounts, $last, $requests): array {
+            $request = $requests->last(fn (PaymentRequest $request): bool => $request->paymentStep?->position === $step->position);
+            $isPaid = $request !== null && $request->isNot($ledger->request);
+            $paid = $request?->payments->filter(fn (Payment $payment): bool => $ledger->payments->contains($payment))->last();
+
+            return [
+                'name' => "{$step->position}. {$step->name}",
+                'share' => match (true) {
+                    $last === 0 => 'Full payment',
+                    $index === $last => 'What is left',
+                    $step->value_type === PaymentStepType::Percent => QuotationPresenter::input($step->value).'% of the total',
+                    default => 'A fixed amount',
+                },
+                'amount' => Money::signed($amounts[$index] ?? 0),
+                'state' => match (true) {
+                    $isPaid => ['label' => 'Paid', 'tone' => 'green'],
+                    $request !== null => ['label' => 'Awaiting', 'tone' => 'amber'],
+                    default => ['label' => 'Not billed', 'tone' => 'slate'],
+                },
+                'note' => match (true) {
+                    $paid !== null && $isPaid => ($paid->received_at === null ? '' : LocalTime::shortDay($paid->received_at).', ').lcfirst($paid->howPaid()),
+                    $request !== null && ! $isPaid => 'Billed '.LocalTime::since($request->created_at),
+                    default => null,
+                },
+                'is_current' => $request !== null && ! $isPaid,
+                'statement' => $request?->billingFile === null ? null : PrivateFiles::present($request->billingFile),
+                'sent' => $request === null ? null : 'Sent '.LocalTime::shortDay($request->created_at),
+            ];
+        })->all());
     }
 
     /** @return array<string, mixed> */
@@ -135,7 +197,7 @@ class PaymentPresenter
             'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
             'amount' => Money::pesos($payment->amount),
-            'for' => $payment->request->type->label(),
+            'for' => $payment->request->name(),
             'how' => $payment->howPaid(),
             'number' => $payment->reference_number,
             'received' => $payment->received_at === null ? null : LocalTime::shortDay($payment->received_at),
@@ -147,7 +209,6 @@ class PaymentPresenter
             'state' => match (true) {
                 $isCorrected => ['label' => 'Corrected', 'tone' => 'slate'],
                 $isNothing => ['label' => 'Not received', 'tone' => 'rose'],
-                $payment->confirmed_at === null => ['label' => 'Clearing', 'tone' => 'amber'],
                 default => ['label' => 'Received', 'tone' => 'green'],
             },
             'is_correction' => $payment->corrects_payment_id !== null,
@@ -212,10 +273,13 @@ class PaymentPresenter
             'title' => $inquiry->title(),
             'left' => Money::signed($refund->left()),
             'online' => array_map(fn (array $part): array => [
-                'how' => $part['payment']->howPaid(),
+                'how' => $part['payment']->howPaid().($part['payment']->received_at === null ? '' : ', paid '.LocalTime::shortDay($part['payment']->received_at)),
+                'paid' => trim(($inquiry->paymentRequests->firstWhere('id', $part['payment']->payment_request_id)?->name() ?? '').', '.Money::pesos($part['payment']->amount).' online', ', '),
                 'amount' => Money::signed($part['amount']),
                 'refused' => $part['refused'],
             ], $plan->online),
+            'paid' => Money::pesos(Money::decimal(PaymentLedger::of($inquiry)->received)),
+            'is_cancellation' => $refund->type === RefundType::Cancellation,
             'online_total' => $plan->online === [] ? null : Money::signed(RefundPlan::sum($plan->online)),
             'by_hand' => $byHand === [] ? null : Money::signed(RefundPlan::sum($byHand)),
         ];
@@ -245,32 +309,18 @@ class PaymentPresenter
         ];
     }
 
-    /** @return array<string, mixed> */
-    private static function check(Payment $payment): array
-    {
-        return [
-            'id' => $payment->id,
-            'amount' => Money::pesos($payment->amount),
-            'number' => $payment->reference_number,
-            'received' => $payment->received_at === null ? null : LocalTime::shortDay($payment->received_at),
-            'received_on' => $payment->received_at === null ? '' : LocalTime::from($payment->received_at)->format('Y-m-d'),
-            'has_receipt' => $payment->receipt_file_id !== null,
-        ];
-    }
-
     private static function note(PaymentLedger $ledger): string
     {
         $request = $ledger->request;
         $late = $request?->daysLate() ?? 0;
 
         return match (true) {
-            $ledger->clearing !== null => 'Check is clearing',
-            $request === null => 'Not asked for yet',
+            $request === null => 'Not billed yet',
             $late > 0 => "{$late} ".($late === 1 ? 'day' : 'days').' late',
-            $request->type === PaymentRequestType::Initial && $ledger->quotation?->isPastValidity() => 'Quotation expired',
+            $request->isInitial() && $ledger->quotation?->isPastValidity() => 'Quotation expired',
             $ledger->onlineExpired() => 'Online payment expired',
             $request->dueOn() !== null => 'Due '.LocalTime::shortDay($request->dueOn()),
-            default => 'Asked '.LocalTime::since($request->created_at),
+            default => 'Billed '.LocalTime::shortDay($request->created_at),
         };
     }
 
