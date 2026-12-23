@@ -1,0 +1,81 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T04:10:00Z"
+ },
+ "title": "Operations Coordinator: job orders",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1467,
+   "title": "Job orders, like Approvals",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "SubmitWindow.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 720,
+   "h": 520,
+   "title": "Window: submit",
+   "is_interactive": true
+  },
+  "Update.dc.html": {
+   "x": 0,
+   "y": 1627,
+   "w": 1440,
+   "h": 1100,
+   "title": "After a revision",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneQueue.dc.html": {
+   "x": 2320,
+   "y": 0,
+   "w": 390,
+   "h": 1933,
+   "title": "Phone",
+   "is_interactive": true
+  },
+  "PhoneSubmit.dc.html": {
+   "x": 2790,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: submit",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "SubmitWindow.dc.html",
+  "Update.dc.html",
+  "PhoneQueue.dc.html",
+  "PhoneSubmit.dc.html"
+ ],
+ "notes": {
+  "a": {
+   "x": 0,
+   "y": -300,
+   "text": "Job orders",
+   "kind": "title1",
+   "maxW": 3000
+  },
+  "n1": {
+   "x": -500,
+   "y": 0,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "Waiting orders on the left, the order in the middle, submit on the right. Next order goes through the queue. Submit opens a window."
+  }
+ },
+ "designSystems": []
+}

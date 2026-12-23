@@ -58,6 +58,19 @@ class OperationsWork
             ->values();
     }
 
+    /**
+     * Everything to make or update, the longest waiting first.
+     *
+     * @return Collection<int, Inquiry>
+     */
+    public function waiting(): Collection
+    {
+        return $this->toCreate()->with([...JobOrderService::LOAD, 'client', 'orderVerification'])->get()->toBase()
+            ->concat($this->toUpdate())
+            ->sortBy(fn (Inquiry $inquiry): int => JobOrderService::waitingSince($inquiry)?->getTimestamp() ?? 0)
+            ->values();
+    }
+
     /** @return array{job_orders: int, inbox: int} */
     public function counts(User $user): array
     {

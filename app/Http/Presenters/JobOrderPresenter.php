@@ -13,6 +13,7 @@ use App\Services\JobOrderService;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\PhoneNumber;
+use Carbon\CarbonInterface;
 
 /**
  * The Operations Coordinator's page of one job order: the order the Records
@@ -24,12 +25,14 @@ class JobOrderPresenter
         ...JobOrderService::LOAD,
         'client.contacts', 'address.barangay.city.province', 'orderVerification.verifiedBy', 'statusHistory',
         'projects.items.product.images.file', 'quotations.items.inquiryItem.product.images.file',
+        'projects.files', 'quotations.letters',
         'jobOrder.createdBy', 'jobOrder.file',
     ];
 
     /** @return array<string, mixed> */
     public static function of(Inquiry $inquiry): array
     {
+        $state = self::state($inquiry);
         $jobOrder = $inquiry->jobOrder;
         $check = $inquiry->orderVerification;
         $quotation = $inquiry->acceptedQuotation();
@@ -43,11 +46,13 @@ class JobOrderPresenter
             'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
             'status' => InquiryPresenter::status($inquiry),
-            'approved' => $check === null ? null : "Order approved by {$check->verifiedBy->name} ".LocalTime::since($check->verified_at).'.',
+            'approved_by' => $check?->verifiedBy->name,
+            'waiting' => $state === 'issued' ? null : self::waiting($inquiry),
+            'badge' => self::badge($state),
             'note' => $check?->note,
-            'state' => self::state($inquiry),
+            'state' => $state,
             'revision' => $quotation?->name(),
-            'changes' => JobOrderService::needsUpdate($inquiry) ? JobOrderService::changes($inquiry) : [],
+            'changes' => JobOrderService::changes($inquiry),
             'job_order' => $jobOrder === null ? null : [
                 'number' => $jobOrder->number,
                 'by' => $jobOrder->createdBy->name,
@@ -55,6 +60,7 @@ class JobOrderPresenter
                 'file' => $jobOrder->file === null ? null : self::file($jobOrder->file),
             ],
             'projects' => self::projects($inquiry, $notes),
+            'files' => self::files($inquiry),
             'site' => [
                 'address' => $inquiry->address?->line(),
                 'landmark' => $inquiry->address?->landmark,
@@ -85,7 +91,7 @@ class JobOrderPresenter
     public static function badge(string $state): array
     {
         return match ($state) {
-            'new' => ['label' => 'Not started', 'tone' => 'slate'],
+            'new' => ['label' => 'New', 'tone' => 'slate'],
             'draft' => ['label' => 'Draft', 'tone' => 'amber'],
             'update' => ['label' => 'Update needed', 'tone' => 'rose'],
             default => ['label' => 'Submitted', 'tone' => 'green'],
@@ -131,6 +137,29 @@ class JobOrderPresenter
             })->all());
     }
 
+    /**
+     * What the job order is made from: the approved quotation, then what the client sent.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function files(Inquiry $inquiry): array
+    {
+        $quotation = $inquiry->acceptedQuotation();
+        $letter = $quotation?->letters->first();
+        $approved = $quotation?->response?->responded_at;
+
+        return [
+            ...($letter === null ? [] : [[
+                ...PrivateFiles::present($letter),
+                'about' => "Quotation {$quotation->name()}, approved by {$inquiry->client->full_name}".($approved === null ? '' : ' on '.LocalTime::shortDay($approved)),
+            ]]),
+            ...$inquiry->projects->flatMap(fn (InquiryProject $project): array => $project->files->map(fn (File $file): array => [
+                ...PrivateFiles::present($file),
+                'about' => "From the client, {$project->name}",
+            ])->all())->values()->all(),
+        ];
+    }
+
     private static function contact(Inquiry $inquiry): ?string
     {
         $address = $inquiry->address;
@@ -147,31 +176,26 @@ class JobOrderPresenter
     }
 
     /**
-     * A row of the job order list. Needs JobOrderService::LOAD and orderVerification.verifiedBy.
+     * One that waits, in the queue. Needs JobOrderService::LOAD, client and orderVerification.
      *
      * @return array<string, mixed>
      */
-    public static function row(Inquiry $inquiry): array
+    public static function card(Inquiry $inquiry): array
     {
         $state = self::state($inquiry);
-        $check = $inquiry->orderVerification;
-        $jobOrder = $inquiry->jobOrder;
 
         return [
-            'reference' => $inquiry->reference,
-            'title' => $inquiry->title(),
-            'client' => $inquiry->client->full_name,
-            'number' => $jobOrder?->number,
-            'status' => InquiryPresenter::status($inquiry),
-            'state' => self::badge($state),
-            'checked' => $check === null ? null : ['by' => $check->verifiedBy->name, 'when' => LocalTime::shortDay($check->verified_at)],
-            'issued' => $jobOrder?->issued_at === null ? null : LocalTime::shortDay($jobOrder->issued_at),
-            'action' => match ($state) {
-                'new' => 'Create',
-                'draft' => 'Continue',
-                'update' => 'Update',
-                default => 'Open',
-            },
+            'url' => route('operations.job-orders.show', $inquiry, absolute: false),
+            'kind' => $state === 'update' ? 'Update' : self::badge($state)['label'],
+            'waiting' => self::waiting($inquiry),
+            'heading' => $inquiry->reference,
+            'who' => $inquiry->client->full_name,
+            'amount' => $inquiry->target_date === null ? 'No target date' : 'Due '.$inquiry->target_date->format('M j, Y'),
         ];
+    }
+
+    private static function waiting(Inquiry $inquiry): ?string
+    {
+        return JobOrderService::waitingSince($inquiry)?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE);
     }
 }

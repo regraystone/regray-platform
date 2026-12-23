@@ -1,10 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { ClipboardList, FileText } from 'lucide-react';
+import { ClipboardList, FileText, MessageCircleMore } from 'lucide-react';
 import type { InquiryTab } from '@/components/staff/inquiry-overview';
 import { InquiryPage } from '@/components/staff/inquiry-page';
 import { Badge, labelClass, staffButton } from '@/components/staff/ui';
 import { inquiries } from '@/routes/operations';
 import { show } from '@/routes/operations/inquiries';
+import { inbox } from '@/routes/staff';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
 import type { StatusBadge } from '@/types/marketing';
 import type { JobOrderFile } from '@/types/operations';
@@ -39,7 +40,7 @@ export default function OperationsInquiryPage({
     histories,
     job_order,
 }: Props) {
-    const { reference } = inquiry;
+    const { reference, group_chat_id } = inquiry;
     const tabHref = (name: InquiryTab) =>
         show(reference, name === 'overview' ? {} : { query: { tab: name } });
     const button = (size: 'base' | 'bar') => (
@@ -51,6 +52,16 @@ export default function OperationsInquiryPage({
             {job_order.number ? 'Open job order' : 'Create job order'}
         </Link>
     );
+    const openChat = (className?: string) =>
+        group_chat_id !== null && (
+            <Link
+                href={inbox({ query: { chat: group_chat_id } })}
+                className={staffButton({ variant: 'outline', className })}
+            >
+                <MessageCircleMore aria-hidden={true} className="size-4" />
+                Open chat
+            </Link>
+        );
 
     return (
         <InquiryPage
@@ -61,8 +72,18 @@ export default function OperationsInquiryPage({
             histories={histories}
             listHref={inquiries()}
             tabHref={tabHref}
-            actions={button('base')}
-            bar={button('bar')}
+            actions={
+                <>
+                    {openChat()}
+                    {button('base')}
+                </>
+            }
+            bar={
+                <>
+                    {openChat('min-h-12 shrink-0')}
+                    {button('bar')}
+                </>
+            }
             money={<JobOrderBox jobOrder={job_order} />}
         />
     );
