@@ -111,9 +111,9 @@ test('approving needs every line ticked, and moves the order to For job order wi
         ->where('waiting', []));
     $this->get(route('records.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->where('check.note', $note)
-        ->where('progress.steps.5.who', 'Tess Aquino, Records Coordinator')
-        ->where('progress.steps.5.state', 'done')
-        ->where('progress.steps.6.state', 'current'));
+        ->where('progress.steps.4.who', 'Tess Aquino, Records Coordinator')
+        ->where('progress.steps.4.state', 'done')
+        ->where('progress.steps.5.state', 'current'));
 
     // Sales reads that it was checked, but not the note.
     $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page

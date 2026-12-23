@@ -264,8 +264,8 @@ class SalesInquiryPresenter
     }
 
     /**
-     * The eight steps from a qualified lead to a completed order, with who
-     * does each one and when it was done.
+     * The steps from a qualified lead to a completed order, with who does each
+     * one and when it was done. The site visit is one only if Sales asked for it.
      *
      * @return list<array{label: string, who: string, when: string, state: string}>
      */
@@ -276,7 +276,8 @@ class SalesInquiryPresenter
         $latest = $inquiry->latestQuotation();
         $approved = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->isApprovedByOwner());
         $accepted = $inquiry->quotations->first(fn (Quotation $quotation): bool => $quotation->response?->decision === QuotationResponseDecision::Approved);
-        $visit = $inquiry->siteVisits->first();
+        $visit = $inquiry->siteVisits->first(fn (SiteVisit $visit): bool => $visit->state() !== SiteVisitState::Cancelled);
+        $hasVisit = $visited !== null || $visit !== null;
         $marketing = $inquiry->decision->decidedBy ?? $inquiry->lead?->owner;
         // The first money that counted.
         $paid = $inquiry->paymentRequests
@@ -286,7 +287,7 @@ class SalesInquiryPresenter
 
         $current = match ($status) {
             InquiryStatus::Pending => 0,
-            InquiryStatus::Negotiation => $latest === null ? 1 : 2,
+            InquiryStatus::Negotiation => $latest === null && $hasVisit ? 1 : 2,
             InquiryStatus::SiteVisited, InquiryStatus::ForApproval, InquiryStatus::ForRevision => 2,
             InquiryStatus::Quoted => 3,
             InquiryStatus::AwaitingPayment => 4,
@@ -301,13 +302,14 @@ class SalesInquiryPresenter
             ['Qualified', ($marketing === null ? '' : "{$marketing->name}, ").'Marketing', $inquiry->decision?->decision === InquiryDecisionType::Qualified ? $inquiry->decision->decided_at : null],
             ['Site visited', match (true) {
                 $visited !== null => ($visited->changedBy === null ? '' : "{$visited->changedBy->name}, ").'Sales',
-                $visit !== null && SiteVisitService::isOpen($visit) => self::when($visit).', '.lcfirst($visit->state()->label()),
-                default => 'If one is needed',
+                $visit !== null => self::when($visit).', '.lcfirst($visit->state()->label()),
+                default => '',
             }, $visited?->changed_at],
             ['Owner approval', match (true) {
                 $latest?->state() === QuotationState::Waiting => "{$owner} is reading {$latest->name()}",
                 $current > 2 && $approved !== null => $approved->approval->decidedBy->name ?? $owner,
                 $latest !== null && $current === 2 => "{$latest->name()} ".lcfirst($latest->state()->label()),
+                $current === 2 => 'Sales prepares R1',
                 default => $owner,
             }, $approved?->approval?->decided_at],
             ['Client approval', $inquiry->client->full_name, $accepted?->response?->responded_at],
@@ -317,12 +319,13 @@ class SalesInquiryPresenter
             ['Completed', 'Project Coordinator', null],
         ];
 
-        return array_map(function (array $step, int $index) use ($current, $visited): array {
+        $steps = array_map(function (array $step, int $index) use ($current, $visited, $visit): array {
             [$label, $who, $at] = $step;
 
             $state = match (true) {
                 $current === -1 => $at === null ? 'locked' : 'done',
-                $index === 1 && $current > 1 && $visited === null => 'skipped',
+                // The quotation went ahead without it. It can still happen while it is open.
+                $index === 1 && $current > 1 && $visited === null => $visit !== null && SiteVisitService::isOpen($visit) ? 'locked' : 'skipped',
                 $index < $current => 'done',
                 $index === $current => 'current',
                 default => 'locked',
@@ -340,6 +343,12 @@ class SalesInquiryPresenter
                 'state' => $state,
             ];
         }, $steps, array_keys($steps));
+
+        if (! $hasVisit) {
+            array_splice($steps, 1, 1);
+        }
+
+        return $steps;
     }
 
     /**

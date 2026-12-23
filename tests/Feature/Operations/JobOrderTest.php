@@ -159,7 +159,7 @@ test('a draft keeps its number and notes, and submitting needs the file', functi
     // The rest of the staff read it among the documents, and see who made it.
     $this->actingAs($this->paolo)->get(route('sales.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->where('sales.documents', fn ($groups) => collect($groups)->contains(fn ($group) => $group['title'] === 'Job order' && $group['files'][0]['name'] === 'JO lobby.pdf'))
-        ->where('sales.steps.6.who', "Job order {$jobOrder->number}, Dennis Ocampo")
+        ->where('sales.steps.5.who', "Job order {$jobOrder->number}, Dennis Ocampo")
         ->where('history', fn ($history) => collect($history)->contains('title', "Job order {$jobOrder->number} submitted")));
     $this->get(PrivateFiles::link($jobOrder->file))->assertOk();
 

@@ -129,7 +129,7 @@ test('a quotation that waits for the owner can be withdrawn, and nothing else se
         ->and($sales['next']['text'])->toBe('You are told as soon as Rafael Lim approves or returns it.')
         ->and($sales['update'])->toMatchArray(['actions' => [], 'why' => 'The owner is deciding on R1. Withdraw it first if the work has to pause.'])
         ->and($sales['quotations'][0]['withdraw'])->toBe("The owner can no longer approve it, and {$this->inquiry->reference} goes back to Negotiation.")
-        ->and(array_column($sales['steps'], 'state', 'label'))->toMatchArray(['Qualified' => 'done', 'Site visited' => 'skipped', 'Owner approval' => 'current', 'Client approval' => 'locked'])
+        ->and(array_column($sales['steps'], 'state', 'label'))->toMatchArray(['Qualified' => 'done', 'Owner approval' => 'current', 'Client approval' => 'locked'])->not->toHaveKey('Site visited')
         ->and($sales['breakdown']['items'][0]['amount'])->toBe('₱35,520.00')
         ->and(array_column($sales['breakdown']['costs'], 'value', 'label'))->toMatchArray(['Items' => '₱35,520.00', 'VAT, 12%' => '₱4,262.40']);
 });
@@ -140,9 +140,15 @@ test('a site visit that has started asks Sales to mark it', function () {
     DB::table('ph_barangays')->insert(['code' => '137403001', 'name' => 'Bagong Ilog', 'search_name' => 'bagong ilog', 'city_code' => '137403000']);
     $this->inquiry->address()->create(['barangay_code' => '137403001', 'street' => 'Mabini Street']);
     $visits = app(SiteVisitService::class);
+    $steps = fn (): array => array_column(($this->sales)()['steps'], 'state', 'label');
+
+    // The progress has the site visit only once Sales asks for one.
+    expect($steps())->toHaveCount(7)->not->toHaveKey('Site visited')->toMatchArray(['Owner approval' => 'current']);
+
     $visit = $visits->book($this->inquiry, $this->paolo, LocalTime::parse('2027-01-13', '09:00'), 120);
     $visits->respond($visit, $this->inquiry->client->user, SiteVisitDecision::Confirmed);
-    expect(($this->sales)()['next']['visit'])->toBe(['id' => $visit->id, 'label' => 'Open the visit']);
+    expect(($this->sales)()['next']['visit'])->toBe(['id' => $visit->id, 'label' => 'Open the visit'])
+        ->and($steps())->toHaveCount(8)->toMatchArray(['Qualified' => 'done', 'Site visited' => 'current', 'Owner approval' => 'locked']);
 
     $this->travelTo(LocalTime::parse('2027-01-13', '10:00'));
     expect(($this->sales)()['next']['visit'])->toBe(['id' => $visit->id, 'label' => 'Mark the visit']);
