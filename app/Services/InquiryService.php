@@ -12,6 +12,7 @@ use App\Models\InquiryAnswer;
 use App\Models\InquiryItem;
 use App\Models\InquiryNote;
 use App\Models\InquiryProject;
+use App\Models\InstallerAssignment;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Support\PaymentLedger;
@@ -164,12 +165,30 @@ class InquiryService
             if ($status === InquiryStatus::Cancelled) {
                 $this->cancelSiteVisits($inquiry, $by, $reason);
                 $this->openRequests->cancel($inquiry, $by);
+                $this->freeInstallers($inquiry, $by);
             }
 
             if ($status === InquiryStatus::Completed) {
                 $this->notifier->inquiryCompleted($inquiry, $by);
             }
         });
+    }
+
+    /** A cancelled inquiry lets its installers go. Their assignments stay on its projects, with why they ended. */
+    private function freeInstallers(Inquiry $inquiry, ?User $by): void
+    {
+        $assignments = InstallerAssignment::query()->current()
+            ->whereHas('project', fn ($project) => $project->where('inquiry_id', $inquiry->id))
+            ->with(['installer', 'project'])
+            ->get();
+
+        foreach ($assignments as $assignment) {
+            $assignment->update(['removed_at' => now(), 'removal_reason' => 'The inquiry was cancelled.']);
+            $this->audit->record($by, 'installer.removed', $inquiry, [
+                'installer' => [$assignment->installer->name, null],
+                'project' => [null, $assignment->project->name],
+            ], 'The inquiry was cancelled.');
+        }
     }
 
     /** Nobody goes to the site of a cancelled inquiry. */

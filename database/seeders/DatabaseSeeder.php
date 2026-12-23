@@ -52,9 +52,9 @@ class DatabaseSeeder extends Seeder
 
         $this->call(StaffSeeder::class);
 
-        // The sample leads, inquiries, chats, payments, order checks and job orders. This runs the demo data of Marketing, Sales, Accounting and Records too.
+        // The sample leads, inquiries, chats, payments, order checks, job orders and installers. This runs the demo data of Marketing, Sales, Accounting, Records and Operations too.
         if (app()->isLocal()) {
-            $this->call(OperationsDemoSeeder::class);
+            $this->call(InstallationDemoSeeder::class);
         }
     }
 }

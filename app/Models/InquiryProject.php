@@ -27,6 +27,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, InquiryItem> $items
  * @property-read Collection<int, File> $files
  * @property-read Collection<int, InquiryAnswer> $answers
+ * @property-read Collection<int, InstallerAssignment> $assignments
+ * @property-read Collection<int, ProjectSupply> $supplies
  */
 #[Fillable(['inquiry_id', 'position', 'name', 'service_id', 'application_id', 'wants_stone_advice', 'notes', 'started_at', 'finished_at'])]
 class InquiryProject extends Model
@@ -73,6 +75,22 @@ class InquiryProject extends Model
     public function answers(): HasMany
     {
         return $this->hasMany(InquiryAnswer::class)->orderBy('id');
+    }
+
+    /**
+     * Its installers, the past ones too, oldest first.
+     *
+     * @return HasMany<InstallerAssignment, $this>
+     */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(InstallerAssignment::class)->orderBy('id');
+    }
+
+    /** @return HasMany<ProjectSupply, $this> */
+    public function supplies(): HasMany
+    {
+        return $this->hasMany(ProjectSupply::class)->orderBy('id');
     }
 
     /** @return BelongsToMany<File, $this> */

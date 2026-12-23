@@ -16,6 +16,7 @@ enum Role: string
     case Accounting = 'accounting';
     case RecordsCoordinator = 'records_coordinator';
     case OperationsCoordinator = 'operations_coordinator';
+    case InstallationCoordinator = 'installation_coordinator';
 
     public function label(): string
     {
@@ -27,6 +28,7 @@ enum Role: string
             self::Accounting => 'Accounting',
             self::RecordsCoordinator => 'Records Coordinator',
             self::OperationsCoordinator => 'Operations Coordinator',
+            self::InstallationCoordinator => 'Installation Coordinator',
         };
     }
 
@@ -89,6 +91,12 @@ enum Role: string
             ],
             self::OperationsCoordinator => [
                 Permission::JobOrdersCreate,
+                ...$everyone,
+            ],
+            self::InstallationCoordinator => [
+                Permission::InstallersManage,
+                Permission::InstallersAssign,
+                Permission::MaterialsRequest,
                 ...$everyone,
             ],
         };
