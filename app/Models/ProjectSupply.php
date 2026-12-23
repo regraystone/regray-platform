@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * A supply the installers need for a project, such as adhesive or a wet saw.
+ * Internal: it never changes the quotation or the total.
+ *
+ * @property int $id
+ * @property int $inquiry_project_id
+ * @property int $product_id
+ * @property string $quantity
+ * @property int $added_by
+ * @property Carbon $created_at
+ * @property-read InquiryProject $project
+ * @property-read Product $product
+ * @property-read User $addedBy
+ */
+#[Fillable(['inquiry_project_id', 'product_id', 'quantity', 'added_by', 'created_at'])]
+class ProjectSupply extends Model
+{
+    public const null UPDATED_AT = null;
+
+    protected function casts(): array
+    {
+        return ['quantity' => 'decimal:2'];
+    }
+
+    /** @return BelongsTo<InquiryProject, $this> */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(InquiryProject::class, 'inquiry_project_id');
+    }
+
+    /** @return BelongsTo<Product, $this> */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function addedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'added_by');
+    }
+}

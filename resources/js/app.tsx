@@ -31,6 +31,7 @@ void createInertiaApp({
             case name.startsWith('accounting/'):
             case name.startsWith('records/'):
             case name.startsWith('operations/'):
+            case name.startsWith('installation/'):
             case name.startsWith('staff/'):
                 return StaffLayout;
             case name.startsWith('settings/'):

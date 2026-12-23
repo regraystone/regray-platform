@@ -217,6 +217,20 @@ test('a job order waits while a revision is decided', function () {
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForJobOrder);
 });
 
+test('a revision that raises the initial payment holds the job order until it is paid', function () {
+    ($this->checked)();
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [[...pricingOf($this->inquiry)['items'][0], 'quantity' => '3.84']]]);
+
+    $this->actingAs($this->dennis)->get(route('operations.job-orders.show', $this->inquiry))
+        ->assertInertia(fn (Assert $page) => $page->where('job_order.blocker', fn (string $blocker) => str_starts_with($blocker, 'Accounting has to confirm ₱')));
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'file' => ($this->pdf)()]);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForJobOrder);
+
+    paidBy($this->inquiry, $this->carla);
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true, 'file' => ($this->pdf)()]);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
+});
+
 test('a revision that changes what to prepare asks for an update, and one that changes the price does not', function () {
     ($this->checked)();
     $this->actingAs($this->dennis)->post(route('operations.job-orders.store', $this->inquiry), [
@@ -287,6 +301,12 @@ test('a revision takes the file off a draft only when it changes what to prepare
         ->where('job_order.state', 'draft')
         ->where('job_order.changes', ['Imperial Gold: 1.92 sqm to 2.4 sqm'])
         ->where('job_order.projects.0.lines.0.note', 'Mitre the inside corners.'));
+
+    // More stone raised the initial payment, so it waits for that first.
+    $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true])
+        ->assertInertiaFlash('toast.message', 'Accounting has to confirm ₱4,972.80 more of the initial payment first.');
+    paidBy($this->inquiry, $this->carla);
+
     $this->post(route('operations.job-orders.store', $this->inquiry), ['submit' => true])
         ->assertSessionHasErrors(['file' => 'Upload the job order file first.']);
 });

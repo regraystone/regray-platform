@@ -13,6 +13,8 @@ use App\Models\JobOrderItem;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
+use App\Support\Money;
+use App\Support\PaymentLedger;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -30,7 +32,7 @@ use Illuminate\Validation\ValidationException;
 class JobOrderService
 {
     /** What it reads. */
-    public const array LOAD = ['quotations.response', 'quotations.items', 'jobOrder.items.quotationItem', 'jobOrder.file', 'projects.service'];
+    public const array LOAD = [...PaymentLedger::LOAD, 'quotations.items', 'jobOrder.items.quotationItem', 'jobOrder.file', 'projects.service'];
 
     public function __construct(
         private readonly AuditLogger $audit,
@@ -135,7 +137,6 @@ class JobOrderService
     public static function blocker(Inquiry $inquiry): ?string
     {
         $jobOrder = $inquiry->jobOrder;
-        $latest = $inquiry->latestQuotation();
         $accepted = $inquiry->acceptedQuotation();
 
         if ($jobOrder?->isIssued()) {
@@ -151,11 +152,34 @@ class JobOrderService
         }
 
         // A revision that is being decided may change the order again.
-        if ($latest !== null && $latest->isNot($accepted) && in_array($latest->state(), [QuotationState::Waiting, QuotationState::WithClient, QuotationState::ChangesAsked, QuotationState::Draft, QuotationState::Returned], true)) {
-            return "Revision {$latest->name()} is being decided. Submit the job order once the client approves it.";
+        $deciding = self::decidingRevision($inquiry);
+
+        if ($deciding !== null) {
+            return "Revision {$deciding->name()} is being decided. Submit the job order once the client approves it.";
         }
 
-        return $accepted === null ? "{$inquiry->reference} has no approved quotation." : null;
+        if ($accepted === null) {
+            return "{$inquiry->reference} has no approved quotation.";
+        }
+
+        // A revision that raised the initial payment holds the next step until it is paid.
+        $ledger = PaymentLedger::of($inquiry);
+
+        if (! $jobOrder?->isIssued() && $ledger->net() < $ledger->initial) {
+            return 'Accounting has to confirm '.Money::signed($ledger->initial - $ledger->net()).' more of the initial payment first.';
+        }
+
+        return null;
+    }
+
+    /** A revision after the approved quotation that is still being made or decided. Needs quotations. */
+    public static function decidingRevision(Inquiry $inquiry): ?Quotation
+    {
+        $latest = $inquiry->latestQuotation();
+
+        return $latest !== null && $latest->isNot($inquiry->acceptedQuotation()) && in_array($latest->state(), [QuotationState::Waiting, QuotationState::WithClient, QuotationState::ChangesAsked, QuotationState::Draft, QuotationState::Returned], true)
+            ? $latest
+            : null;
     }
 
     /** Whether the order needs installers, or goes straight to the materials. Needs projects.service. */
@@ -218,8 +242,13 @@ class JobOrderService
             } elseif ($submit) {
                 $jobOrder->update(['issued_at' => now()]);
                 $this->audit->record($by, 'job_order.issued', $inquiry, ['number' => [null, $jobOrder->number]]);
-                $this->inquiries->changeStatus($inquiry, self::needsInstallers($inquiry) ? InquiryStatus::AssigningInstallers : InquiryStatus::PreparingMaterials, $by);
-                // The Installation Coordinator, or Supply Operations, is told here once their side is built.
+                $installed = self::needsInstallers($inquiry);
+                $this->inquiries->changeStatus($inquiry, $installed ? InquiryStatus::AssigningInstallers : InquiryStatus::PreparingMaterials, $by);
+
+                if ($installed) {
+                    $this->notifier->jobOrderIssued($inquiry, $jobOrder, $by);
+                }
+                // Supply Operations is told about one with nothing installed once their side is built.
             }
 
             return $jobOrder->refresh();
