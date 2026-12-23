@@ -47,7 +47,7 @@ class InquiryController extends Controller
             // Completed and cancelled ones show only when asked for.
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->whereIn('status', InquiryStatus::open()));
 
-        $rows = Paging::of($inquiries->with([...SalesInquiryPresenter::LISTED, 'projects', 'decision'])
+        $rows = Paging::of($inquiries->with([...SalesInquiryPresenter::LISTED, 'client.teamChat', 'conversation', 'lead', 'projects', 'decision'])
             ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
 
         return Inertia::render('marketing/inquiries', [
@@ -59,7 +59,14 @@ class InquiryController extends Controller
             'sorts' => InquiryPresenter::sorts(),
             'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], [...InquiryStatus::open(), InquiryStatus::Completed, InquiryStatus::Cancelled]),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [...SalesInquiryPresenter::listed($inquiry), 'can_qualify' => $inquiry->awaitsDecision()]),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [
+                ...SalesInquiryPresenter::listed($inquiry),
+                'can_qualify' => $inquiry->awaitsDecision(),
+                'can_edit' => $user->can('edit', $inquiry),
+                'client_id' => $inquiry->client_id,
+                // The client's own chat, until the inquiry has its group chat.
+                'chat_id' => $inquiry->conversation->id ?? $inquiry->client->teamChat?->id,
+            ]),
         ]);
     }
 

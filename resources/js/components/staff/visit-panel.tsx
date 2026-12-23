@@ -1,13 +1,11 @@
 import { router, useForm } from '@inertiajs/react';
 import { TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { VisitTimeFields } from '@/components/staff/visit-time-fields';
+import { CancelVisit, MoveVisit } from '@/components/staff/visit-windows';
 import {
     dialogClass,
     dialogTitleClass,
-    Field,
     FieldError,
-    inputClass,
     labelClass,
     StaffButton,
 } from '@/components/staff/ui';
@@ -19,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { visits as visitsPage } from '@/routes/marketing';
-import { assign, cancel, update } from '@/routes/marketing/visits';
+import { assign } from '@/routes/marketing/visits';
 import type {
     BusyBlock,
     Option,
@@ -138,7 +136,7 @@ function useAssign(visit: SelectedVisit | null) {
     };
 }
 
-/** Where Marketing picks who takes a visit, and moves or cancels it. Closing it takes the visit out of the address. */
+/** Where Marketing picks who takes a visit. Moving and cancelling it have their own windows. Closing it takes the visit out of the address. */
 export function VisitDialog({
     visit,
     times,
@@ -149,7 +147,8 @@ export function VisitDialog({
     today: string;
 }) {
     const [open, setOpen] = useState(true);
-    const [changing, setChanging] = useState(false);
+    const [changing, setChanging] = useState<'move' | 'cancel' | null>(null);
+    const close = () => setChanging(null);
     const { form, label, ready } = useAssign(visit);
     const [who, ...why] = (visit.declined ?? '').split('. ');
 
@@ -168,7 +167,7 @@ export function VisitDialog({
                 }
             }}
         >
-            <DialogContent className={cn(dialogClass, 'sm:max-w-[560px]')}>
+            <DialogContent className={cn(dialogClass, 'sm:max-w-[600px]')}>
                 <div className="flex flex-col gap-1">
                     <DialogTitle className={dialogTitleClass}>
                         {visit.client}
@@ -245,14 +244,20 @@ export function VisitDialog({
                 </form>
 
                 <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-between">
-                    <StaffButton
-                        variant="outline"
-                        aria-expanded={changing}
-                        aria-controls="change-visit"
-                        onClick={() => setChanging((value) => !value)}
-                    >
-                        Change or cancel
-                    </StaffButton>
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                        <StaffButton
+                            variant="danger"
+                            onClick={() => setChanging('cancel')}
+                        >
+                            Cancel visit
+                        </StaffButton>
+                        <StaffButton
+                            variant="outline"
+                            onClick={() => setChanging('move')}
+                        >
+                            Move visit
+                        </StaffButton>
+                    </div>
                     <StaffButton
                         type="submit"
                         form={ASSIGN_FORM}
@@ -262,116 +267,19 @@ export function VisitDialog({
                     </StaffButton>
                 </div>
 
-                {changing && (
-                    <ChangeVisit visit={visit} times={times} today={today} />
-                )}
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function ChangeVisit({
-    visit,
-    times,
-    today,
-}: {
-    visit: SelectedVisit;
-    times: Option[];
-    today: string;
-}) {
-    const [moving, setMoving] = useState(false);
-    const form = useForm({
-        reason: '',
-        date: visit.date,
-        time: visit.starts,
-    });
-
-    return (
-        <form
-            id="change-visit"
-            onSubmit={(event) => {
-                event.preventDefault();
-                form.submit(update(visit.id), { preserveScroll: true });
-            }}
-            className="flex flex-col gap-3 border-t border-neutral-200 pt-4"
-        >
-            <Field
-                id="change-reason"
-                label="Reason, the client will see it"
-                error={form.errors.reason}
-            >
-                <textarea
-                    id="change-reason"
-                    rows={3}
-                    required
-                    maxLength={1000}
-                    value={form.data.reason}
-                    onChange={(event) =>
-                        form.setData('reason', event.target.value)
-                    }
-                    aria-invalid={!!form.errors.reason}
-                    className={inputClass}
-                />
-            </Field>
-            {moving && (
-                <VisitTimeFields
-                    date={form.data.date}
-                    time={form.data.time}
+                <MoveVisit
+                    visit={visit}
                     times={times}
                     today={today}
-                    errors={form.errors}
-                    onChange={(changes) =>
-                        form.setData((data) => ({ ...data, ...changes }))
-                    }
+                    open={changing === 'move'}
+                    onClose={close}
                 />
-            )}
-            <div className="flex flex-wrap gap-2">
-                {moving ? (
-                    <StaffButton
-                        key="save"
-                        type="submit"
-                        disabled={form.processing}
-                        className="flex-1 basis-[150px]"
-                    >
-                        Move the visit
-                    </StaffButton>
-                ) : (
-                    <StaffButton
-                        key="move"
-                        variant="outline"
-                        className="flex-1 basis-[150px]"
-                        onClick={() => setMoving(true)}
-                    >
-                        Pick a new date
-                    </StaffButton>
-                )}
-                {moving ? (
-                    <StaffButton
-                        key="keep"
-                        variant="outline"
-                        className="flex-1 basis-[130px]"
-                        onClick={() => setMoving(false)}
-                    >
-                        Keep the date
-                    </StaffButton>
-                ) : (
-                    <StaffButton
-                        key="cancel"
-                        variant="danger"
-                        className="flex-1 basis-[130px]"
-                        disabled={form.processing}
-                        onClick={(event) => {
-                            if (event.currentTarget.form?.reportValidity()) {
-                                form.submit(cancel(visit.id), {
-                                    preserveScroll: true,
-                                });
-                            }
-                        }}
-                    >
-                        Cancel visit
-                    </StaffButton>
-                )}
-            </div>
-        </form>
+                <CancelVisit
+                    visit={visit}
+                    open={changing === 'cancel'}
+                    onClose={close}
+                />
+            </DialogContent>
+        </Dialog>
     );
 }

@@ -45,6 +45,7 @@ export function UpdatePaymentDialog({
     open,
     onOpenChange,
     trigger,
+    onCloseAutoFocus,
 }: {
     reference: string;
     client: string;
@@ -55,6 +56,7 @@ export function UpdatePaymentDialog({
     open: boolean;
     onOpenChange: (open: boolean) => void;
     trigger?: ReactNode;
+    onCloseAutoFocus?: (event: Event) => void;
 }) {
     const close = () => onOpenChange(false);
 
@@ -62,6 +64,7 @@ export function UpdatePaymentDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             <DialogContent
+                onCloseAutoFocus={onCloseAutoFocus}
                 className={cn(
                     dialogClass,
                     'grid-cols-[minmax(0,1fr)] gap-5 text-sm sm:max-w-[640px]',

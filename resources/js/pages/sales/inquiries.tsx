@@ -98,7 +98,10 @@ export default function Inquiries({
                 href={(row) => show(row.reference).url}
                 actions={(row) => (
                     <>
-                        <ViewInquiry reference={row.reference} />
+                        <ViewInquiry
+                            reference={row.reference}
+                            href={show(row.reference)}
+                        />
                         <InquiryMenu row={row} />
                     </>
                 )}

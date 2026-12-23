@@ -1,16 +1,31 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Bell, FilePlus } from 'lucide-react';
+import {
+    Bell,
+    Calendar,
+    Check,
+    FilePlus,
+    MessageCircleMore,
+    Pencil,
+    X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ClaimButton } from '@/components/staff/claim-button';
+import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
     InquiryFilters,
     InquiryTable,
     Options,
 } from '@/components/staff/inquiry-table';
+import { MarkLost } from '@/components/staff/lead-actions';
 import { Paging } from '@/components/staff/paging';
+import { dangerItem, RowMenu } from '@/components/staff/row-actions';
 import { ActionBar, PageHead, staffButton } from '@/components/staff/ui';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { inquiries as inquiriesPage, leads } from '@/routes/marketing';
 import { create, show } from '@/routes/marketing/inquiries';
+import { create as bookVisit } from '@/routes/marketing/visits';
+import { inbox } from '@/routes/staff';
+import { edit } from '@/routes/staff/inquiries';
 import type {
     Option,
     Paging as PagingData,
@@ -18,7 +33,12 @@ import type {
 } from '@/types/marketing';
 import type { ListedInquiry } from '@/types/sales';
 
-type Row = ListedInquiry & { can_qualify: boolean };
+type Row = ListedInquiry & {
+    can_qualify: boolean;
+    can_edit: boolean;
+    client_id: number;
+    chat_id: number | null;
+};
 
 type Filters = { q: string; status: string | null; sort: string };
 
@@ -67,24 +87,6 @@ export default function Inquiries({
         clearTimeout(timer.current);
         timer.current = setTimeout(() => filter({ q }), 300);
     };
-
-    const action = (row: Row) => (
-        <Link
-            href={
-                row.can_qualify
-                    ? leads({ query: { inquiry: row.reference } })
-                    : show(row.reference)
-            }
-            className={staffButton({
-                variant: row.can_qualify ? 'solid' : 'outline',
-                size: 'tap',
-                className: 'lg:min-h-10',
-            })}
-        >
-            {row.can_qualify ? 'Qualify' : 'Open'}
-            <span className="sr-only">, {row.title}</span>
-        </Link>
-    );
 
     const record = (
         <>
@@ -158,9 +160,19 @@ export default function Inquiries({
             <InquiryTable
                 rows={inquiries}
                 href={(row) => show(row.reference).url}
-                actions={action}
+                actions={(row) => (
+                    <>
+                        <ViewInquiry
+                            reference={row.reference}
+                            href={show(row.reference)}
+                        />
+                        <Menu row={row} />
+                    </>
+                )}
                 phoneAction={(row) => (
-                    <div className="py-3 pr-4">{action(row)}</div>
+                    <div className="pt-1 pr-1">
+                        <Menu row={row} />
+                    </div>
                 )}
                 empty={
                     filtered
@@ -177,6 +189,62 @@ export default function Inquiries({
                     {record}
                 </Link>
             </ActionBar>
+        </>
+    );
+}
+
+function Menu({ row }: { row: Row }) {
+    const { reference, client_id, chat_id } = row;
+    const [isLosing, setIsLosing] = useState(false);
+    const dots = useRef<HTMLButtonElement>(null);
+
+    return (
+        <>
+            <RowMenu ref={dots} name={reference}>
+                {row.can_qualify && (
+                    <DropdownMenuItem asChild>
+                        <Link href={leads({ query: { inquiry: reference } })}>
+                            <Check aria-hidden={true} /> Qualify
+                        </Link>
+                    </DropdownMenuItem>
+                )}
+                {row.can_edit && (
+                    <DropdownMenuItem asChild>
+                        <Link href={edit(reference)}>
+                            <Pencil aria-hidden={true} /> Edit details
+                        </Link>
+                    </DropdownMenuItem>
+                )}
+                {chat_id !== null && (
+                    <DropdownMenuItem asChild>
+                        <Link href={inbox({ query: { chat: chat_id } })}>
+                            <MessageCircleMore aria-hidden={true} /> Open chat
+                        </Link>
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                    <Link href={bookVisit({ query: { client: client_id } })}>
+                        <Calendar aria-hidden={true} /> Book a visit
+                    </Link>
+                </DropdownMenuItem>
+                {row.can_qualify && (
+                    <DropdownMenuItem
+                        onSelect={() => setIsLosing(true)}
+                        className={dangerItem}
+                    >
+                        <X aria-hidden={true} /> Mark as lost
+                    </DropdownMenuItem>
+                )}
+            </RowMenu>
+            <MarkLost
+                reference={reference}
+                open={isLosing}
+                onOpenChange={setIsLosing}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    dots.current?.focus();
+                }}
+            />
         </>
     );
 }

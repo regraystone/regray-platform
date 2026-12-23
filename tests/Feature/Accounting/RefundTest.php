@@ -194,10 +194,14 @@ test('what PayMongo refuses is paid by bank transfer', function () {
     Http::fake(['*/refunds' => Http::response(['errors' => [['detail' => 'The payment is too old.']]], 400)]);
     $this->actingAs($this->carla)->post(route('accounting.refunds.online', Refund::query()->sole()));
 
-    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('rows.0.payout.online.0.refused', true)->where('rows.0.payout.by_hand', '₱15,000.00'));
+    $this->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('rows.0.payout.online.0.refused', true)->where('rows.0.payout.by_hand', '₱15,000.00')->where('rows.0.can_pay', true));
     ($this->transfer)()->assertSessionHasNoErrors();
 
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled)->and(($this->ledger)()->refunded)->toBe(1_500_000);
+
+    // Once it is paid it can still be viewed, but not paid again.
+    $this->get(route('accounting.refunds', ['status' => 'paid']))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.0.can_pay', false)->where('rows.0.payout.left', '₱0.00')->where('rows.0.payout.by_hand', null));
 });
 
 test('a refund that got no answer is looked up before anything is sent again', function () {
@@ -246,7 +250,7 @@ test('a lower revision gives back the difference once the client approves it, an
     expect(Refund::query()->count())->toBe(0);
     $this->actingAs($this->carla)->get(route('accounting.refunds'))->assertInertia(fn (Assert $page) => $page->where('rows', []));
     $this->get(route('accounting.refunds', ['status' => 'waiting']))->assertInertia(fn (Assert $page) => $page
-        ->where('rows.0.amount', '₱17,382.40')->where('rows.0.reason', 'Revision R2')->where('rows.0.payout', null));
+        ->where('rows.0.amount', '₱17,382.40')->where('rows.0.reason', 'Revision R2')->where('rows.0.payout', null)->where('rows.0.can_pay', false));
 
     app(QuotationService::class)->respond($second, $this->inquiry->client->user, QuotationResponseDecision::Approved);
     $refund = Refund::query()->sole();

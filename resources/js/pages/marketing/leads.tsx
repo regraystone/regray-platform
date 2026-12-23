@@ -10,6 +10,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { AssignVisitForm } from '@/components/staff/assign-visit-form';
 import { ClaimButton } from '@/components/staff/claim-button';
+import { LeadActions, leadTones } from '@/components/staff/lead-actions';
 import { Paging } from '@/components/staff/paging';
 import { QualifyForm } from '@/components/staff/qualify-form';
 import { Select } from '@/components/staff/select';
@@ -39,7 +40,6 @@ import type {
     LeadRow,
     Paging as PagingData,
     StaffOption,
-    Tone,
     UnclaimedLead,
     VisitPerson,
     VisitRow,
@@ -72,13 +72,6 @@ const sourceIcons: Record<string, typeof Calendar> = {
     showroom: Calendar,
 };
 
-const statusTones: Record<LeadRow['status'], Tone> = {
-    unclaimed: 'amber',
-    claimed: 'blue',
-    qualified: 'green',
-    lost: 'rose',
-};
-
 const statuses: [Tab, string][] = [
     ['mine', 'Claimed'],
     ['qualified', 'Qualified'],
@@ -91,7 +84,7 @@ const emptyText: Record<Tab, string> = {
     lost: 'No lost leads.',
 };
 
-/** Opened by a lead's Qualify button. Closing it takes the inquiry out of the address. */
+/** Opened by a lead's Qualify. Closing it takes the inquiry out of the address. */
 function QualifyDialog({
     qualify,
     salesPeople,
@@ -149,7 +142,6 @@ export default function Leads({
     draftsmen,
     visitsToAssign,
 }: Props) {
-    const { url } = usePage();
     const tab = filters.status;
     const [search, setSearch] = useState(filters.q);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -176,27 +168,6 @@ export default function Leads({
             <Plus aria-hidden={true} className="size-4" />
             Record an inquiry
         </>
-    );
-
-    const action = (lead: LeadRow) => (
-        <Link
-            // Qualify opens over the list, so the page and search stay.
-            href={
-                lead.next.kind === 'decide' && lead.inquiry
-                    ? withQuery(url, { inquiry: lead.inquiry.reference })
-                    : lead.next.url
-            }
-            preserveScroll={lead.next.kind === 'decide'}
-            className={staffButton({
-                variant: lead.next.kind === 'decide' ? 'solid' : 'outline',
-                size: 'small',
-                className:
-                    'max-lg:min-h-11 max-lg:border-neutral-300 max-lg:bg-white max-lg:text-neutral-950',
-            })}
-        >
-            {lead.next.action}
-            <span className="sr-only">, {lead.name}</span>
-        </Link>
     );
 
     return (
@@ -335,92 +306,124 @@ export default function Leads({
                             </Field>
                         </div>
 
-                        <table
+                        <div
                             id="leads"
-                            className="mt-5 hidden w-full table-fixed border-collapse scroll-mt-20 lg:table"
+                            className="mt-5 hidden scroll-mt-20 rounded-md border border-neutral-200 empty:hidden lg:block"
                         >
-                            <thead>
-                                <tr className="border-b border-neutral-200">
-                                    <th scope="col" className={thClass}>
-                                        Client
-                                    </th>
-                                    <th scope="col" className={thClass}>
-                                        Inquiry
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[13%]')}
-                                    >
-                                        Source
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[13%]')}
-                                    >
-                                        Status
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[15%]')}
-                                    >
-                                        {tab === 'mine'
-                                            ? 'Next step'
-                                            : 'Inquiry status'}
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className={cn(thClass, 'w-[11%]')}
-                                    >
-                                        <span className="sr-only">Action</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-neutral-200">
-                                {leads.map((lead) => (
-                                    <tr key={lead.id}>
-                                        <td className="p-3">
-                                            <p className="truncate font-semibold">
-                                                {lead.name}
-                                            </p>
-                                            <p className="text-[13px] text-quiet">
-                                                {lead.claimed}
-                                            </p>
-                                        </td>
-                                        <td className="p-3">
-                                            {lead.inquiry ? (
-                                                <>
-                                                    <p className="font-semibold">
-                                                        {lead.inquiry.reference}
+                            {leads.length > 0 && (
+                                <table className="w-full table-fixed border-collapse [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
+                                    <thead>
+                                        <tr className="border-b border-neutral-200">
+                                            <th scope="col" className={thClass}>
+                                                Client
+                                            </th>
+                                            <th scope="col" className={thClass}>
+                                                Inquiry
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className={cn(
+                                                    thClass,
+                                                    'w-[13%]',
+                                                )}
+                                            >
+                                                Source
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className={cn(
+                                                    thClass,
+                                                    'w-[13%]',
+                                                )}
+                                            >
+                                                Status
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className={cn(
+                                                    thClass,
+                                                    'w-[15%]',
+                                                )}
+                                            >
+                                                {tab === 'mine'
+                                                    ? 'Next step'
+                                                    : 'Inquiry status'}
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className={cn(
+                                                    thClass,
+                                                    'w-[13%] text-right',
+                                                )}
+                                            >
+                                                Actions
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-neutral-200">
+                                        {leads.map((lead) => (
+                                            <tr key={lead.id}>
+                                                <td className="p-3">
+                                                    <p className="truncate font-semibold">
+                                                        {lead.name}
                                                     </p>
-                                                    <p className="truncate text-[13px] text-quiet">
-                                                        {lead.inquiry.title}
+                                                    <p className="text-[13px] text-quiet">
+                                                        {lead.claimed}
                                                     </p>
-                                                </>
-                                            ) : (
-                                                <p className="text-quiet">
-                                                    No inquiry yet
-                                                </p>
-                                            )}
-                                        </td>
-                                        <td className="p-3">{lead.source}</td>
-                                        <td className="p-3">
-                                            <Badge
-                                                label={lead.status}
-                                                tone={statusTones[lead.status]}
-                                            />
-                                        </td>
-                                        <td className="p-3">
-                                            {lead.next.label}
-                                        </td>
-                                        <td className="p-3 text-right">
-                                            {action(lead)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                                </td>
+                                                <td className="p-3">
+                                                    {lead.inquiry ? (
+                                                        <>
+                                                            <p className="font-semibold">
+                                                                {
+                                                                    lead.inquiry
+                                                                        .reference
+                                                                }
+                                                            </p>
+                                                            <p className="truncate text-[13px] text-quiet">
+                                                                {
+                                                                    lead.inquiry
+                                                                        .title
+                                                                }
+                                                            </p>
+                                                        </>
+                                                    ) : (
+                                                        <p className="text-quiet">
+                                                            No inquiry yet
+                                                        </p>
+                                                    )}
+                                                </td>
+                                                <td className="p-3">
+                                                    {lead.source}
+                                                </td>
+                                                <td className="p-3">
+                                                    <Badge
+                                                        label={lead.status}
+                                                        tone={
+                                                            leadTones[
+                                                                lead.status
+                                                            ]
+                                                        }
+                                                    />
+                                                </td>
+                                                <td className="p-3">
+                                                    {lead.next.label}
+                                                </td>
+                                                <td className="p-3">
+                                                    <div className="flex justify-end">
+                                                        <LeadActions
+                                                            lead={lead}
+                                                        />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
                         {leads.length === 0 && (
-                            <div className="max-lg:mt-3 max-lg:rounded-md max-lg:border max-lg:border-neutral-200">
+                            <div className="mt-3 rounded-md border border-neutral-200 lg:mt-5">
                                 <EmptyRow>
                                     {filters.q
                                         ? 'No lead matches. Try another search or status.'
@@ -460,21 +463,23 @@ export default function Leads({
                     >
                         <ul className="divide-y divide-neutral-200">
                             {leads.map((lead) => (
-                                <li
-                                    key={lead.id}
-                                    className="flex items-center justify-between gap-3 p-4 py-3.5"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="font-semibold">
+                                <li key={lead.id} className="flex items-start">
+                                    <LeadActions lead={lead}>
+                                        <span className="block font-semibold">
                                             {lead.name}
-                                        </p>
-                                        <p className="text-[13px] text-quiet">
+                                        </span>
+                                        <span className="block text-[13px] text-quiet">
                                             {lead.inquiry
                                                 ? `${lead.inquiry.reference}, ${lead.inquiry.title}`
                                                 : `${lead.source}, no inquiry yet`}
-                                        </p>
-                                    </div>
-                                    {action(lead)}
+                                        </span>
+                                        <span className="mt-2 block">
+                                            <Badge
+                                                label={lead.status}
+                                                tone={leadTones[lead.status]}
+                                            />
+                                        </span>
+                                    </LeadActions>
                                 </li>
                             ))}
                         </ul>

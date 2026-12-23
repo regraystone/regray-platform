@@ -1,14 +1,19 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { MessageCircleMore, Stamp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
     InquiryFilters,
     InquiryTable,
     Options,
 } from '@/components/staff/inquiry-table';
 import { Paging } from '@/components/staff/paging';
-import { PageHead, staffButton } from '@/components/staff/ui';
+import { NoMenu, RowMenu } from '@/components/staff/row-actions';
+import { PageHead } from '@/components/staff/ui';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { inquiries as inquiriesPage } from '@/routes/owner';
 import { show } from '@/routes/owner/inquiries';
+import { inbox } from '@/routes/staff';
 import type { Option, Paging as PagingData } from '@/types/marketing';
 import type { OwnerInquiryRow } from '@/types/owner';
 
@@ -79,9 +84,19 @@ export default function Inquiries({
             <InquiryTable
                 rows={inquiries}
                 href={(row) => show(row.reference).url}
-                actions={open}
+                actions={(row) => (
+                    <>
+                        <ViewInquiry
+                            reference={row.reference}
+                            href={show(row.reference)}
+                        />
+                        <Menu row={row} />
+                    </>
+                )}
                 phoneAction={(row) => (
-                    <div className="py-3 pr-4">{open(row)}</div>
+                    <div className="pt-1 pr-1">
+                        <Menu row={row} />
+                    </div>
                 )}
                 empty="No inquiry matches. Try another search or filter."
             />
@@ -92,19 +107,29 @@ export default function Inquiries({
     );
 }
 
-/** Review what waits for the Owner, or open the inquiry. */
-function open(row: OwnerInquiryRow) {
-    return (
-        <Link
-            href={row.review ? row.review.url : show(row.reference)}
-            aria-label={`${row.review ? 'Review' : 'Open'} ${row.reference}`}
-            className={staffButton({
-                variant: row.review ? 'solid' : 'outline',
-                size: 'tap',
-            })}
-        >
-            {row.review ? 'Review' : 'Open'}
-        </Link>
+/** Review what waits for the Owner, and read the group chat. */
+function Menu({ row }: { row: OwnerInquiryRow }) {
+    const { reference, review, chat_id } = row;
+
+    return review || chat_id !== null ? (
+        <RowMenu name={reference}>
+            {review && (
+                <DropdownMenuItem asChild>
+                    <Link href={review.url}>
+                        <Stamp aria-hidden={true} /> {review.button}
+                    </Link>
+                </DropdownMenuItem>
+            )}
+            {chat_id !== null && (
+                <DropdownMenuItem asChild>
+                    <Link href={inbox({ query: { chat: chat_id } })}>
+                        <MessageCircleMore aria-hidden={true} /> Read chat
+                    </Link>
+                </DropdownMenuItem>
+            )}
+        </RowMenu>
+    ) : (
+        <NoMenu />
     );
 }
 

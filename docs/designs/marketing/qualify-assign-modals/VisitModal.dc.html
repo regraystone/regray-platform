@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&amp;family=Lexend:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 20px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 14px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid #d4d4d4;background:#fff;color:#0a0a0a;font:700 14px/1.2 'Hanken Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.danger{border-color:#b91c1c;color:#b91c1c}
 .solid{background:#171717;border-color:#171717;color:#fafafa}
 </style>
 </helmet>
@@ -22,7 +23,7 @@ body{margin:0}
     </button>
     <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 24px">
       <h1 id="v-title" style="margin: 0; font-family: Lexend, sans-serif; font-weight: 400; font-size: 20px; line-height: 28px">Henry Sy</h1>
-      <p style="margin: 0; font-size: 15px; line-height: 22px">Showroom visit, Sat, Dec 20 at 2:00 PM, in 2 days</p>
+      <p style="margin: 0; font-size: 15px; line-height: 22px">Sat, Dec 26 at 2:00 PM, in 3 days</p>
       <p style="margin: 4px 0 0; font-size: 15px; line-height: 22px; color: #6b6b6b">Wants to see quartz for a kitchen island.</p>
     </div>
     <p style="margin: 0; display: flex; align-items: center; gap: 14px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; border-radius: 6px; padding: 14px 16px; font-size: 15px; line-height: 22px">
@@ -67,7 +68,7 @@ body{margin:0}
       </sc-for>
     </fieldset>
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 4px">
-      <button type="button" class="btn">Change or cancel</button>
+      <span style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" class="btn danger">Cancel visit</button><button type="button" class="btn">Move visit</button></span>
       <button type="button" class="btn solid">Assign Paolo Santiago</button>
     </div>
   </div>
@@ -77,9 +78,9 @@ body{margin:0}
 class Component extends DCLogic {
 renderVals() {
 const people = [
-  { name: 'Paolo Santiago', note: 'Free at that time', busy: [{ left: '6.25%', width: '12.5%' }, { left: '75%', width: '12.5%' }], checked: true },
-  { name: 'Kim Abad', note: 'Has a visit from 1:30 PM to 3:00 PM', clash: true, busy: [{ left: '43.75%', width: '18.75%' }] },
-  { name: 'Dino Reyes', note: 'Declined this visit', declined: true, busy: [] },
+  { name: 'Paolo Santiago', note: 'Free at 2:00 PM', busy: [{ left: '6.25%', width: '12.5%' }, { left: '75%', width: '12.5%' }], checked: true },
+  { name: 'Kim Abad', note: 'Has a visit at 1:30 PM, at about the same time', clash: true, busy: [{ left: '43.75%', width: '18.75%' }] },
+  { name: 'Dino Reyes', note: 'Declined: On leave that day', declined: true, busy: [] },
 ];
 return {
   people: people.map((p, i) => ({

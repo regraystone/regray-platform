@@ -43,7 +43,7 @@ export type StatusUpdate = {
 };
 
 /** A row of the inquiries list. */
-/** The columns every inquiry list shares: Sales, Marketing and the Owner. */
+/** The columns the inquiry lists of the roles share. */
 export type ListedInquiry = {
     reference: string;
     title: string;

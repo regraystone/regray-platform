@@ -98,13 +98,31 @@ test('visits that need action say how soon they are and what to do next', functi
         ->where('needsAction.2.id', $open->id)->where('needsAction.2.soon', 'in 4 days')->where('needsAction.2.hint', null));
 });
 
+test('a visit in the tables has what its view window shows', function () {
+    $visit = ($this->visit)();
+    $visit->responses()->create(['sales_id' => staff(Role::Sales, 'Dino Reyes')->id, 'decision' => BookingDecision::Declined, 'reason' => 'On leave', 'starts_at' => $visit->starts_at, 'responded_at' => now()]);
+    $visit->update(['notes' => 'White quartz.']);
+    app(ShowroomBookingService::class)->assign($visit, $this->bea, $this->paolo);
+
+    $this->actingAs($this->bea)->get(route('marketing.visits'))->assertInertia(fn (Assert $page) => $page
+        ->has('waiting', 1)
+        ->where('waiting.0.client_id', $this->lead->client_id)
+        ->where('waiting.0.full_day', 'Wednesday, Mar 3, 2027')->where('waiting.0.ends', '12:00 PM')
+        ->where('waiting.0.date', '2027-03-03')->where('waiting.0.starts', '11:00')
+        ->where('waiting.0.notes', 'White quartz.')->where('waiting.0.owner', 'Bea Navarro')
+        ->where('waiting.0.booked', 'Bea Navarro, Mar 1, 2027')
+        ->where('waiting.0.answers.0.name', 'Dino Reyes')->where('waiting.0.answers.0.declined', true)->where('waiting.0.answers.0.reason', 'On leave'));
+
+    $this->actingAs(staff(Role::Marketing))->get(route('marketing.visits'))->assertInertia(fn (Assert $page) => $page->has('waiting', 0));
+});
+
 test('moving a visit asks Sales again and tells the client why', function () {
     $visit = ($this->visit)();
     app(ShowroomBookingService::class)->assign($visit, $this->bea, $this->paolo);
     $visit->refresh()->update(['status' => BookingStatus::Confirmed]);
 
     $this->actingAs($this->bea)->put(route('marketing.visits.update', $visit), ['date' => '2027-03-05', 'time' => '14:00'])->assertSessionHasErrors('reason');
-    $this->put(route('marketing.visits.update', $visit), ['date' => '2027-03-05', 'time' => '14:00', 'reason' => 'The slab arrives later.'])->assertSessionHasNoErrors();
+    $this->put(route('marketing.visits.update', $visit), ['date' => '2027-03-05', 'time' => '14:00', 'reason' => 'The slab arrives later.'])->assertSessionHasNoErrors()->assertRedirect(route('marketing.visits'));
 
     expect($visit->refresh()->status)->toBe(BookingStatus::AwaitingSales)
         ->and(LocalTime::from($visit->starts_at)->format('Y-m-d H:i'))->toBe('2027-03-05 14:00')

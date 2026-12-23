@@ -27,9 +27,6 @@ class AccountingWork
     public const string NET = '((select coalesce(sum(p.amount), 0) from payments p join payment_requests r on r.id = p.payment_request_id join quotations q on q.id = r.quotation_id where q.inquiry_id = inquiries.id and p.confirmed_at is not null and not exists (select 1 from payments c where c.corrects_payment_id = p.id))'
         .' - (select coalesce(sum(b.amount), 0) from refund_payments b join refunds f on f.id = b.refund_id join quotations q on q.id = f.quotation_id where q.inquiry_id = inquiries.id and b.paid_at is not null))';
 
-    /** Paid back after a cancellation, so its payment status is Refunded. */
-    public const string REFUNDED = "exists (select 1 from refunds f join quotations q on q.id = f.quotation_id where q.inquiry_id = inquiries.id and f.type = 'cancellation' and f.decision = 'approved' and f.amount > 0 and f.amount <= (select coalesce(sum(b.amount), 0) from refund_payments b where b.refund_id = f.id and b.paid_at is not null))";
-
     public function __construct(private readonly UnreadChats $unread) {}
 
     /**

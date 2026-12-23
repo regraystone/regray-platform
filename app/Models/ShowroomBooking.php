@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property-read Lead $lead
  * @property-read User|null $sales
+ * @property-read User|null $bookedBy
  * @property-read Collection<int, ShowroomBookingResponse> $responses
  */
 #[Fillable(['lead_id', 'booked_by', 'sales_id', 'assigned_at', 'starts_at', 'ends_at', 'status', 'notes'])]
@@ -52,6 +53,12 @@ class ShowroomBooking extends Model
     public function sales(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sales_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function bookedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'booked_by');
     }
 
     /** @return HasMany<ShowroomBookingResponse, $this> */

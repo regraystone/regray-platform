@@ -133,8 +133,10 @@ test('the list shows the user’s own open inquiries, by search and status', fun
 
     $open([])->assertInertia(fn (Assert $page) => $page
         ->has('inquiries', 1)->where('inquiries.0.reference', $mine->reference)
+        ->where('inquiries.0.can_qualify', true)->where('inquiries.0.can_edit', true)->where('inquiries.0.client_id', $mine->client_id)
         ->has('unclaimed', 1)->where('unclaimed.0.reference', $free->reference));
-    $open(['status' => 'cancelled'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1)->where('inquiries.0.reference', $lost->reference));
+    $open(['status' => 'cancelled'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1)->where('inquiries.0.reference', $lost->reference)
+        ->where('inquiries.0.can_qualify', false)->where('inquiries.0.can_edit', false));
     $open(['q' => 'elena'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1));
     $open(['q' => '100%'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
     $open(['status' => 'quoted'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));

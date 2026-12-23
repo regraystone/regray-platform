@@ -169,7 +169,6 @@ class PaymentController extends Controller
     {
         return [
             'reference' => $inquiry->reference,
-            'title' => $inquiry->title(),
             'client' => $inquiry->client->full_name,
             'paid' => Money::signed($ledger->net()),
             'balance' => Money::signed($ledger->balance()),

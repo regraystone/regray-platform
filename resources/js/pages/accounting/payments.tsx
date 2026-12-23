@@ -1,16 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
-import { DueButton } from '@/components/staff/money-parts';
 import { Paging } from '@/components/staff/paging';
-import {
-    Badge,
-    EmptyRow,
-    PageHead,
-    StaffButton,
-    thClass,
-} from '@/components/staff/ui';
-import { UpdatePaymentDialog } from '@/components/staff/update-payment-dialog';
+import { PaymentMenu } from '@/components/staff/payment-menu';
+import { Badge, EmptyRow, PageHead, thClass } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import { payments as paymentsPage } from '@/routes/accounting';
 import { show } from '@/routes/accounting/inquiries';
@@ -122,8 +116,11 @@ export default function Payments({
                                 <th scope="col" className={thClass}>
                                     Status
                                 </th>
-                                <th scope="col" className={thClass}>
-                                    <span className="sr-only">Actions</span>
+                                <th
+                                    scope="col"
+                                    className={cn(thClass, 'text-right')}
+                                >
+                                    Actions
                                 </th>
                             </tr>
                         </thead>
@@ -161,30 +158,24 @@ function PaymentRow({
     methods: Option[];
     today: string;
 }) {
-    const [isOpen, setIsOpen] = useState(false);
     const { due } = row;
-    const cell = 'px-3 py-3.5 align-top';
+    const page = show(row.reference, { query: { tab: 'payments' } });
+    const cell = 'p-3 align-middle';
 
     return (
         <tr className="border-b border-neutral-200 last:border-b-0">
             <td className={cell}>
                 <Link
-                    href={show(row.reference, { query: { tab: 'payments' } })}
+                    href={page}
                     className="block font-semibold hover:underline"
                 >
                     {row.reference}, {row.client}
                 </Link>
-                <span className="text-[13px] text-quiet">{row.title}</span>
             </td>
             <td className={cell}>
                 {due ? (
                     <>
                         {due.step.position} of {due.step.count}, {due.step.name}
-                        <span className="block text-[13px] text-quiet">
-                            {[due.step.share, due.amount]
-                                .filter(Boolean)
-                                .join(', ')}
-                        </span>
                     </>
                 ) : (
                     <span className="text-quiet">Nothing left to bill</span>
@@ -193,37 +184,24 @@ function PaymentRow({
             <td className={cn(cell, 'text-right font-semibold')}>{row.paid}</td>
             <td className={cn(cell, 'text-right')}>{row.balance}</td>
             <td className={cell}>
-                {row.status && <Badge {...row.status} />}
-                {due && (
-                    <span className="mt-1 block text-[13px] text-quiet">
-                        {due.note}
-                    </span>
+                {row.status ? (
+                    <Badge {...row.status} />
+                ) : (
+                    <span className="text-quiet">Not billed yet</span>
                 )}
             </td>
-            <td className={cn(cell, 'text-right whitespace-nowrap')}>
-                {due && (
-                    <span className="inline-flex gap-2">
-                        <DueButton due={due} />
-                        <UpdatePaymentDialog
-                            reference={row.reference}
-                            client={row.client}
-                            status={row.status}
-                            due={due}
-                            methods={methods}
-                            today={today}
-                            open={isOpen}
-                            onOpenChange={setIsOpen}
-                            trigger={
-                                <StaffButton
-                                    size="small"
-                                    variant={due.request ? 'outline' : 'solid'}
-                                >
-                                    Update payment
-                                </StaffButton>
-                            }
-                        />
-                    </span>
-                )}
+            <td className={cell}>
+                <div className="flex justify-end">
+                    <ViewInquiry reference={row.reference} href={page} />
+                    <PaymentMenu
+                        reference={row.reference}
+                        client={row.client}
+                        status={row.status}
+                        due={due}
+                        methods={methods}
+                        today={today}
+                    />
+                </div>
             </td>
         </tr>
     );

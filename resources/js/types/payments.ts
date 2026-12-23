@@ -100,7 +100,6 @@ export type Money = {
 /** An inquiry whose client approved a quotation, and where its payment stands. */
 export type DueRow = {
     reference: string;
-    title: string;
     client: string;
     paid: string;
     balance: string;
@@ -143,11 +142,11 @@ export type RefundListRow = {
     title: string;
     /** "Cancellation" or "Revision R3" */
     reason: string;
-    reason_note: string;
     paid: string;
     amount: string;
     state: StatusBadge;
-    note: string | null;
-    /** Set while something is left to send. */
+    /** Null for a revision that waits for the client, which has no refund yet. */
     payout: Payout | null;
+    /** Something is left to send. */
+    can_pay: boolean;
 };
