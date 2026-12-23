@@ -1,30 +1,42 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { ClipboardList } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
     InquiryFilters,
     InquiryTable,
     Options,
 } from '@/components/staff/inquiry-table';
 import { Paging } from '@/components/staff/paging';
-import { PageHead, staffButton } from '@/components/staff/ui';
+import { NoMenu, RowMenu } from '@/components/staff/row-actions';
+import { PageHead } from '@/components/staff/ui';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { inquiries as inquiriesPage } from '@/routes/operations';
 import { show } from '@/routes/operations/inquiries';
+import { show as jobOrderPage } from '@/routes/operations/job-orders';
 import type { Option, Paging as PagingData } from '@/types/marketing';
 import type { ListedInquiry } from '@/types/sales';
+
+type Row = ListedInquiry & {
+    /** What is left to do on its job order. */
+    job_order: 'Create' | 'Continue' | 'Update' | null;
+};
 
 type Filters = { q: string; status: string | null; sort: string };
 
 type Props = {
     filters: Filters;
     statuses: Option[];
+    payments: Option[];
     sorts: Option[];
     paging: PagingData;
-    inquiries: ListedInquiry[];
+    inquiries: Row[];
 };
 
 export default function Inquiries({
     filters,
     statuses,
+    payments,
     sorts,
     paging,
     inquiries,
@@ -58,6 +70,20 @@ export default function Inquiries({
         timer.current = setTimeout(() => filter({ q }), 300);
     };
 
+    const menu = ({ reference, job_order }: Row) =>
+        job_order ? (
+            <RowMenu name={reference}>
+                <DropdownMenuItem asChild>
+                    <Link href={jobOrderPage(reference)}>
+                        <ClipboardList aria-hidden={true} /> {job_order} job
+                        order
+                    </Link>
+                </DropdownMenuItem>
+            </RowMenu>
+        ) : (
+            <NoMenu />
+        );
+
     return (
         <>
             <Head title="Inquiries" />
@@ -71,7 +97,16 @@ export default function Inquiries({
                 onSearch={find}
                 status={filters.status}
                 onStatus={(status) => filter({ status })}
-                statuses={<Options options={statuses} />}
+                statuses={
+                    <>
+                        <optgroup label="Inquiry status">
+                            <Options options={statuses} />
+                        </optgroup>
+                        <optgroup label="Payment status">
+                            <Options options={payments} />
+                        </optgroup>
+                    </>
+                }
                 sort={filters.sort}
                 sorts={sorts}
                 onSort={(sort) => filter({ sort })}
@@ -80,28 +115,28 @@ export default function Inquiries({
             <InquiryTable
                 rows={inquiries}
                 href={(row) => show(row.reference).url}
-                actions={open}
-                phoneAction={(row) => (
-                    <div className="py-3 pr-4">{open(row)}</div>
+                actions={(row) => (
+                    <>
+                        <ViewInquiry
+                            reference={row.reference}
+                            href={show(row.reference)}
+                        />
+                        {menu(row)}
+                    </>
                 )}
-                empty="No inquiry matches. Try another search or filter."
+                phoneAction={(row) => (
+                    <div className="pt-1 pr-1">{menu(row)}</div>
+                )}
+                empty={
+                    filters.q || filters.status
+                        ? 'No inquiry matches. Try another search or status.'
+                        : 'No open inquiries. They show once the Records Coordinator approves their order.'
+                }
             />
             <div className="lg:mt-1 lg:[&>nav]:px-0">
                 <Paging paging={paging} list="inquiries" />
             </div>
         </>
-    );
-}
-
-function open(row: ListedInquiry) {
-    return (
-        <Link
-            href={show(row.reference)}
-            aria-label={`Open ${row.reference}`}
-            className={staffButton({ variant: 'outline', size: 'tap' })}
-        >
-            Open
-        </Link>
     );
 }
 

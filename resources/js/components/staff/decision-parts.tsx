@@ -5,8 +5,9 @@ import { cn } from '@/lib/utils';
 import type { WaitingItem } from '@/types/marketing';
 
 /*
- * What the pages where one person decides share: the Owner's approvals, and the
- * Records Coordinator's order checks and recorded approvals.
+ * What the pages where one person decides share: the Owner's approvals, the
+ * Records Coordinator's order checks and recorded approvals, and the Operations
+ * Coordinator's job orders.
  */
 
 /** How many wait, beside the title on a phone. */

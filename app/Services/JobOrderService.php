@@ -13,6 +13,7 @@ use App\Models\JobOrderItem;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,7 @@ class JobOrderService
         private readonly InquiryService $inquiries,
         private readonly PrivateFiles $files,
         private readonly WorkNotifier $notifier,
+        private readonly ConversationService $chats,
     ) {}
 
     /**
@@ -121,6 +123,14 @@ class JobOrderService
         return $changes;
     }
 
+    /** When the order was approved, or the revision that changed it. Needs LOAD. */
+    public static function waitingSince(Inquiry $inquiry): ?CarbonInterface
+    {
+        return $inquiry->jobOrder?->isIssued()
+            ? $inquiry->acceptedQuotation()?->response?->responded_at
+            : $inquiry->orderVerification?->verified_at;
+    }
+
     /** Why the job order cannot be submitted now, or null when it can. Needs LOAD. */
     public static function blocker(Inquiry $inquiry): ?string
     {
@@ -192,6 +202,7 @@ class JobOrderService
             }
 
             $jobOrder ??= $this->create($inquiry, $by);
+            $this->chats->join($inquiry->conversation, $by, 'Operations');
 
             if ($upload !== null) {
                 $this->attach($jobOrder, $inquiry, $by, $upload);
@@ -229,23 +240,30 @@ class JobOrderService
                 throw new ActionBlocked("{$jobOrder->number} is out. Replace its file instead.");
             }
 
-            $name = $jobOrder->file->original_name;
-            $jobOrder->update(['file_id' => null]);
-            $this->audit->record($by, 'file.removed', $inquiry, ['file' => ["Job order {$jobOrder->number}: {$name}", null]]);
+            $this->takeOffFile($jobOrder, $inquiry, $by);
         });
+    }
+
+    private function takeOffFile(JobOrder $jobOrder, Inquiry $inquiry, ?User $by, ?string $reason = null): void
+    {
+        $name = $jobOrder->file?->original_name;
+        $jobOrder->update(['file_id' => null]);
+        $jobOrder->unsetRelation('file');
+        $this->audit->record($by, 'file.removed', $inquiry, ['file' => ["Job order {$jobOrder->number}: {$name}", null]], $reason);
     }
 
     /**
      * After the client approves a revision. A change to what to prepare waits
      * for the Operations Coordinator. One to the price alone needs nothing
-     * from them, so the job order follows it.
+     * from them, so the job order follows it. The file of a draft was made from
+     * the old order, so it comes off and cannot be submitted by mistake.
      */
     public function revisionAccepted(Inquiry $inquiry, Quotation $quotation): void
     {
         $inquiry->load(self::LOAD);
         $jobOrder = $inquiry->jobOrder;
 
-        if ($jobOrder === null || ! $jobOrder->isIssued()) {
+        if ($jobOrder === null) {
             return;
         }
 
@@ -257,7 +275,13 @@ class JobOrderService
             return;
         }
 
-        $this->notifier->jobOrderChanged($inquiry, $jobOrder, $quotation, $changes);
+        $hadFile = ! $jobOrder->isIssued() && $jobOrder->file !== null;
+
+        if ($hadFile) {
+            $this->takeOffFile($jobOrder, $inquiry, null, "{$quotation->name()} changed what to prepare.");
+        }
+
+        $this->notifier->jobOrderChanged($inquiry, $jobOrder, $quotation, $changes, $hadFile);
     }
 
     /**
