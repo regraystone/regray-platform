@@ -152,7 +152,6 @@ export type QuotationSummary = {
     /** Why the owner returned it, or what the client said. */
     reason: string | null;
     letter: PrivateFile | null;
-    drawings: PrivateFile[];
     /** What withdrawing it does, while it waits for the owner. */
     withdraw: string | null;
     effect: RevisionEffect | null;

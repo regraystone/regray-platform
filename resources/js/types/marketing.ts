@@ -162,6 +162,18 @@ export type SelectedVisit = VisitRow & {
 
 export type ClosedDay = { id: number; day: string; name: string };
 
+/** One thing in a list of what waits for a decision. */
+export type WaitingItem = {
+    url: string;
+    /** "Quotation", "Refund" or the status of an order. */
+    kind: string;
+    /** How long it has waited: "3 hours". */
+    waiting: string | null;
+    heading: string;
+    who: string;
+    amount: string;
+};
+
 export type PrivateFile = {
     id: number;
     name: string;

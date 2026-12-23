@@ -41,7 +41,7 @@ class InquiryController extends Controller
             // Quoted stays beside the payment status until the order moves on.
             ->when($status !== null && ! $isPayment, fn (Builder $query) => $query->whereIn('status', $status === InquiryStatus::Quoted ? [$status, ...InquiryStatus::payments()] : [$status]));
 
-        $rows = Paging::of($inquiries->with([...SalesInquiryPresenter::LISTED, 'projects', 'statusHistory', 'paymentRequests.billingFile'])
+        $rows = Paging::of($inquiries->with([...SalesInquiryPresenter::LISTED, 'projects', 'statusHistory', 'paymentRequests.billingFile', 'conversation.members'])
             ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
 
         return Inertia::render('accounting/inquiries', [
@@ -54,7 +54,7 @@ class InquiryController extends Controller
             )),
             'payments' => $options(InquiryStatus::payments()),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => $this->row($inquiry)),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [...$this->row($inquiry), 'chat_id' => $inquiry->chatIdFor($request->user())]),
             'methods' => PaymentPresenter::methods(...PaymentMethod::inPerson()),
             'today' => LocalTime::now()->format('Y-m-d'),
         ]);

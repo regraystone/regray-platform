@@ -1,14 +1,15 @@
-import { router } from '@inertiajs/react';
-import { Bell, Wallet } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { Bell, MessageCircleMore, Wallet } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { NoMenu, RowMenu } from '@/components/staff/row-actions';
 import { UpdatePaymentDialog } from '@/components/staff/update-payment-dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { remind } from '@/routes/accounting/payments';
+import { inbox } from '@/routes/staff';
 import type { Option, StatusBadge } from '@/types/marketing';
 import type { Due } from '@/types/payments';
 
-/** The three dots of an inquiry's payment, while something is left to bill or pay. */
+/** The three dots of an inquiry's payment: what is left to bill or pay, and its chat. */
 export function PaymentMenu({
     reference,
     client,
@@ -16,6 +17,7 @@ export function PaymentMenu({
     due,
     methods,
     today,
+    chatId = null,
 }: {
     reference: string;
     client: string;
@@ -23,12 +25,22 @@ export function PaymentMenu({
     due: Due | null;
     methods: Option[];
     today: string;
+    /** The group chat, once this user joined it. */
+    chatId?: number | null;
 }) {
     const [isUpdating, setIsUpdating] = useState(false);
     const dots = useRef<HTMLButtonElement>(null);
 
+    const chat = chatId !== null && (
+        <DropdownMenuItem asChild>
+            <Link href={inbox({ query: { chat: chatId } })}>
+                <MessageCircleMore aria-hidden={true} /> Open chat
+            </Link>
+        </DropdownMenuItem>
+    );
+
     if (!due) {
-        return <NoMenu />;
+        return chat ? <RowMenu name={reference}>{chat}</RowMenu> : <NoMenu />;
     }
 
     const { request } = due;
@@ -54,6 +66,7 @@ export function PaymentMenu({
                         {due.can_remind ? 'Remind client' : 'Reminded today'}
                     </DropdownMenuItem>
                 )}
+                {chat}
             </RowMenu>
             <UpdatePaymentDialog
                 reference={reference}

@@ -29,13 +29,13 @@ class FilePolicy
         }
 
         $quotation = Quotation::query()
-            ->where(fn (Builder $query) => $query->whereHas('drawings', $has)->orWhereHas('letters', $has))
+            ->whereHas('letters', $has)
             ->with(['inquiry.lead', 'inquiry.staff.user', 'approval'])
             ->first();
 
         if ($quotation !== null) {
-            // The owner's backup reads the letter and drawings of what waits for them, and the
-            // Records Coordinator those of a quotation they may record the client's answer to.
+            // The owner's backup reads the letter of what waits for them, and the
+            // Records Coordinator that of a quotation they may record the client's answer to.
             return $user->can('view', $quotation->inquiry)
                 || ($quotation->state() === QuotationState::Waiting && $user->can('decide', $quotation))
                 || ($quotation->state() === QuotationState::WithClient && $user->can('recordAnswer', $quotation->inquiry));

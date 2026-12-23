@@ -40,7 +40,6 @@ export type ApprovalDetail = ApprovalCard & {
     note: string | null;
     revision_reason: string | null;
     letter: PrivateFile | null;
-    drawings: PrivateFile[];
 };
 
 export type RefundDetail = ApprovalCard & {

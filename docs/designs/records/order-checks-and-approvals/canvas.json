@@ -1,0 +1,157 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T03:00:00Z"
+ },
+ "title": "Records Coordinator: order checks, record approval and inquiries",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1400,
+   "title": "Order checks",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "CheckApprove.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 720,
+   "h": 620,
+   "title": "Window: approve the order",
+   "is_interactive": true
+  },
+  "PhoneChecks.dc.html": {
+   "x": 2320,
+   "y": 0,
+   "w": 390,
+   "h": 2160,
+   "title": "Phone: order checks",
+   "is_interactive": true
+  },
+  "PhoneCheckApprove.dc.html": {
+   "x": 2790,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: approve the order",
+   "is_interactive": true
+  },
+  "Record.dc.html": {
+   "x": 0,
+   "y": 2600,
+   "w": 1440,
+   "h": 1000,
+   "title": "Record approval",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "RecordWindow.dc.html": {
+   "x": 1520,
+   "y": 2600,
+   "w": 720,
+   "h": 820,
+   "title": "Window: record the approval",
+   "is_interactive": true
+  },
+  "PhoneRecord.dc.html": {
+   "x": 2320,
+   "y": 2600,
+   "w": 390,
+   "h": 1624,
+   "title": "Phone: record approval",
+   "is_interactive": true
+  },
+  "PhoneRecordWindow.dc.html": {
+   "x": 2790,
+   "y": 2600,
+   "w": 390,
+   "h": 900,
+   "title": "Phone: record the approval",
+   "is_interactive": true
+  },
+  "Inquiries.dc.html": {
+   "x": 0,
+   "y": 4760,
+   "w": 1440,
+   "h": 740,
+   "title": "Inquiries",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneInquiries.dc.html": {
+   "x": 1520,
+   "y": 4760,
+   "w": 390,
+   "h": 870,
+   "title": "Phone: inquiries",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "CheckApprove.dc.html",
+  "PhoneChecks.dc.html",
+  "PhoneCheckApprove.dc.html",
+  "Record.dc.html",
+  "RecordWindow.dc.html",
+  "PhoneRecord.dc.html",
+  "PhoneRecordWindow.dc.html",
+  "Inquiries.dc.html",
+  "PhoneInquiries.dc.html"
+ ],
+ "notes": {
+  "a": {
+   "x": 0,
+   "y": -300,
+   "text": "Order checks",
+   "kind": "title1",
+   "maxW": 2900
+  },
+  "b": {
+   "x": 0,
+   "y": 2300,
+   "text": "Record approval",
+   "kind": "title1",
+   "maxW": 2900
+  },
+  "c": {
+   "x": 0,
+   "y": 4460,
+   "text": "Inquiries",
+   "kind": "title1",
+   "maxW": 2900
+  },
+  "n1": {
+   "x": -500,
+   "y": 0,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "Same layout as the Owner’s Approvals page: the queue on the left, the order in the middle, the decision on the right. The checklist stays on the page. The note for operations moves into the approve window."
+  },
+  "n2": {
+   "x": -500,
+   "y": 2600,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "Each thing to record has its own card, so “What did they approve?” is no longer a dropdown. The date, time, proof, the two checks and what the history will show are in the window."
+  },
+  "n3": {
+   "x": -500,
+   "y": 4760,
+   "w": 420,
+   "size": "m",
+   "fill": "orange",
+   "text": "Same list as Marketing, Sales, the Owner and Accounting. The eye opens the inquiry’s page. The three dots show only on orders waiting for a check. The To check and Checked tabs become choices in Status."
+  }
+ },
+ "designSystems": []
+}

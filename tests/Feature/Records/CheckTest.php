@@ -47,7 +47,7 @@ test('an order reaches the Records Coordinator once its initial payment is in', 
     acceptedFor($this->inquiry, $this->paolo);
 
     $this->actingAs($this->tess)->get(route('records.inquiries.show', $this->inquiry))->assertForbidden();
-    $this->get(route('records.checks'))->assertInertia(fn (Assert $page) => $page->where('check', null)->where('queue.total', 0));
+    $this->get(route('records.checks'))->assertInertia(fn (Assert $page) => $page->where('check', null)->where('waiting', []));
 
     paidBy($this->inquiry, $this->carla)->update(['invoice_file_id' => null]);
     $notice = $this->tess->notifications()->sole();
@@ -57,7 +57,11 @@ test('an order reaches the Records Coordinator once its initial payment is in', 
 
     $this->get(route('records.checks'))->assertInertia(fn (Assert $page) => $page
         ->component('records/check')
-        ->where('queue', ['position' => 1, 'total' => 1, 'next' => null])
+        ->has('waiting', 1)
+        ->where('waiting.0.url', route('records.checks.show', $this->inquiry, absolute: false))
+        ->where('waiting.0.heading', $this->inquiry->reference)
+        ->where('waiting.0.who', 'Marco Reyes')
+        ->where('waiting.0.amount', '₱39,782.40')
         ->where('check.reference', $this->inquiry->reference)
         ->where('check.status.label', 'Partially paid')
         ->has('check.checks', 6)
@@ -66,7 +70,7 @@ test('an order reaches the Records Coordinator once its initial payment is in', 
         ->where('check.checks.2.detail', '50% of the total is ₱19,891.20. Received ₱19,891.20 in 1 payment')
         ->where('check.checks.2.warning', '1 payment has no BIR invoice yet.')
         ->where('check.checks.3.warning', null)
-        ->where('check.checks.4.warning', 'R1 has no drawings.')
+        ->where('check.checks.4.warning', null)
         ->where('check.checks.5.detail', 'No preorder items')
         ->where('check.money.balance', '₱19,891.20')
         ->where('check.blocker', null)
@@ -103,7 +107,8 @@ test('approving needs every line ticked, and moves the order to For job order wi
     $this->get(route('records.checks.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->where('check.verified.by', 'Tess Aquino')
         ->where('check.verified.note', $note)
-        ->where('queue.position', null));
+        ->where('check.waiting', null)
+        ->where('waiting', []));
     $this->get(route('records.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->where('check.note', $note)
         ->where('progress.steps.5.who', 'Tess Aquino, Records Coordinator')
@@ -131,6 +136,45 @@ test('an order cannot be approved while a revision is decided or more initial pa
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PartiallyPaid);
 });
 
+test('the inquiries list has the shared columns, and offers a check only on an order that waits', function () {
+    acceptedFor($this->inquiry, $this->paolo);
+    $unpaid = $this->inquiry->reference;
+    $paid = withAddress(qualifiedFor($this->paolo, 'Dana Robles'));
+    acceptedFor($paid, $this->paolo);
+    paidBy($paid, $this->carla);
+    $list = fn (array $query = []) => $this->actingAs($this->tess)->get(route('records.inquiries', $query));
+
+    $list()->assertInertia(fn (Assert $page) => $page
+        ->has('inquiries', 1)
+        ->where('inquiries.0.reference', $paid->reference)
+        ->where('inquiries.0.client', 'Dana Robles')
+        ->has('inquiries.0.badges')
+        ->has('inquiries.0.due')
+        ->where('inquiries.0.waiting', true));
+    $list(['q' => $unpaid])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
+    $list(['status' => 'waiting'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1)->where('filters.status', 'waiting'));
+    $list(['status' => 'checked'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
+    $list(['status' => 'fully_paid'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
+
+    $this->post(route('records.checks.store', $paid), ['checks' => $this->all]);
+
+    $list(['status' => 'waiting'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 0));
+    $list(['status' => 'checked'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1)->where('inquiries.0.waiting', false));
+    $list(['status' => 'partially_paid'])->assertInertia(fn (Assert $page) => $page->has('inquiries', 1));
+});
+
+test('the inquiry page opens the group chat only for whoever approved the order', function () {
+    acceptedFor($this->inquiry, $this->paolo);
+    paidBy($this->inquiry, $this->carla);
+    $chat = fn ($user) => $this->actingAs($user)->get(route('records.inquiries.show', $this->inquiry))->assertOk()->inertiaProps('inquiry.group_chat_id');
+
+    expect($chat($this->tess))->toBeNull();
+    $this->post(route('records.checks.store', $this->inquiry), ['checks' => $this->all]);
+
+    expect($chat($this->tess))->toBe($this->inquiry->conversation->id)
+        ->and($chat(staff(Role::RecordsCoordinator)))->toBeNull();
+});
+
 test('an order that waits a day reminds the Records Coordinator once', function () {
     acceptedFor($this->inquiry, $this->paolo);
     paidBy($this->inquiry, $this->carla);
@@ -152,14 +196,14 @@ test('the demo data fills every Records Coordinator page', function () {
     $tess = User::query()->where('email', 'records@example.com')->sole();
 
     $this->actingAs($tess)->get(route('records.checks'))->assertInertia(fn (Assert $page) => $page
-        ->where('queue.position', 1)
+        ->where('waiting.0.heading', fn (string $reference) => $page->toArray()['props']['check']['reference'] === $reference)
         ->where('check.blocker', null));
     $this->get(route('records.approvals'))->assertInertia(fn (Assert $page) => $page
         ->has('waiting', 2)
-        ->where('inquiry.client', 'Nora Castro')
+        ->where('waiting', fn ($cards) => collect($cards)->contains(fn ($card) => str_starts_with($card['who'], 'Nora Castro')))
         ->where('recorded', fn ($rows) => collect($rows)->contains('client', 'Fe Ramos')));
-    $this->get(route('records.inquiries', ['tab' => 'checked']))->assertInertia(fn (Assert $page) => $page
-        ->where('tabs.1.count', fn (int $count) => $count > 0));
+    $this->get(route('records.inquiries', ['status' => 'checked']))->assertInertia(fn (Assert $page) => $page
+        ->where('inquiries', fn ($rows) => count($rows) > 0));
 
     // Every order moved past its check has one.
     expect(Inquiry::query()->whereNotIn('status', [...InquiryStatus::paidAndWaiting(), InquiryStatus::Cancelled, InquiryStatus::ForRefund])

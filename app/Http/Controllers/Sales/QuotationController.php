@@ -7,11 +7,9 @@ use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\QuotationPresenter;
 use App\Http\Presenters\SalesInquiryPresenter;
 use App\Http\Requests\Sales\QuotationRequest;
-use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\Quotation;
 use App\Queries\SalesWork;
-use App\Services\PrivateFiles;
 use App\Services\QuotationLetter;
 use App\Services\QuotationService;
 use Illuminate\Http\RedirectResponse;
@@ -88,29 +86,6 @@ class QuotationController extends Controller
         $quotations->withdraw($quotation, $request->user());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$quotation->name()} is withdrawn. You can change it and send it again."]);
-
-        return back();
-    }
-
-    public function storeDrawings(Request $request, Inquiry $inquiry, Quotation $quotation, QuotationService $quotations): RedirectResponse
-    {
-        Gate::authorize('quote', $inquiry);
-        $room = PrivateFiles::MAX_FILES - $quotation->drawings()->count();
-        $data = $request->validate(
-            ['files' => ['required', 'array', "max:{$room}"], 'files.*' => PrivateFiles::RULES],
-            ['files.max' => 'A quotation can have up to '.PrivateFiles::MAX_FILES.' drawings.'],
-            ['files.*' => 'file'],
-        );
-        $quotations->addDrawings($quotation, $request->user(), array_values($data['files']));
-
-        return back();
-    }
-
-    public function destroyDrawing(Request $request, Inquiry $inquiry, Quotation $quotation, File $file, QuotationService $quotations): RedirectResponse
-    {
-        Gate::authorize('quote', $inquiry);
-        abort_unless($quotation->inquiry_id === $inquiry->id, 404);
-        $quotations->removeDrawing($quotation, $request->user(), $file);
 
         return back();
     }

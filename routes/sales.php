@@ -29,8 +29,6 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
             Route::post('{quotation:revision}', [QuotationController::class, 'update'])->name('update');
             Route::get('{quotation:revision}/letter', [QuotationController::class, 'letter'])->name('letter');
             Route::post('{quotation:revision}/withdraw', [QuotationController::class, 'withdraw'])->name('withdraw');
-            Route::post('{quotation:revision}/drawings', [QuotationController::class, 'storeDrawings'])->name('drawings.store');
-            Route::delete('{quotation:revision}/drawings/{file}', [QuotationController::class, 'destroyDrawing'])->withoutScopedBindings()->name('drawings.destroy');
         });
 
         Route::get('visits', [VisitController::class, 'index'])->name('visits');

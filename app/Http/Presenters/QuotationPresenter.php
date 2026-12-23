@@ -33,8 +33,8 @@ class QuotationPresenter
     }
 
     /**
-     * One revision in a list. Needs inquiry.client, inquiry.projects, letters,
-     * drawings and approval.decidedBy.
+     * One revision in a list. Needs inquiry.client, inquiry.projects, letters
+     * and approval.decidedBy.
      *
      * @return array<string, mixed>
      */
@@ -60,7 +60,6 @@ class QuotationPresenter
             'said' => self::said($quotation),
             'reason' => $quotation->response->reason ?? ($quotation->state() === QuotationState::Returned ? $quotation->approval?->reason : null),
             'letter' => $letter === null ? null : PrivateFiles::present($letter),
-            'drawings' => self::files($quotation->drawings->all()),
             'withdraw' => $quotation->state() === QuotationState::Waiting ? self::withdrawNote($quotation) : null,
         ];
     }
@@ -241,15 +240,6 @@ class QuotationPresenter
         };
     }
 
-    /**
-     * @param  array<int, File>  $files
-     * @return list<array<string, mixed>>
-     */
-    private static function files(array $files): array
-    {
-        return array_values(array_map(fn (File $file): array => PrivateFiles::present($file), $files));
-    }
-
     /** "28500.00" as a field shows it: "28500". */
     public static function input(?string $value): string
     {
@@ -261,7 +251,7 @@ class QuotationPresenter
     {
         return $inquiry->loadMissing([
             'client', 'statusHistory', 'projects.service', 'projects.application', 'projects.items.product.images.file', 'projects.items.finish', 'projects.items.edgeProfile',
-            ...PaymentLedger::LOAD, 'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.paymentSteps', 'quotations.terms', 'quotations.drawings', 'quotations.letters', 'quotations.createdBy',
+            ...PaymentLedger::LOAD, 'quotations.approval.decidedBy', 'quotations.response', 'quotations.items', 'quotations.fees', 'quotations.paymentSteps', 'quotations.terms', 'quotations.letters', 'quotations.createdBy',
         ]);
     }
 }

@@ -48,7 +48,7 @@ class RecordsWork
             ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry
                 ->whereNotIn('status', [InquiryStatus::ForRefund, InquiryStatus::Cancelled])
                 ->whereHas('client', fn (Builder $client) => $client->whereNull('user_id')))
-            ->with(['approval.decidedBy', 'response', 'letters', 'drawings', 'inquiry.client.contacts', 'inquiry.projects.items.product.images.file', 'inquiry.staff.user', 'inquiry.quotations'])
+            ->with(['approval.decidedBy', 'createdBy', 'response', 'letters', 'inquiry.client.contacts', 'inquiry.projects.items.product.images.file', 'inquiry.staff.user', 'inquiry.quotations'])
             ->orderBy('id')
             ->get()
             ->all())

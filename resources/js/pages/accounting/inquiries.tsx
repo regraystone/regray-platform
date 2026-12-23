@@ -21,6 +21,8 @@ import type { ListedInquiry } from '@/types/sales';
 
 type Row = ListedInquiry & {
     payment: { status: StatusBadge | null; due: Due | null };
+    /** Once this user joined the group chat. */
+    chat_id: number | null;
 };
 
 type Filters = { q: string; status: string | null; sort: string };
@@ -75,7 +77,7 @@ export default function Inquiries({
         timer.current = setTimeout(() => filter({ q }), 300);
     };
 
-    const menu = ({ reference, client, payment }: Row) => (
+    const menu = ({ reference, client, payment, chat_id }: Row) => (
         <PaymentMenu
             reference={reference}
             client={client}
@@ -83,6 +85,7 @@ export default function Inquiries({
             due={payment.due}
             methods={methods}
             today={today}
+            chatId={chat_id}
         />
     );
 
