@@ -101,6 +101,7 @@ export function PageHead({
     badge,
     plain = false,
     keepAction = false,
+    wideText = false,
 }: {
     title: string;
     children?: ReactNode;
@@ -110,6 +111,8 @@ export function PageHead({
     plain?: boolean;
     /** The action stays beside the title on a phone. */
     keepAction?: boolean;
+    /** With keepAction: the text goes under both on a phone. */
+    wideText?: boolean;
 }) {
     return (
         <header
@@ -118,17 +121,31 @@ export function PageHead({
                 plain
                     ? 'lg:mb-6 lg:items-start'
                     : 'lg:mb-8 lg:border-b lg:border-neutral-200 lg:pb-4',
+                wideText && 'max-lg:flex-wrap max-lg:gap-x-2 max-lg:gap-y-1.5',
             )}
         >
-            <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-3">
+            <div className={cn('min-w-0', wideText && 'max-lg:contents')}>
+                <div
+                    className={cn(
+                        'flex flex-wrap items-center gap-3',
+                        wideText && 'min-w-0 max-lg:flex-1 max-lg:gap-y-1.5',
+                    )}
+                >
                     <h1 className="text-[26px] leading-tight font-bold tracking-[-0.04em] lg:text-[30px]">
                         {title}
                     </h1>
                     {badge}
                 </div>
                 {children && (
-                    <p className="mt-1 text-[15px] lg:text-sm">{children}</p>
+                    <p
+                        className={cn(
+                            'mt-1 text-[15px] lg:text-sm',
+                            wideText &&
+                                'max-lg:order-1 max-lg:mt-0 max-lg:w-full',
+                        )}
+                    >
+                        {children}
+                    </p>
                 )}
             </div>
             {action && (
