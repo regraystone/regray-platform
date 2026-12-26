@@ -28,6 +28,8 @@ docker compose exec laravel.test php artisan migrate --seed
 | See the server output          | `docker compose logs -f laravel.test`                               |
 | Start the database again empty | `docker compose exec laravel.test php artisan migrate:fresh --seed` |
 
+Shorter, on Windows: `sail.cmd` in this folder. Type `sail` in Command Prompt or `.\sail` in PowerShell, for example `sail artisan migrate`, `sail composer install`, `sail test`, `sail up -d` or `sail stop`. `sail composer run dev` (or `sail dev`) starts everything, with the queue (Horizon) and `npm run dev`.
+
 After `composer.json` changes, run `docker compose exec laravel.test composer install` again, because the container's `vendor` is separate from the one on Windows.
 
 To remove everything Docker made, including its database: `docker compose down -v`.
