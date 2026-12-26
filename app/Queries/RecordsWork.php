@@ -7,12 +7,13 @@ use App\Enums\QuotationState;
 use App\Enums\SiteVisitState;
 use App\Models\Inquiry;
 use App\Models\Quotation;
+use App\Models\Schedule;
 use App\Models\SiteVisit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
-/** What the Records Coordinator works on: paid orders to check, and answers of clients with no account to record. */
+/** What the Records Coordinator works on: paid orders to check, and answers given outside the app to record. */
 class RecordsWork
 {
     /** When the initial payment came in. */
@@ -76,12 +77,35 @@ class RecordsWork
             ->values();
     }
 
+    /**
+     * Schedules waiting for the client: at once for a client with no account,
+     * and after a day for one who has not answered in the app.
+     *
+     * @return Collection<int, Schedule>
+     */
+    public function schedules(): Collection
+    {
+        return Collection::make(Schedule::query()
+            ->whereDoesntHave('response')
+            ->whereRaw('version = (select max(s.version) from schedules s where s.inquiry_id = schedules.inquiry_id)')
+            ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry
+                ->whereIn('status', InquiryStatus::open())
+                ->where('status', '!=', InquiryStatus::ForRefund))
+            ->where(fn (Builder $query) => $query
+                ->whereHas('inquiry.client', fn (Builder $client) => $client->whereNull('user_id'))
+                ->orWhere('sent_at', '<=', now()->subDay()))
+            ->with(['createdBy', 'projects.project', 'inquiry.client.contacts', 'inquiry.projects.items.product.images.file', 'inquiry.staff.user'])
+            ->orderBy('sent_at')
+            ->get()
+            ->all());
+    }
+
     /** @return array{checks: int, answers: int, inbox: int} */
     public function counts(User $user): array
     {
         return [
             'checks' => $this->toCheck()->count(),
-            'answers' => $this->quotations()->count() + $this->visits()->count(),
+            'answers' => $this->quotations()->count() + $this->visits()->count() + $this->schedules()->count(),
             'inbox' => $this->unread->total($user),
         ];
     }

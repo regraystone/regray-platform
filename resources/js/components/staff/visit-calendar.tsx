@@ -17,6 +17,8 @@ const TO = 18;
 const looks = {
     showroom: 'border-neutral-900 bg-neutral-900 text-neutral-50',
     site: 'border-sky-300 bg-sky-100 text-sky-900',
+    delivery: 'border-sky-700 bg-sky-700 text-white',
+    project: 'border-neutral-300 bg-neutral-200 text-neutral-900',
     waiting: 'border-dashed border-neutral-900 bg-white text-neutral-950',
     another_date: 'border-dashed border-amber-500 bg-amber-50 text-amber-800',
     mark: 'border-amber-500 bg-amber-50 text-amber-800',
@@ -36,11 +38,14 @@ const states: Record<CalendarVisit['state'], string> = {
     done: 'done',
     passed: 'not confirmed in time',
     target: 'asked for by the client',
+    project: 'on site or in production',
 };
 
 const legend: [keyof typeof looks, string][] = [
     ['showroom', 'Showroom visit'],
     ['site', 'Site visit'],
+    ['delivery', 'Delivery'],
+    ['project', 'Project day'],
     ['waiting', 'Waiting for an answer'],
     ['another_date', 'Another date asked'],
     ['mark', 'To mark'],
@@ -208,8 +213,10 @@ function HourGrid({
     days: CalendarDay[];
     visits: CalendarVisit[];
 }) {
-    const visits = all.filter((visit) => visit.kind !== 'target');
-    const targets = all.filter((visit) => visit.kind === 'target');
+    const allDay = (visit: CalendarVisit) =>
+        visit.kind === 'target' || visit.kind === 'project';
+    const visits = all.filter((visit) => !allDay(visit));
+    const targets = all.filter(allDay);
     const from = Math.min(
         FROM,
         ...visits.map((visit) => Math.floor(visit.start / 60)),
@@ -269,7 +276,7 @@ function HourGrid({
                                         visit={target}
                                         className={cn(
                                             'block overflow-hidden rounded border px-1.5 py-1 text-xs/[1.3]',
-                                            looks.target,
+                                            looks[look(target)],
                                         )}
                                     >
                                         <span className="block">

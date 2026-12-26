@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * One project of an inquiry, such as a kitchen counter.
@@ -20,12 +21,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $application_id
  * @property bool $wants_stone_advice
  * @property string|null $notes
+ * @property Carbon|null $started_at When the work on it actually began
+ * @property Carbon|null $finished_at When the Project Coordinator marked it finished
  * @property-read Inquiry $inquiry
  * @property-read Service $service
  * @property-read Service|null $application
  * @property-read Collection<int, Brand> $brands
  * @property-read Collection<int, InquiryItem> $items
  * @property-read Collection<int, File> $files
+ * @property-read Collection<int, File> $photos
  * @property-read Collection<int, InquiryAnswer> $answers
  * @property-read Collection<int, InstallerAssignment> $assignments
  * @property-read Collection<int, ProjectSupply> $supplies
@@ -35,6 +39,9 @@ class InquiryProject extends Model
 {
     /** A file the client gave, such as a plan or a photo of the site. */
     public const string CLIENT_FILE = 'client_file';
+
+    /** A photo of the finished work, which the Project Coordinator adds. */
+    public const string FINISHED_PHOTO = 'finished_photo';
 
     protected function casts(): array
     {
@@ -93,9 +100,23 @@ class InquiryProject extends Model
         return $this->hasMany(ProjectSupply::class)->orderBy('id');
     }
 
-    /** @return BelongsToMany<File, $this> */
+    /**
+     * The files the client gave.
+     *
+     * @return BelongsToMany<File, $this>
+     */
     public function files(): BelongsToMany
     {
-        return $this->belongsToMany(File::class, 'inquiry_project_files')->withPivot('type')->withTimestamps();
+        return $this->belongsToMany(File::class, 'inquiry_project_files')->wherePivot('type', self::CLIENT_FILE)->withPivot('type')->withTimestamps();
+    }
+
+    /**
+     * The photos of the finished work.
+     *
+     * @return BelongsToMany<File, $this>
+     */
+    public function photos(): BelongsToMany
+    {
+        return $this->belongsToMany(File::class, 'inquiry_project_files')->wherePivot('type', self::FINISHED_PHOTO)->withPivot('type')->withTimestamps()->orderBy('files.id');
     }
 }

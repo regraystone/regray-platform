@@ -9,7 +9,7 @@ export type CalendarDay = {
 /** A visit, or the date a client asked for, which has no time. */
 export type CalendarVisit = {
     key: string;
-    kind: 'showroom' | 'site' | 'target';
+    kind: 'showroom' | 'site' | 'target' | 'delivery' | 'project';
     state:
         | 'waiting'
         | 'another_date'
@@ -17,7 +17,8 @@ export type CalendarVisit = {
         | 'mark'
         | 'done'
         | 'passed'
-        | 'target';
+        | 'target'
+        | 'project';
     day: string;
     /** Minutes after midnight. */
     start: number;

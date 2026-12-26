@@ -11,6 +11,7 @@ use App\Models\JobOrder;
 use App\Models\Message;
 use App\Models\Quotation;
 use App\Models\QuotationResponse;
+use App\Models\ScheduleResponse;
 use App\Models\SiteVisitResponse;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +23,8 @@ class FilePolicy
     {
         $has = fn (Builder $query) => $query->whereKey($file->id);
 
-        $project = InquiryProject::query()->whereHas('files', $has)->with('inquiry.lead')->first();
+        // The client's own files, and the photos of the finished work.
+        $project = InquiryProject::query()->where(fn (Builder $any) => $any->whereHas('files', $has)->orWhereHas('photos', $has))->with('inquiry.lead')->first();
 
         if ($project !== null) {
             return $user->can('view', $project->inquiry);
@@ -43,7 +45,8 @@ class FilePolicy
 
         // The proof of an answer recorded for a client with no account.
         $answer = QuotationResponse::query()->where('proof_file_id', $file->id)->with('quotation.inquiry')->first()?->quotation->inquiry
-            ?? SiteVisitResponse::query()->where('proof_file_id', $file->id)->with('visit.inquiry')->first()?->visit->inquiry;
+            ?? SiteVisitResponse::query()->where('proof_file_id', $file->id)->with('visit.inquiry')->first()?->visit->inquiry
+            ?? ScheduleResponse::query()->where('proof_file_id', $file->id)->with('schedule.inquiry')->first()?->schedule->inquiry;
 
         if ($answer !== null) {
             return $user->can(Permission::ApprovalsRecord->value) || $user->can('view', $answer);

@@ -204,7 +204,7 @@ class AssignmentController extends Controller
         $reached = fn (Builder $row) => $row->where('status', InquiryStatus::AssigningInstallers);
 
         return match ($tab) {
-            'waiting' => $this->work->toAssign()->reorder(),
+            'waiting' => $this->work->toDo(),
             'listed' => Inquiry::query()->whereHas('statusHistory', $reached)
                 ->whereHas('statusHistory', fn (Builder $row) => $row->where('status', InquiryStatus::PreparingMaterials)),
             default => Inquiry::query()->whereHas('statusHistory', $reached),

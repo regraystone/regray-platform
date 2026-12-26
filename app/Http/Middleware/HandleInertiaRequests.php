@@ -12,6 +12,7 @@ use App\Queries\ApprovalWork;
 use App\Queries\InstallationWork;
 use App\Queries\MarketingWork;
 use App\Queries\OperationsWork;
+use App\Queries\ProjectWork;
 use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
 use App\Queries\SupplyWork;
@@ -94,6 +95,7 @@ class HandleInertiaRequests extends Middleware
                     $user->can(Permission::JobOrdersCreate->value) => app(OperationsWork::class)->counts($user),
                     $user->can(Permission::InstallersAssign->value) => app(InstallationWork::class)->counts($user),
                     $user->can(Permission::MaterialsRelease->value) => app(SupplyWork::class)->counts($user),
+                    $user->can(Permission::SchedulesManage->value) => app(ProjectWork::class)->counts($user),
                     default => ['inbox' => app(UnreadChats::class)->total($user)],
                 },
                 ...($approves ? ['approvals' => app(ApprovalWork::class)->count($user)] : []),

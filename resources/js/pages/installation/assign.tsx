@@ -405,11 +405,21 @@ function InstallerRow({
                 <p className="flex flex-wrap items-center gap-2 font-semibold">
                     {one.name}
                     {one.lead && <Badge label="Lead" tone="violet" />}
+                    {one.change_asked && (
+                        <Badge label="Reassign asked" tone="rose" />
+                    )}
                 </p>
                 <p className="text-[13px] text-quiet">
                     {[one.phone, one.dates].filter(Boolean).join(', ') ||
                         'No phone'}
                 </p>
+                {one.change_asked && (
+                    <p className="mt-1 text-[13px] text-rose-800">
+                        {one.change_asked.by} asked on {one.change_asked.when}{' '}
+                        for someone else: {one.change_asked.reason} Replace them
+                        to answer it.
+                    </p>
+                )}
             </div>
             {canChange && (
                 <div className="flex flex-wrap gap-2">
