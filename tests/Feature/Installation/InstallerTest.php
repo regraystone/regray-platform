@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\ProductType;
 use App\Enums\RefundDecision;
 use App\Enums\Role;
+use App\Exceptions\ActionBlocked;
 use App\Http\Presenters\InstallationPresenter;
 use App\Http\Presenters\InstallerPresenter;
 use App\Models\AuditLog;
@@ -19,9 +20,11 @@ use App\Models\User;
 use App\Services\InquiryService;
 use App\Services\InstallerService;
 use App\Services\JobOrderService;
+use App\Services\MaterialReleaseService;
 use App\Services\OrderVerificationService;
 use App\Services\QuotationService;
 use App\Services\RefundService;
+use App\Services\StockService;
 use App\Services\WaitingWorkReminder;
 use Database\Seeders\InstallationDemoSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -297,6 +300,30 @@ test('after the materials are released, the installer is replaced only with a re
         ->and(AuditLog::query()->where('event', 'like', 'supply.%')->whereNotNull('reason')->orderBy('id')->pluck('reason', 'event')->all())
         ->toBe(['supply.changed' => 'Fewer bags are enough.', 'supply.added' => 'Some bags got wet.', 'supply.removed' => 'Not needed.'])
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+});
+
+test('a supply that left the inventory stays on the list, and never goes below what is out', function () {
+    ($this->ready)();
+    ($this->submitted)($this->ramon);
+    $mario = staff(Role::SupplyOperations, 'Mario Pascual');
+    $service = app(InstallerService::class);
+    $release = app(MaterialReleaseService::class);
+    $supply = ProjectSupply::query()->sole();
+    $supply->update(['quantity' => '10']);
+    $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    $release->releaseSupply($this->inquiry, $supply, $mario);
+    $service->addSupply($this->inquiry, $this->project, $grout, '1', $this->joy, 'Also needed.');
+
+    expect(fn () => $service->updateSupply($this->inquiry, $supply, $grout, '10', $this->joy, 'Wrong one.'))->toThrow(ActionBlocked::class, 'cannot become another material')
+        ->and(fn () => $service->updateSupply($this->inquiry, $supply, $this->adhesive, '3', $this->joy, 'Too many.'))->toThrow(ActionBlocked::class, '10 of Stone adhesive, 20 kg bag are already released')
+        ->and(fn () => $service->removeSupply($this->inquiry, $supply, $this->joy, 'Not needed.'))->toThrow(ActionBlocked::class, 'stays on the list');
+
+    // Its stock record keeps the row even when all of it came back.
+    $release->takeBack($this->inquiry, $supply, 10, $mario);
+    expect(fn () => $service->removeSupply($this->inquiry, $supply, $this->joy, 'Not needed.'))->toThrow(ActionBlocked::class, 'stays on the list');
+    $service->updateSupply($this->inquiry, $supply, $this->adhesive, '3', $this->joy, 'Too many.');
+    expect((float) $supply->refresh()->quantity)->toBe(3.0);
 });
 
 test('no other role can assign, check, change materials or submit', function () {

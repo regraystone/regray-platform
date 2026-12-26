@@ -12,7 +12,10 @@ use App\Models\Installer;
 use App\Models\InstallerAssignment;
 use App\Models\Product;
 use App\Models\ProjectSupply;
+use App\Models\StockItem;
+use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\StockLevels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +46,8 @@ class InstallerService
         private readonly AuditLogger $audit,
         private readonly InquiryService $inquiries,
         private readonly ConversationService $chats,
+        private readonly MaterialReleaseService $release,
+        private readonly WorkNotifier $notifier,
     ) {}
 
     /**
@@ -260,7 +265,10 @@ class InstallerService
                 'project' => [null, $project->name],
             ], $reason);
 
-            // Supply Operations is told about any change after the list is out, once their side is built.
+            // One added after the list is out is released the same way.
+            if (self::isListed($inquiry)) {
+                $this->notifier->suppliesAdded($inquiry, self::supply($supply), $project->name, $by);
+            }
 
             return $supply;
         });
@@ -276,6 +284,16 @@ class InstallerService
             $reason = self::reasonOnceReleased($inquiry, $reason);
 
             $was = self::supply($supply->refresh()->load('product'));
+            $released = self::releasedOf($supply);
+
+            if ($released !== null && $product->id !== $supply->product_id) {
+                throw new ActionBlocked("{$supply->product->name} was already released, so it cannot become another material. Add the other one instead.");
+            }
+
+            if ((float) $quantity < (float) $released) {
+                throw new ActionBlocked(StockItem::number((float) $released)." of {$supply->product->name} are already released. Supply Operations takes the extra back first.");
+            }
+
             $supply->update(['product_id' => $product->id, 'quantity' => $quantity]);
             $now = self::supply($supply->refresh()->load('product'));
 
@@ -299,6 +317,10 @@ class InstallerService
 
             if (self::isListed($inquiry) && self::projects($inquiry)->sum(fn (InquiryProject $one): int => $one->supplies->count()) <= 1) {
                 throw new ActionBlocked('The materials list is submitted, so it needs at least one material. Change this one, or add another first.');
+            }
+
+            if (self::releasedOf($supply) !== null) {
+                throw new ActionBlocked("{$supply->product->name} was already released, so it stays on the list. Supply Operations takes back what is not needed.");
             }
 
             $supply->delete();
@@ -329,7 +351,7 @@ class InstallerService
             $this->chats->join($inquiry->conversation, $by, 'Installation');
 
             $this->inquiries->changeStatus($inquiry, InquiryStatus::PreparingMaterials, $by);
-            // Supply Operations is told here once their side is built.
+            $this->release->started($inquiry, $by, listed: true);
         });
     }
 
@@ -350,6 +372,16 @@ class InstallerService
         return blank($reason)
             ? throw ValidationException::withMessages(['reason' => 'Say why the released materials change.'])
             : trim($reason);
+    }
+
+    /** How much of it is out of the inventory now, or null when none ever left. Its stock record needs the row. */
+    private static function releasedOf(ProjectSupply $supply): ?float
+    {
+        if (StockMovement::query()->where('project_supply_id', $supply->id)->doesntExist()) {
+            return null;
+        }
+
+        return (float) collect(StockLevels::forSupplies([$supply->id]))->sum('released');
     }
 
     /** "12 × Floor adhesive, 25 kg bag". Needs product. */

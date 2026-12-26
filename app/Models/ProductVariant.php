@@ -15,12 +15,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $thickness_id
  * @property int|null $low_stock_level
  * @property int $position
+ * @property-read Product $product
  * @property-read Size|null $size
  * @property-read Thickness|null $thickness
  */
 #[Fillable(['product_id', 'size_id', 'thickness_id', 'low_stock_level', 'position'])]
 class ProductVariant extends Model
 {
+    /** @return BelongsTo<Product, $this> */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
     /** @return BelongsTo<Size, $this> */
     public function size(): BelongsTo
     {

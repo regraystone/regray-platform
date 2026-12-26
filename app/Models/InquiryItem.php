@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Support\Measurement;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A stone or piece of furniture asked for in a project: one stone row of the
@@ -28,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read Product $product
  * @property-read Finish|null $finish
  * @property-read EdgeProfile|null $edgeProfile
+ * @property-read InquiryProject $project
+ * @property-read Collection<int, Preorder> $preorders
  */
 #[Fillable(['inquiry_project_id', 'position', 'product_id', 'finish_id', 'edge_profile_id', 'width', 'length', 'size_unit', 'thickness', 'thickness_unit', 'is_backlit', 'quantity'])]
 class InquiryItem extends Model
@@ -56,6 +60,44 @@ class InquiryItem extends Model
     public function edgeProfile(): BelongsTo
     {
         return $this->belongsTo(EdgeProfile::class);
+    }
+
+    /** @return BelongsTo<InquiryProject, $this> */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(InquiryProject::class, 'inquiry_project_id');
+    }
+
+    /** @return HasMany<Preorder, $this> */
+    public function preorders(): HasMany
+    {
+        return $this->hasMany(Preorder::class)->orderBy('id');
+    }
+
+    /** @return HasMany<StockMovement, $this> */
+    public function movements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class)->orderBy('moved_at')->orderBy('id');
+    }
+
+    /**
+     * Its slab size in metres, to fill in a slab that arrives for it.
+     *
+     * @return array{width: float, length: float}|null
+     */
+    public function sizeInMetres(): ?array
+    {
+        $metres = self::METRES[$this->size_unit ?? 'cm'] ?? null;
+
+        return $metres === null || $this->width === null || $this->length === null
+            ? null
+            : ['width' => round((float) $this->width * $metres, 2), 'length' => round((float) $this->length * $metres, 2)];
+    }
+
+    /** Its thickness in millimetres, to match it with a slab. */
+    public function thicknessMm(): ?float
+    {
+        return $this->thickness === null ? null : (float) $this->thickness * ($this->thickness_unit === 'cm' ? 10 : 1);
     }
 
     /** "3.15 x 1.98 m", as a size is written. */
