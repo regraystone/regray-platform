@@ -39,6 +39,8 @@ class InstallerService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly InquiryService $inquiries,
+        private readonly MaterialReleaseService $release,
+        private readonly WorkNotifier $notifier,
     ) {}
 
     /**
@@ -313,7 +315,10 @@ class InstallerService
                 'project' => [null, $project->name],
             ]);
 
-            // Supply Operations is told about one added after the list is out, once their side is built.
+            // One added after the list is out is released the same way.
+            if (self::isListed($inquiry)) {
+                $this->notifier->suppliesAdded($inquiry, self::supply($supply), $project->name, $by);
+            }
 
             return $supply;
         });
@@ -362,7 +367,7 @@ class InstallerService
             ], 'The installers checked the stone and furniture on the job order.');
 
             $this->inquiries->changeStatus($inquiry, InquiryStatus::PreparingMaterials, $by);
-            // Supply Operations is told here once their side is built.
+            $this->release->started($inquiry, $by, listed: true);
         });
     }
 

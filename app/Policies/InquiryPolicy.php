@@ -27,6 +27,8 @@ class InquiryPolicy
             || ($user->can(Permission::OrdersVerify->value) && self::reachedOrderCheck($inquiry))
             || ($user->can(Permission::JobOrdersCreate->value) && self::reachedJobOrder($inquiry))
             || ($user->can(Permission::InstallersAssign->value) && InstallerService::reached($inquiry))
+            // Its stock is held from the initial payment on.
+            || ($user->can(Permission::MaterialsRelease->value) && self::reachedOrderCheck($inquiry))
             || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 

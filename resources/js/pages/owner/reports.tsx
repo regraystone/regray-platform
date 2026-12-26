@@ -50,6 +50,29 @@ type Props = {
     };
     /** What clients owe now, whatever the dates. */
     outstanding: { short: string; full: string; count: number };
+    /** The stock today, whatever the dates. */
+    stock: {
+        slabs: number;
+        stones: number;
+        held: number;
+        other: string[];
+        supplies: number;
+        low: { name: string; left: string; level: number }[];
+    };
+    preorders: {
+        waiting: number;
+        late: number;
+        next: string | null;
+        rows: {
+            id: number;
+            name: string;
+            reference: string;
+            client: string;
+            expected: string | null;
+            late: string;
+            url: string;
+        }[];
+    };
     overdue: {
         total: string;
         rows: {
@@ -74,6 +97,8 @@ export default function Reports({
     leads,
     collected,
     outstanding,
+    stock,
+    preorders,
     overdue,
 }: Props) {
     const lost = leads.reasons.reduce((sum, reason) => sum + reason.count, 0);
@@ -92,7 +117,7 @@ export default function Reports({
         <>
             <Head title="Reports" />
             <PageHead title="Reports" action={dates()}>
-                Leads, quotations, payments and approval time.
+                Leads, quotations, payments, approval time, stock and preorders.
             </PageHead>
             <div className="lg:hidden">{dates('w-full')}</div>
 
@@ -211,6 +236,101 @@ export default function Reports({
             </div>
 
             <div className="grid gap-6 lg:mt-6 lg:grid-cols-2 lg:items-start">
+                <Panel title="Stock on hand" aside="Now, whatever the dates">
+                    <dl className="divide-y divide-dashed divide-neutral-200 px-4 lg:px-5">
+                        <Row
+                            label="Slabs for sale"
+                            value={`${stock.slabs}`}
+                            note={`${stock.stones} ${stock.stones === 1 ? 'stone' : 'stones'}`}
+                        />
+                        <Row
+                            label="Slabs held for paid orders"
+                            value={`${stock.held}`}
+                        />
+                        <Row
+                            label="Other stone for sale"
+                            value={
+                                stock.other.length === 0
+                                    ? 'None'
+                                    : stock.other.join(', ')
+                            }
+                        />
+                        <Row
+                            label="Supplies kept"
+                            value={`${stock.supplies}`}
+                            note={
+                                stock.low.length === 0
+                                    ? 'None low'
+                                    : `${stock.low.length} low`
+                            }
+                        />
+                    </dl>
+                    {stock.low.length > 0 && (
+                        <div className="mx-4 border-t border-neutral-200 pt-4 pb-3 lg:mx-5">
+                            <h3 className="text-sm font-semibold">
+                                At or below the low-stock level
+                            </h3>
+                            <dl className="divide-y divide-dashed divide-neutral-200">
+                                {stock.low.map((item) => (
+                                    <div
+                                        key={item.name}
+                                        className="flex justify-between gap-4 py-2.5"
+                                    >
+                                        <dt className="min-w-0 text-[13px] break-words text-quiet">
+                                            {item.name}
+                                        </dt>
+                                        <dd className="shrink-0 text-[13px] font-semibold text-amber-800">
+                                            {item.left} left, level {item.level}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </div>
+                    )}
+                </Panel>
+                <Panel
+                    title="Preorders"
+                    aside={`${preorders.waiting} waiting, ${preorders.late} late`}
+                >
+                    {preorders.waiting === 0 ? (
+                        <EmptyRow>
+                            No client is waiting for a preorder.
+                        </EmptyRow>
+                    ) : preorders.rows.length === 0 ? (
+                        <EmptyRow>
+                            None is late.
+                            {preorders.next &&
+                                ` The next one is expected ${preorders.next}.`}
+                        </EmptyRow>
+                    ) : (
+                        <ul className="divide-y divide-neutral-200">
+                            {preorders.rows.map((row) => (
+                                <li key={row.id}>
+                                    <Link
+                                        href={row.url}
+                                        className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-neutral-50 lg:px-5"
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block font-semibold">
+                                                {row.name}
+                                            </span>
+                                            <span className="block text-[13px] text-quiet">
+                                                {row.reference}, {row.client}.
+                                                Expected {row.expected}
+                                            </span>
+                                        </span>
+                                        <span className="shrink-0 font-semibold text-rose-700">
+                                            {row.late} late
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+            </div>
+
+            <div className="grid gap-6 lg:mt-6 lg:grid-cols-2 lg:items-start">
                 <Panel
                     title="Leads by source"
                     aside={`${leads.total} ${leads.total === 1 ? 'lead' : 'leads'}`}
@@ -255,6 +375,28 @@ export default function Reports({
                 </Panel>
             </div>
         </>
+    );
+}
+
+function Row({
+    label,
+    value,
+    note,
+}: {
+    label: string;
+    value: string;
+    note?: string;
+}) {
+    return (
+        <div className="flex items-baseline justify-between gap-4 py-3">
+            <dt className="min-w-0 text-sm">
+                {label}
+                {note && (
+                    <span className="block text-[13px] text-quiet">{note}</span>
+                )}
+            </dt>
+            <dd className="shrink-0 text-right font-semibold">{value}</dd>
+        </div>
     );
 }
 

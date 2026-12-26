@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\Money;
 use App\Support\PaymentLedger;
 use App\Support\RefundPlan;
+use App\Support\StockLevels;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -313,6 +314,13 @@ class RefundService
         }
 
         if ($refund->type === RefundType::Cancellation && $inquiry->status === InquiryStatus::ForRefund) {
+            // Supply Operations first decides what comes back from the projects.
+            if (StockLevels::hasReleased($inquiry)) {
+                $this->notifier->returnsToCheck($inquiry);
+
+                return;
+            }
+
             $this->inquiries->changeStatus($inquiry, InquiryStatus::Cancelled, null, $refund->reason);
             $this->notifier->inquiryCancelled($inquiry, null);
         }

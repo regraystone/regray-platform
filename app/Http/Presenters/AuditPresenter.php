@@ -17,6 +17,7 @@ use App\Models\Conversation;
 use App\Models\Inquiry;
 use App\Models\Installer;
 use App\Models\Lead;
+use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
@@ -36,6 +37,7 @@ class AuditPresenter
         'payment' => 'Payment',
         'schedule' => 'Schedule',
         'inquiry' => 'Inquiry and lead',
+        'inventory' => 'Inventory',
         'file' => 'File',
         'chat' => 'Chat',
         'account' => 'Account',
@@ -59,6 +61,11 @@ class AuditPresenter
             'site_visit.booked', 'site_visit.moved', 'site_visit.cancelled', 'site_visit.visited',
             'installer.added', 'installer.updated', 'installer.assigned', 'installer.lead', 'installer.removed', 'installer.reassigned',
         ],
+        'inventory' => [
+            'stock.received', 'stock.adjusted', 'stock.moved', 'stock.damaged', 'stock.returns_checked', 'supply.created', 'supply.updated',
+            'materials.released', 'materials.confirmed', 'supply.returned',
+            'preorder.ordered', 'preorder.date_changed', 'preorder.arrived', 'preorder.reordered',
+        ],
         'file' => ['file.added', 'file.replaced', 'file.removed'],
         'chat' => ['chat.member_added', 'chat.member_removed', 'chat.message_edited', 'chat.message_deleted'],
         'account' => [
@@ -73,6 +80,7 @@ class AuditPresenter
         'quotation' => 'violet',
         'payment' => 'green',
         'schedule' => 'amber',
+        'inventory' => 'violet',
         'inquiry' => 'sky',
         'file' => 'slate',
         'chat' => 'yellow',
@@ -108,6 +116,19 @@ class AuditPresenter
         'supply' => 'Supply',
         'installers' => 'Installers',
         'supplies' => 'Supplies',
+        'quantity' => 'Quantity',
+        'codes' => 'Slabs',
+        'stock' => 'Stock',
+        'available' => 'Available',
+        'location' => 'Location',
+        'low_stock_level' => 'Low-stock level',
+        'stone' => 'Stone',
+        'slabs' => 'Slabs',
+        'item' => 'Item',
+        'expected_at' => 'Expected arrival',
+        'replacement' => 'Replacement',
+        'back' => 'Back to stock',
+        'damaged' => 'Damaged',
     ];
 
     public static function kind(string $event): string
@@ -193,6 +214,20 @@ class AuditPresenter
             'supply.added' => ['Supply added', "{$new['supply']} for {$project}"],
             'supply.removed' => ['Supply removed', "{$old['supply']} for {$project}"],
             'materials.submitted' => ['Materials list submitted', $new['installers'] ?? null],
+            'stock.received' => ["Stock added: {$log->subject?->getAttribute('name')}", collect([$new['quantity'] ?? null, $new['codes'] ?? null])->filter()->join(', ') ?: null],
+            'stock.adjusted' => ["Stock counted: {$old['stock']}", isset($new['available']) ? "{$old['available']} to {$new['available']}" : null],
+            'stock.moved' => ["Stock moved: {$old['stock']}", ($old['location'] ?? 'No place').' to '.($new['location'] ?? 'no place')],
+            'stock.damaged' => ['Stock marked damaged: '.($old['stock'] ?? $new['stock'] ?? ''), $new['replacement'] ?? ($new['quantity'] ?? null)],
+            'stock.returns_checked' => ['Returns checked', 'Back to stock: '.($new['back'] ?? 'Nothing')],
+            'supply.created' => ["Supply {$new['name']} added to the inventory", null],
+            'supply.updated' => ["Low-stock level of {$log->subject?->getAttribute('name')} changed", ($old['low_stock_level'] ?? 'None').' to '.($new['low_stock_level'] ?? 'none')],
+            'materials.released' => ['Released to '.($new['project'] ?? 'the project'), collect([$new['stone'] ?? null, $new['slabs'] ?? null, $new['quantity'] ?? null, $new['supply'] ?? null])->filter()->join(', ') ?: null],
+            'materials.confirmed' => ['Materials confirmed with nothing to release', null],
+            'supply.returned' => ['Supply taken back', "{$new['supply']} from {$project}"],
+            'preorder.ordered' => ["Ordered {$new['item']}", null],
+            'preorder.date_changed' => ["New arrival date for {$new['item']}", ($old['expected_at'] ?? 'No date').' to '.$new['expected_at']],
+            'preorder.arrived' => ["{$new['item']} arrived", null],
+            'preorder.reordered' => ["{$new['item']} to be ordered again", null],
             'quotation.changes_asked' => ["Client asked for changes to {$revision}", null],
             'quotation.declined' => ["Client declined {$revision}", null],
             'payment.requested' => [isset($new['step']) ? "Billing statement sent, {$new['step']}" : ($type ?? 'Payment').' requested', $amount],
@@ -342,6 +377,10 @@ class AuditPresenter
     /** What an entry is about when it is not an inquiry or a client, such as an installer. */
     private static function other(AuditLog $log): ?string
     {
-        return $log->subject instanceof Installer ? $log->subject->name : null;
+        return match (true) {
+            $log->subject instanceof Installer => $log->subject->name,
+            $log->subject instanceof Product => $log->subject->name,
+            default => null,
+        };
     }
 }

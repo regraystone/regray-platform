@@ -38,6 +38,7 @@ class PaymentService
         private readonly PrivateFiles $files,
         private readonly BillingStatement $statement,
         private readonly OpenRequests $openRequests,
+        private readonly StockService $stock,
     ) {}
 
     /**
@@ -258,6 +259,11 @@ class PaymentService
         }
 
         $this->notifier->paymentConfirmed($payment, $inquiry, $after, $by, $completesInitial);
+
+        // The initial payment holds the order's stock, so no other client is promised the same slab.
+        if ($before->net() < $before->initial && $after->net() >= $after->initial && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled], true)) {
+            $this->stock->holdFor($inquiry, $by);
+        }
 
         // Nobody can pay the same request twice.
         if ($after->request?->id !== $payment->payment_request_id) {

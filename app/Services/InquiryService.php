@@ -34,6 +34,7 @@ class InquiryService
         private readonly PrivateFiles $files,
         private readonly ConversationService $chats,
         private readonly OpenRequests $openRequests,
+        private readonly StockService $stock,
     ) {}
 
     /**
@@ -166,6 +167,7 @@ class InquiryService
                 $this->cancelSiteVisits($inquiry, $by, $reason);
                 $this->openRequests->cancel($inquiry, $by);
                 $this->freeInstallers($inquiry, $by);
+                $this->stock->letGoAll($inquiry, $by);
             }
 
             if ($status === InquiryStatus::Completed) {

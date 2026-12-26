@@ -17,16 +17,21 @@ use App\Models\JobOrder;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
+use App\Models\Preorder;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Quotation;
 use App\Models\Refund;
 use App\Models\RefundPayment;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
+use App\Models\StockItem;
 use App\Models\User;
 use App\Notifications\WorkNotice;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\PaymentLedger;
+use App\Support\StockLevels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -210,6 +215,84 @@ class WorkNotifier
         $this->tell($this->installation(), $inquiry, 'job_order.issued', "{$inquiry->reference} is ready for its installers", "Job order {$jobOrder->number} for {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
     }
 
+    /**
+     * The order's materials can be prepared: its materials list is in, or its
+     * job order is out with nothing to install.
+     */
+    public function materialsReady(Inquiry $inquiry, User $by, bool $listed): void
+    {
+        $target = $inquiry->target_date === null ? '' : ' Target date '.$inquiry->target_date->format('M j, Y').'.';
+        $from = $listed ? 'The installers listed what they need' : "Job order {$inquiry->jobOrder?->number}, with nothing to install";
+
+        $this->tell($this->supply(), $inquiry, 'materials.ready', "{$inquiry->reference} is ready for its materials", "{$from}. {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
+    }
+
+    /** The installers need more after the materials went out. */
+    public function suppliesAdded(Inquiry $inquiry, string $supply, string $project, User $by): void
+    {
+        $this->tell($this->supply(), $inquiry, 'supplies.added', "{$inquiry->reference} needs more supplies", "{$supply} for {$project}.", $by);
+    }
+
+    /**
+     * A paid order needs stone that is not in the inventory.
+     *
+     * @param  list<string>  $short
+     */
+    public function stockShort(Inquiry $inquiry, array $short): void
+    {
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply()], $inquiry, 'stock.short', "Not enough stone in stock for {$inquiry->reference}", implode('. ', $short).'. Sales sends a revision with it as a preorder.');
+    }
+
+    /** Sales hears once for each revision, so they send a new one with the stone as a preorder. */
+    public function stoneTaken(Inquiry $inquiry, Quotation $quotation, Product $stone): void
+    {
+        $sales = $inquiry->assigned(Role::Sales);
+
+        if ($sales === null) {
+            return;
+        }
+
+        $this->remindOnce([$sales], new WorkNotice(
+            'stock.taken',
+            "{$stone->name} is no longer in stock for {$inquiry->reference}",
+            "{$inquiry->client->full_name} approved {$quotation->name()} but has not paid, and another order took the stone. Send a revision with {$stone->name} as a preorder and its new date. The owner and the client approve it before the client pays.",
+            $this->inquiryUrl($sales, $inquiry),
+            "stock-taken:{$quotation->id}:{$stone->id}",
+        ));
+    }
+
+    public function lowStock(StockItem $item, ProductVariant $variant, float $left): void
+    {
+        $size = implode(', ', array_filter([$variant->size?->label(), $variant->thickness?->label()]));
+        $name = $item->product->name.($size === '' ? '' : ", {$size}");
+
+        Notification::send($this->supply(), new WorkNotice(
+            'stock.low',
+            "{$name} is low",
+            StockItem::number($left).' left, at or below the level of '.$variant->low_stock_level.'.',
+            route('supply.inventory', ['tab' => $item->product->type->value === 'supply' ? 'supplies' : 'slabs', 'search' => $item->product->name], absolute: false),
+            "stock:{$variant->id}",
+        ));
+    }
+
+    /** Sales and the client hear a new arrival date, with its reason. */
+    public function preorderDateChanged(Preorder $preorder, Inquiry $inquiry, string $name, string $date, string $reason, User $by): void
+    {
+        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'preorder.date_changed', "{$name} for {$inquiry->reference} now arrives {$date}", $reason, $by);
+        $this->tellClient($inquiry, $by, 'preorder.date_changed', "{$name} now arrives {$date}", "{$inquiry->reference}, {$inquiry->title()}. {$reason}");
+    }
+
+    public function preorderArrived(Inquiry $inquiry, string $name, User $by): void
+    {
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->operationsOf($inquiry)], $inquiry, 'preorder.arrived', "{$name} arrived for {$inquiry->reference}", "{$inquiry->client->full_name}, {$inquiry->title()}.", $by);
+    }
+
+    /** The refund of a cancelled order is paid, and some of its materials were released. */
+    public function returnsToCheck(Inquiry $inquiry): void
+    {
+        $this->tell($this->supply(), $inquiry, 'stock.returns', "Check what comes back from {$inquiry->reference}", "The refund for {$inquiry->client->full_name} is paid. Choose which released materials go back to stock.");
+    }
+
     public function paymentRequested(PaymentRequest $request, Inquiry $inquiry, User $by): void
     {
         $amount = Money::pesos($request->amount);
@@ -272,14 +355,14 @@ class WorkNotifier
         $amount = Money::pesos($refund->amount);
 
         if ($decision === RefundDecision::Declined) {
-            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->operationsOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->supply(), ...$this->operationsOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
             // The reason is the staff's own and the client never sees it.
             $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.", alwaysMail: true);
 
             return;
         }
 
-        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'refund.approved', "{$by->name} approved the refund for {$inquiry->client->full_name}", "{$inquiry->reference}, {$inquiry->title()}. {$amount}.", $by);
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply()], $inquiry, 'refund.approved', "{$by->name} approved the refund for {$inquiry->client->full_name}", "{$inquiry->reference}, {$inquiry->title()}. {$amount}.", $by);
         $this->refundReady($refund);
     }
 
@@ -448,6 +531,12 @@ class WorkNotifier
         return User::role(Role::InstallationCoordinator->value)->active()->get();
     }
 
+    /** @return Collection<int, User> */
+    public function supply(): Collection
+    {
+        return User::role(Role::SupplyOperations->value)->active()->get();
+    }
+
     /**
      * The Operations Coordinators, once the inquiry has reached them.
      *
@@ -474,6 +563,12 @@ class WorkNotifier
             $user->can(Permission::InstallersAssign->value) => $inquiry->statusHistory()->where('status', InquiryStatus::AssigningInstallers)->exists()
                 ? route('installation.assignments.show', $inquiry, absolute: false)
                 : null,
+            // An order whose returns wait opens on them, one at its materials on the release.
+            $user->can(Permission::MaterialsRelease->value) => match (true) {
+                $inquiry->status === InquiryStatus::ForRefund && StockLevels::hasReleased($inquiry) => route('supply.returns.show', $inquiry, absolute: false),
+                $inquiry->statusHistory()->where('status', InquiryStatus::PreparingMaterials)->exists() => route('supply.releases.show', $inquiry, absolute: false),
+                default => route('supply.inquiries.show', $inquiry, absolute: false),
+            },
             // An order waiting for its check opens on the checklist.
             $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()
                 ? route('records.checks.show', $inquiry, absolute: false)
