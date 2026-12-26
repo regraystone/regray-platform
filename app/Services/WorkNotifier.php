@@ -677,6 +677,10 @@ class WorkNotifier
             $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()
                 ? route('records.checks.show', $inquiry, absolute: false)
                 : route('records.inquiries.show', $inquiry, absolute: false),
+            // The draftsman opens only the inquiries they are assigned to.
+            $user->hasRole(Role::Draftsman->value) => $inquiry->staff()->where('user_id', $user->id)->exists()
+                ? route('draftsman.inquiries.show', $inquiry, absolute: false)
+                : null,
             default => null,
         };
     }

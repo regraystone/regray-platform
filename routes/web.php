@@ -95,3 +95,4 @@ require __DIR__.'/operations.php';
 require __DIR__.'/installation.php';
 require __DIR__.'/supply.php';
 require __DIR__.'/project.php';
+require __DIR__.'/draftsman.php';

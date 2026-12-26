@@ -96,8 +96,13 @@ class ChatPresenter
             'id' => $message->id,
             'mine' => $isMine,
             'system' => $message->type === Message::SYSTEM,
-            'sender' => $message->sender?->name,
-            'role' => $message->sender === null ? null : self::role($message->sender),
+            // The away message reads as the team's, though nobody sent it.
+            'sender' => $message->type === Message::AWAY ? 'Regray Design Group' : $message->sender?->name,
+            'role' => match (true) {
+                $message->type === Message::AWAY => 'Automatic reply',
+                $message->sender === null => null,
+                default => self::role($message->sender),
+            },
             'body' => $message->body,
             'files' => array_values($message->files->map(fn (File $file): array => PrivateFiles::present($file))->all()),
             'card' => $message->type === Message::CARD ? self::card($message) : null,
