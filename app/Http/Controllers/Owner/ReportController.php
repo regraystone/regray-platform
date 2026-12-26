@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Owner;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\Preorder;
 use App\Queries\AccountingWork;
 use App\Queries\Reports;
+use App\Queries\SupplyWork;
+use App\Services\MaterialReleaseService;
 use App\Services\WorkNotifier;
 use App\Support\LocalTime;
 use App\Support\Money;
@@ -13,10 +16,10 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Leads, quotations, approval time and money over some months, and what clients still owe today. */
+/** Leads, quotations, approval time and money over some months, and what clients still owe, the stock and the preorders today. */
 class ReportController extends Controller
 {
-    public function __invoke(Request $request, AccountingWork $work, WorkNotifier $notifier): Response
+    public function __invoke(Request $request, AccountingWork $work, SupplyWork $supply, WorkNotifier $notifier, MaterialReleaseService $release): Response
     {
         $data = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
@@ -32,6 +35,8 @@ class ReportController extends Controller
         $time = $reports->approvalTime();
         $collected = $reports->collections();
         $outstanding = Reports::outstanding();
+        $preorders = Reports::preorders($supply);
+        $late = $preorders->filter->isLate()->sortBy('expected_at');
         $overdue = $work->open()
             ->filter(fn (array $row): bool => $row['ledger']->isLate())
             ->sortByDesc(fn (array $row): int => $row['ledger']->request?->daysLate() ?? 0);
@@ -66,6 +71,21 @@ class ReportController extends Controller
                 ], $collected['methods']),
             ],
             'outstanding' => ['short' => Money::short($outstanding['total']), 'full' => Money::signed($outstanding['total']), 'count' => $outstanding['count']],
+            'stock' => Reports::stock(),
+            'preorders' => [
+                'waiting' => $preorders->count(),
+                'late' => $late->count(),
+                'next' => $preorders->reject->isLate()->first()?->expected_at?->format('M j, Y'),
+                'rows' => $late->map(fn (Preorder $preorder): array => [
+                    'id' => $preorder->id,
+                    'name' => $release->preorderName($preorder),
+                    'reference' => $preorder->inquiryItem->project->inquiry->reference,
+                    'client' => $preorder->inquiryItem->project->inquiry->client->full_name,
+                    'expected' => $preorder->expected_at?->format('M j, Y'),
+                    'late' => $this->many((int) $preorder->expected_at?->startOfDay()->diffInDays(today()), 'day'),
+                    'url' => $notifier->inquiryUrl($request->user(), $preorder->inquiryItem->project->inquiry),
+                ])->values(),
+            ],
             'overdue' => [
                 'total' => Money::signed((int) $overdue->sum(fn (array $row): int => $row['ledger']->due()['amount'] ?? 0)),
                 'rows' => $overdue->map(fn (array $row): array => [

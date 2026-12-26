@@ -12,11 +12,16 @@ use App\Models\Inquiry;
 use App\Models\InquiryDecision;
 use App\Models\Lead;
 use App\Models\Payment;
+use App\Models\Preorder;
+use App\Models\ProductVariant;
 use App\Models\Quotation;
 use App\Models\RefundPayment;
+use App\Models\StockItem;
 use App\Support\Money;
+use App\Support\StockLevels;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -123,6 +128,50 @@ final readonly class Reports
             ->pluck('owed');
 
         return ['total' => (int) $owed->sum(fn (mixed $amount): int => Money::centavos((string) $amount)), 'count' => $owed->count()];
+    }
+
+    /**
+     * The stock on hand today, whatever the dates of the report: slabs for
+     * sale and held for paid orders, other stone by its unit, and supplies.
+     *
+     * @return array{slabs: int, stones: int, held: int, other: list<string>, supplies: int, low: list<array{name: string, left: string, level: int}>}
+     */
+    public static function stock(): array
+    {
+        $rows = StockLevels::items()->with('product')->get();
+        $slabs = $rows->filter(fn (StockItem $item): bool => $item->isSlab());
+        $available = $slabs->filter(fn (StockItem $item): bool => (float) $item->getAttribute('available') > 0);
+
+        return [
+            'slabs' => $available->count(),
+            'stones' => $available->pluck('product_id')->unique()->count(),
+            'held' => $slabs->filter(fn (StockItem $item): bool => (float) $item->getAttribute('reserved') > 0)->count(),
+            'other' => array_values($rows->filter(fn (StockItem $item): bool => $item->unit !== null)
+                ->groupBy(fn (StockItem $item): string => $item->unit->value ?? '')
+                ->map(fn (Collection $items, string $unit): string => StockItem::number((float) $items->sum(fn (StockItem $item): float => (float) $item->getAttribute('available')))." {$unit}")
+                ->all()),
+            'supplies' => $rows->filter(fn (StockItem $item): bool => $item->isSupply())->pluck('product_id')->unique()->count(),
+            'low' => array_values(StockLevels::low()->map(fn (ProductVariant $variant): array => [
+                'name' => $variant->product->name.(($size = implode(', ', array_filter([$variant->size?->label(), $variant->thickness?->label()]))) === '' ? '' : ", {$size}"),
+                'left' => StockItem::number((float) $variant->getAttribute('left')),
+                'level' => (int) $variant->low_stock_level,
+            ])->all()),
+        ];
+    }
+
+    /**
+     * Stone and finished furniture clients are waiting for, with the late
+     * ones first, the latest of them at the top.
+     *
+     * @return EloquentCollection<int, Preorder>
+     */
+    public static function preorders(SupplyWork $work): EloquentCollection
+    {
+        return $work->waitingPreorders()
+            ->with(['inquiryItem.product.brand', 'inquiryItem.project.inquiry.client'])
+            ->orderByRaw('expected_at is null')
+            ->orderBy('expected_at')
+            ->get();
     }
 
     /** @param  Collection<int, Payment>  $payments */

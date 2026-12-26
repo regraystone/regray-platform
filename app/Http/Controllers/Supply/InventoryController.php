@@ -248,9 +248,7 @@ class InventoryController extends Controller
         $slabs = $this->kind('slabs')->get();
         $available = $slabs->filter(fn (StockItem $item): bool => (float) $item->getAttribute('available') > 0);
         $reserved = $slabs->filter(fn (StockItem $item): bool => (float) $item->getAttribute('reserved') > 0);
-        $low = ProductVariant::query()->whereNotNull('low_stock_level')
-            ->whereIn('id', StockItem::query()->whereNotNull('product_variant_id')->select('product_variant_id'))
-            ->get()->filter(fn (ProductVariant $variant): bool => StockLevels::ofVariant($variant->id) <= (int) $variant->low_stock_level)->count();
+        $low = StockLevels::low()->count();
         $preorders = $work->waitingPreorders()->get();
 
         return [

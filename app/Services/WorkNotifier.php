@@ -18,6 +18,7 @@ use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
 use App\Models\Preorder;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Quotation;
 use App\Models\Refund;
@@ -240,6 +241,24 @@ class WorkNotifier
     public function stockShort(Inquiry $inquiry, array $short): void
     {
         $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply()], $inquiry, 'stock.short', "Not enough stone in stock for {$inquiry->reference}", implode('. ', $short).'. Sales sends a revision with it as a preorder.');
+    }
+
+    /** Sales hears once for each revision, so they send a new one with the stone as a preorder. */
+    public function stoneTaken(Inquiry $inquiry, Quotation $quotation, Product $stone): void
+    {
+        $sales = $inquiry->assigned(Role::Sales);
+
+        if ($sales === null) {
+            return;
+        }
+
+        $this->remindOnce([$sales], new WorkNotice(
+            'stock.taken',
+            "{$stone->name} is no longer in stock for {$inquiry->reference}",
+            "{$inquiry->client->full_name} approved {$quotation->name()} but has not paid, and another order took the stone. Send a revision with {$stone->name} as a preorder and its new date. The owner and the client approve it before the client pays.",
+            $this->inquiryUrl($sales, $inquiry),
+            "stock-taken:{$quotation->id}:{$stone->id}",
+        ));
     }
 
     public function lowStock(StockItem $item, ProductVariant $variant, float $left): void

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InquiryStatus;
 use App\Enums\ProductType;
 use App\Enums\QuotationUnit;
 use App\Enums\StockMovementType;
@@ -327,10 +328,22 @@ class StockService
      */
     public static function approvalBlocker(Quotation $quotation): ?string
     {
+        return self::shortStones($quotation)[0] ?? null;
+    }
+
+    /**
+     * Every stone in this quotation that its order cannot get from stock now,
+     * by name, in the quotation's order.
+     *
+     * @return list<string>
+     */
+    public static function shortStones(Quotation $quotation): array
+    {
         $quotation->loadMissing(['items', 'inquiry.projects.items.product.stone']);
         $items = $quotation->inquiry->projects->flatMap->items->keyBy('id');
         $held = collect(StockLevels::forInquiryItems($items->keys()->all()))->groupBy('inquiry_item_id');
         $taken = [];
+        $short = [];
 
         foreach ($quotation->items->sortBy('position') as $line) {
             $item = $line->inquiry_item_id === null ? null : $items->get($line->inquiry_item_id);
@@ -352,11 +365,11 @@ class StockService
             }
 
             if ($missing > 0.001) {
-                return $item->product->name;
+                $short[] = $item->product->name;
             }
         }
 
-        return null;
+        return array_values(array_unique($short));
     }
 
     /** How much an order line needs: slabs for natural stone, or the line's own quantity for other stone. */
@@ -477,6 +490,12 @@ class StockService
             $this->checkLow($item, $variantBefore);
         }
 
+        $item->loadMissing('product');
+
+        if ($takesAvailable > 0 && $item->product->type === ProductType::Stone) {
+            $this->warnWaiting($item->product, $for);
+        }
+
         return $movement;
     }
 
@@ -514,6 +533,29 @@ class StockService
     public function supplyLevel(Product $supply): ProductVariant
     {
         return $supply->variants()->firstOrCreate([], ['position' => 0]);
+    }
+
+    /**
+     * An order the client approved but has not paid holds no stock, so another
+     * order can take its stone. Its Sales person hears once, to send a revision
+     * with the stone as a preorder before the client pays.
+     */
+    private function warnWaiting(Product $stone, ?InquiryItem $for): void
+    {
+        $waiting = Inquiry::query()
+            ->whereIn('status', [InquiryStatus::Quoted, InquiryStatus::AwaitingPayment])
+            ->whereHas('projects.items', fn ($items) => $items->where('product_id', $stone->id))
+            ->when($for !== null, fn ($query) => $query->whereDoesntHave('projects', fn ($projects) => $projects->whereKey($for?->inquiry_project_id)))
+            ->with(['quotations.response', 'quotations.items', 'client', 'staff.user'])
+            ->get();
+
+        foreach ($waiting as $inquiry) {
+            $quotation = $inquiry->acceptedQuotation();
+
+            if ($quotation !== null && in_array($stone->name, self::shortStones($quotation), true)) {
+                $this->notifier->stoneTaken($inquiry, $quotation, $stone);
+            }
+        }
     }
 
     private function checkLow(StockItem $item, float $before): void

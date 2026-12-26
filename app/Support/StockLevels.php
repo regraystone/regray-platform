@@ -3,8 +3,10 @@
 namespace App\Support;
 
 use App\Models\Inquiry;
+use App\Models\ProductVariant;
 use App\Models\StockItem;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
@@ -144,7 +146,7 @@ class StockLevels
             return [];
         }
 
-        return self::perItem()->whereIn('m.stock_item_id', $items)->get()
+        return self::perItem()->whereIn('m.stock_item_id', $items)->orderBy('m.stock_item_id')->get()
             ->mapWithKeys(fn (object $row): array => [(int) $row->stock_item_id => (float) $row->available])
             ->all();
     }
@@ -157,6 +159,22 @@ class StockLevels
             ->where('s.product_variant_id', $variant)
             ->selectRaw(self::AVAILABLE.' as available')
             ->value('available');
+    }
+
+    /**
+     * The sizes and supplies at or below their low-stock level, each with
+     * what is left as `left`.
+     *
+     * @return EloquentCollection<int, ProductVariant>
+     */
+    public static function low(): EloquentCollection
+    {
+        return ProductVariant::query()->with(['product', 'size', 'thickness'])->whereNotNull('low_stock_level')
+            ->whereIn('id', StockItem::query()->whereNotNull('product_variant_id')->select('product_variant_id'))
+            ->get()
+            ->each(fn (ProductVariant $variant) => $variant->setAttribute('left', self::ofVariant($variant->id)))
+            ->filter(fn (ProductVariant $variant): bool => (float) $variant->getAttribute('left') <= (int) $variant->low_stock_level)
+            ->values();
     }
 
     /** Whether any stock is still with the inquiry's projects. */

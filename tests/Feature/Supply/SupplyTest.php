@@ -215,6 +215,38 @@ test('a second order for the same stone gets only what is left, and Sales and Su
         ->and($this->paolo->notifications()->where('type', 'stock.short')->count())->toBe(1);
 });
 
+test('Sales hears once when another payment takes the stone of an approved order not paid yet', function () {
+    ($this->slabs)($this->taj, 3);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    $kim = staff(Role::Sales, 'Kim Reyes');
+    $other = qualifiedFor($kim, 'Marco Reyes');
+    $lobby = ($this->itemOf)($other, $this->taj, 1);
+    acceptedFor($other, $kim, ['items' => [($this->line)($lobby)]]);
+    $taken = fn () => $this->paolo->notifications()->where('type', 'stock.taken')->get();
+
+    // One slab goes to Marco, and two are still there for Liza.
+    paidBy($other, $this->carla);
+    expect($taken())->toHaveCount(0);
+
+    $third = qualifiedFor($kim, 'Ruth Aguilar');
+    $wall = ($this->itemOf)($third, $this->taj, 1);
+    acceptedFor($third, $kim, ['items' => [($this->line)($wall)]]);
+    paidBy($third, $this->carla);
+
+    $notice = $taken()->sole();
+    expect($notice->data['title'])->toBe("Taj Mahal is no longer in stock for {$this->inquiry->reference}")
+        ->and($notice->data['body'])->toStartWith('Liza Santos approved R1 but has not paid, and another order took the stone. Send a revision with Taj Mahal as a preorder')
+        ->and($kim->notifications()->where('type', 'stock.taken')->count())->toBe(0);
+
+    // Taking more tells them nothing new.
+    ($this->slabs)($this->taj, 1);
+    $fourth = qualifiedFor($kim, 'Ana Cruz');
+    $bar = ($this->itemOf)($fourth, $this->taj, 1);
+    acceptedFor($fourth, $kim, ['items' => [($this->line)($bar)]]);
+    paidBy($fourth, $this->carla);
+    expect($taken())->toHaveCount(1);
+});
+
 test('a revision after payment lets go of what the order no longer needs', function () {
     $slabs = ($this->slabs)($this->taj, 3);
     acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
@@ -474,6 +506,42 @@ function supplyInStock(Product $product): float
 {
     return SupplyPresenter::suppliesInStock([$product->id])[$product->id] ?? 0;
 }
+
+test('the Reports page shows the stock on hand, the preorders and the late arrivals', function () {
+    ($this->slabs)($this->taj, 3);
+    $pebbles = ($this->stone)('River Pebbles', 'Diameter 2–5 cm');
+    $this->stock->addQuantity($pebbles, $this->mario, ['unit' => QuotationUnit::SquareMetre, 'quantity' => '12.5']);
+    $grout = $this->stock->newSupply($this->mario, 'Grout, warm gray, 5 kg bag', 5);
+    $this->stock->addQuantity($grout, $this->mario, ['quantity' => '3']);
+    $onyx = ($this->stone)('Prisma Onyx');
+    $wall = ($this->itemOf)($this->inquiry, $onyx, 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity), ($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays(3)->toDateString()])]]);
+    paidBy($this->inquiry, $this->carla);
+    $owner = staff(Role::Owner);
+
+    $this->actingAs($owner)->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page
+        ->where('stock.slabs', 1)
+        ->where('stock.stones', 1)
+        ->where('stock.held', 2)
+        ->where('stock.other', ['12.5 sqm'])
+        ->where('stock.supplies', 1)
+        ->where('stock.low', [['name' => 'Grout, warm gray, 5 kg bag', 'left' => '3', 'level' => 5]])
+        ->where('preorders.waiting', 1)
+        ->where('preorders.late', 0)
+        ->where('preorders.next', now()->addDays(3)->format('M j, Y'))
+        ->where('preorders.rows', []));
+
+    $this->travel(5)->days();
+    $this->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page
+        ->where('preorders.late', 1)
+        ->where('preorders.rows.0.name', 'Prisma Onyx, 1 slab')
+        ->where('preorders.rows.0.reference', $this->inquiry->reference)
+        ->where('preorders.rows.0.late', '2 days')
+        ->where('preorders.rows.0.url', route('owner.inquiries.show', $this->inquiry, absolute: false)));
+
+    // Accounting reads the same page.
+    $this->actingAs($this->carla)->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page->where('stock.held', 2));
+});
 
 test('the demo data fills every Supply Operations page', function () {
     Http::preventStrayRequests();
