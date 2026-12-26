@@ -130,13 +130,14 @@ class AssignmentController extends Controller
     {
         $data = $request->validate([
             'product_id' => ['required', 'integer', Rule::exists('products', 'id')->where('type', ProductType::Supply->value)->where('is_active', true)],
-            'quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
+            'quantity' => ['bail', 'required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999'],
             'reason' => ['nullable', 'string', 'max:500'],
         ], [
             'product_id.required' => 'Choose a material.',
             'product_id.exists' => 'Choose a material from the inventory.',
             'quantity.required' => 'Say how many.',
-            'quantity.gt' => 'Say how many.',
+            'quantity.min' => 'Say how many.',
+            'quantity.decimal' => 'Use up to two decimals.',
         ]);
 
         return [Product::query()->findOrFail($request->integer('product_id')), (string) $data['quantity'], $data['reason'] ?? null];

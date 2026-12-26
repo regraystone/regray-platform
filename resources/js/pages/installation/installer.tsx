@@ -1,5 +1,5 @@
-import { Head, Link, setLayoutProps } from '@inertiajs/react';
-import { ChevronLeft, Pencil } from 'lucide-react';
+import { Head, Link, router, setLayoutProps } from '@inertiajs/react';
+import { ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Rows } from '@/components/staff/decision-parts';
@@ -114,7 +114,11 @@ export default function Installer({ installer }: { installer: InstallerPage }) {
 
             <div className="flex flex-col gap-5 max-lg:pb-24 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
                 <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
-                    <Panel boxed title="Schedule" aside="Next 6 weeks">
+                    <Panel
+                        boxed
+                        title="Schedule"
+                        aside={<ScheduleWeeks schedule={schedule} />}
+                    >
                         <ScheduleBars schedule={schedule} />
                         <ul className="divide-y divide-dashed divide-neutral-300 px-5 py-1 lg:hidden">
                             {schedule.list.map((item) => (
@@ -236,7 +240,46 @@ function TwoLines({ title, text }: { title: string; text: string }) {
     );
 }
 
-/** A bar for each open inquiry across the weeks, on a wide screen. */
+/** Moves the bars a week at a time. A phone lists all open work, so it has no weeks to move. */
+function ScheduleWeeks({ schedule }: { schedule: InstallerPage['schedule'] }) {
+    const go = (week: string) =>
+        router.reload({ data: { week }, only: ['installer'] });
+
+    return (
+        <div className="hidden items-center gap-1 lg:flex">
+            <span aria-live="polite" className="mr-2">
+                {schedule.title}
+            </span>
+            <StaffButton
+                variant="outline"
+                size="tap"
+                aria-label="Previous week"
+                onClick={() => go(schedule.previous)}
+                className="w-11 px-0"
+            >
+                <ChevronLeft aria-hidden={true} className="size-4" />
+            </StaffButton>
+            <StaffButton
+                variant="outline"
+                size="tap"
+                onClick={() => go(schedule.this_week)}
+            >
+                This week
+            </StaffButton>
+            <StaffButton
+                variant="outline"
+                size="tap"
+                aria-label="Next week"
+                onClick={() => go(schedule.next)}
+                className="w-11 px-0"
+            >
+                <ChevronRight aria-hidden={true} className="size-4" />
+            </StaffButton>
+        </div>
+    );
+}
+
+/** A bar for each inquiry across the weeks, on a wide screen. */
 function ScheduleBars({ schedule }: { schedule: InstallerPage['schedule'] }) {
     const { weeks, today, rows } = schedule;
     const nameClass = 'w-[170px] shrink-0 pr-2 pl-5';
@@ -256,7 +299,7 @@ function ScheduleBars({ schedule }: { schedule: InstallerPage['schedule'] }) {
             </div>
             {rows.length === 0 && (
                 <div className="border-t border-neutral-200">
-                    <EmptyRow>Nothing booked. They are free.</EmptyRow>
+                    <EmptyRow>Nothing booked in these weeks.</EmptyRow>
                 </div>
             )}
             {rows.map((row) => (
@@ -288,11 +331,13 @@ function ScheduleBars({ schedule }: { schedule: InstallerPage['schedule'] }) {
                             ))}
                         </div>
                         <Bar row={row} />
-                        <span
-                            aria-hidden={true}
-                            style={{ left: `${today}%` }}
-                            className="absolute inset-y-0 w-0.5 bg-red-700"
-                        />
+                        {today !== null && (
+                            <span
+                                aria-hidden={true}
+                                style={{ left: `${today}%` }}
+                                className="absolute inset-y-0 w-0.5 bg-red-700"
+                            />
+                        )}
                     </div>
                 </div>
             ))}
@@ -300,6 +345,9 @@ function ScheduleBars({ schedule }: { schedule: InstallerPage['schedule'] }) {
                 <Legend className="h-3.5 w-0.5 bg-red-700">Today</Legend>
                 <Legend className="h-3 w-[18px] rounded-[3px] bg-neutral-900">
                     Dates set
+                </Legend>
+                <Legend className="h-3 w-[18px] rounded-[3px] bg-neutral-300">
+                    Finished
                 </Legend>
                 <Legend className="h-3 w-[18px] rounded-[3px] border border-dashed border-amber-800 bg-amber-50">
                     Waiting for the Project Coordinator to set the dates
@@ -310,7 +358,7 @@ function ScheduleBars({ schedule }: { schedule: InstallerPage['schedule'] }) {
 }
 
 function Bar({ row }: { row: InstallerPage['schedule']['rows'][number] }) {
-    const { left, width, set, label } = row;
+    const { left, width, set, done, label } = row;
 
     if (left === null || width === null) {
         return (
@@ -321,7 +369,7 @@ function Bar({ row }: { row: InstallerPage['schedule']['rows'][number] }) {
     }
 
     // A short bar has its dates beside it.
-    const isShort = width < 16;
+    const isShort = width < 20;
     const isLate = left > 50;
 
     return (
@@ -330,9 +378,11 @@ function Bar({ row }: { row: InstallerPage['schedule']['rows'][number] }) {
                 style={{ left: `${left}%`, width: `${width}%` }}
                 className={cn(
                     'absolute top-1/2 flex h-[34px] -translate-y-1/2 items-center justify-center rounded-md text-[13px] font-semibold whitespace-nowrap',
-                    set
-                        ? 'bg-neutral-900 text-neutral-50'
-                        : 'border border-dashed border-amber-800 bg-amber-50 text-amber-800',
+                    done
+                        ? 'bg-neutral-300 text-neutral-900'
+                        : set
+                          ? 'bg-neutral-900 text-neutral-50'
+                          : 'border border-dashed border-amber-800 bg-amber-50 text-amber-800',
                 )}
             >
                 {!isShort && label}

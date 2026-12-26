@@ -34,7 +34,7 @@ class SupplyPresenter
     {
         $lines = MaterialReleaseService::lines($inquiry);
         $released = MaterialReleaseService::suppliesReleased($inquiry);
-        $supplies = $inquiry->projects->flatMap->supplies;
+        $supplies = $inquiry->projects->flatMap(fn (InquiryProject $project): Collection => $project->neededSupplies());
         $done = $lines->filter(fn (array $row): bool => self::isDone($row))->count()
             + $supplies->filter(fn (ProjectSupply $supply): bool => (float) $supply->quantity - ($released[$supply->id] ?? 0) <= 0.001)->count();
         $total = $lines->count() + $supplies->count();
@@ -65,7 +65,7 @@ class SupplyPresenter
     {
         $lines = MaterialReleaseService::lines($inquiry);
         $releasedSupplies = MaterialReleaseService::suppliesReleased($inquiry);
-        $supplies = $inquiry->projects->flatMap->supplies;
+        $supplies = $inquiry->projects->flatMap(fn (InquiryProject $project): Collection => $project->neededSupplies());
         $itemIds = $lines->map(fn (array $row): int => $row['item']->id)->all();
         $held = collect(StockLevels::forInquiryItems($itemIds));
         $stock = StockItem::query()->with(['product', 'finish', 'location'])->whereKey($held->pluck('stock_item_id'))->get()->keyBy('id');
@@ -96,17 +96,19 @@ class SupplyPresenter
                 'service' => $project->service->name,
                 'lines' => $lines->where('project.id', $project->id)
                     ->map(fn (array $row): array => self::line($row, $held->where('inquiry_item_id', $row['item']->id), $stock, $releases))->values()->all(),
-                'supplies' => $project->supplies->map(fn (ProjectSupply $supply): array => [
+                // One removed from the list stays here until all of it is back.
+                'supplies' => $project->supplies->filter(fn (ProjectSupply $supply): bool => $supply->isNeeded() || ($releasedSupplies[$supply->id] ?? 0) > 0)->map(fn (ProjectSupply $supply): array => [
                     'id' => $supply->id,
                     'name' => $supply->product->name,
                     'need' => StockItem::number((float) $supply->quantity),
                     'released' => StockItem::number($releasedSupplies[$supply->id] ?? 0),
                     'left' => round(max(0, (float) $supply->quantity - ($releasedSupplies[$supply->id] ?? 0)), 2),
+                    'extra' => round(max(0, ($releasedSupplies[$supply->id] ?? 0) - (float) $supply->quantity), 2),
                     'out' => round($releasedSupplies[$supply->id] ?? 0, 2),
                     'in_stock' => round($inStock[$supply->product_id] ?? 0, 2),
                     'added_by' => $supply->addedBy->name,
                     'added' => LocalTime::shortDay($supply->created_at),
-                ])->all(),
+                ])->values()->all(),
             ])->filter(fn (array $project): bool => $project['lines'] !== [] || $project['supplies'] !== [])->values()->all(),
         ];
     }

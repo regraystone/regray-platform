@@ -302,29 +302,163 @@ test('after the materials are released, the installer is replaced only with a re
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
 });
 
-test('a supply that left the inventory stays on the list, and never goes below what is out', function () {
+test('nothing is released until the installer checks a changed order again', function () {
+    ($this->ready)();
+    ($this->submitted)($this->ramon);
+    $mario = staff(Role::SupplyOperations, 'Mario Pascual');
+    $release = app(MaterialReleaseService::class);
+    $supply = ProjectSupply::query()->sole();
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    app(InstallerService::class)->check($this->inquiry, $this->project, false, $this->joy);
+
+    expect(fn () => $release->releaseSupply($this->inquiry, $supply, $mario))->toThrow(ActionBlocked::class, "The installer has to check {$this->project->name} again");
+    $this->actingAs($mario)->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.blocker', fn (?string $blocker): bool => str_contains((string) $blocker, 'has to check')));
+
+    app(InstallerService::class)->check($this->inquiry, $this->project, true, $this->joy);
+    $release->releaseSupply($this->inquiry, $supply, $mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+
+    // What is out can still come back meanwhile.
+    app(InstallerService::class)->check($this->inquiry, $this->project, false, $this->joy);
+    $release->takeBack($this->inquiry, $supply, 1, $mario);
+    expect(MaterialReleaseService::suppliesReleased($this->inquiry->load(MaterialReleaseService::LOAD)))->toBe([$supply->id => 5.0]);
+});
+
+test('an order moves on when its last unreleased material is removed and every project is checked', function () {
+    ($this->ready)();
+    ($this->submitted)($this->ramon);
+    $mario = staff(Role::SupplyOperations, 'Mario Pascual');
+    $service = app(InstallerService::class);
+    $supply = ProjectSupply::query()->sole();
+    $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
+    $extra = $service->addSupply($this->inquiry, $this->project, $grout, '1', $this->joy);
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    app(MaterialReleaseService::class)->releaseSupply($this->inquiry, $supply, $mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
+
+    $service->check($this->inquiry, $this->project, false, $this->joy);
+    $service->removeSupply($this->inquiry, $extra, $this->joy, 'Not needed.');
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
+
+    $service->check($this->inquiry, $this->project, true, $this->joy);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+});
+
+test('a released supply can be lowered, switched or removed, and Supply Operations takes back the rest', function () {
     ($this->ready)();
     ($this->submitted)($this->ramon);
     $mario = staff(Role::SupplyOperations, 'Mario Pascual');
     $service = app(InstallerService::class);
     $release = app(MaterialReleaseService::class);
     $supply = ProjectSupply::query()->sole();
-    $supply->update(['quantity' => '10']);
     $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
     app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
     $release->releaseSupply($this->inquiry, $supply, $mario);
-    $service->addSupply($this->inquiry, $this->project, $grout, '1', $this->joy, 'Also needed.');
 
-    expect(fn () => $service->updateSupply($this->inquiry, $supply, $grout, '10', $this->joy, 'Wrong one.'))->toThrow(ActionBlocked::class, 'cannot become another material')
-        ->and(fn () => $service->updateSupply($this->inquiry, $supply, $this->adhesive, '3', $this->joy, 'Too many.'))->toThrow(ActionBlocked::class, '10 of Stone adhesive, 20 kg bag are already released')
-        ->and(fn () => $service->removeSupply($this->inquiry, $supply, $this->joy, 'Not needed.'))->toThrow(ActionBlocked::class, 'stays on the list');
+    $service->updateSupply($this->inquiry, $supply, $this->adhesive, '2', $this->joy, 'Fewer are enough.');
+    $this->actingAs($mario)->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.projects.0.supplies.0.need', '2')
+        ->where('order.projects.0.supplies.0.extra', 4));
 
-    // Its stock record keeps the row even when all of it came back.
-    $release->takeBack($this->inquiry, $supply, 10, $mario);
-    expect(fn () => $service->removeSupply($this->inquiry, $supply, $this->joy, 'Not needed.'))->toThrow(ActionBlocked::class, 'stays on the list');
-    $service->updateSupply($this->inquiry, $supply, $this->adhesive, '3', $this->joy, 'Too many.');
-    expect((float) $supply->refresh()->quantity)->toBe(3.0);
+    // The other material is a line of its own, and what went out stays on record until it is back.
+    $service->updateSupply($this->inquiry, $supply, $grout, '3', $this->joy, 'Wrong one.');
+    $this->actingAs($this->joy)->get(route('installation.assignments.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->has('order.projects.0.supplies', 1)
+        ->where('order.projects.0.supplies.0.name', 'Grout, 5 kg bag'));
+    $this->actingAs($mario)->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->has('order.projects.0.supplies', 2)
+        ->where('order.projects.0.supplies.0.extra', 6));
+
+    $release->takeBack($this->inquiry, $supply, 6, $mario);
+    $this->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page->has('order.projects.0.supplies', 1));
+
+    // The list still keeps one material, and one removed before does not count.
+    $left = ProjectSupply::query()->where('product_id', $grout->id)->sole();
+    expect(fn () => $service->removeSupply($this->inquiry, $left, $this->joy, 'Not needed.'))->toThrow(ActionBlocked::class, 'at least one material')
+        ->and(fn () => $service->removeSupply($this->inquiry, $supply, $this->joy, 'Not needed.'))->toThrow(ActionBlocked::class, 'already removed');
 });
+
+test('once any material went out, a change needs a reason and the replaced installer stays on record', function () {
+    ($this->ready)();
+    ($this->submitted)($this->ramon);
+    $mario = staff(Role::SupplyOperations, 'Mario Pascual');
+    $service = app(InstallerService::class);
+    $release = app(MaterialReleaseService::class);
+    $supply = ProjectSupply::query()->sole();
+    $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
+    $service->addSupply($this->inquiry, $this->project, $grout, '1', $this->joy);
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    $release->releaseSupply($this->inquiry, $supply, $mario);
+    // It went out, so its coming back changes nothing.
+    $release->takeBack($this->inquiry, $supply, 6, $mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
+
+    $this->actingAs($this->joy)->get(route('installation.assignments.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page->where('order.released', true));
+    $this->post(route('installation.assignments.assign', $this->inquiry), ['installer_id' => $this->allan->id])
+        ->assertSessionHasErrors(['reason' => 'Say why they are replaced.']);
+    $this->post(route('installation.supplies.store', $this->inquiry), ['project_id' => $this->project->id, 'product_id' => $grout->id, 'quantity' => '1'])
+        ->assertSessionHasErrors(['reason' => 'Say why the released materials change.']);
+    $this->post(route('installation.assignments.assign', $this->inquiry), ['installer_id' => $this->allan->id, 'reason' => 'Sick this week.'])->assertSessionHasNoErrors();
+
+    // The rest is still to go out, so the new installer checks the order first.
+    expect(InstallerAssignment::query()->where('installer_id', $this->ramon->id)->sole()->removal_reason)->toBe('Sick this week.')
+        ->and($this->project->refresh()->checked_assignment_id)->toBeNull()
+        ->and(fn () => $release->releaseSupply($this->inquiry, $supply, $mario))->toThrow(ActionBlocked::class, 'has to check');
+});
+
+test('Supply Operations hears every change to a submitted list', function () {
+    ($this->ready)();
+    $mario = staff(Role::SupplyOperations, 'Mario Pascual');
+    ($this->submitted)($this->ramon);
+    $service = app(InstallerService::class);
+    $supply = ProjectSupply::query()->sole();
+    $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
+
+    $service->updateSupply($this->inquiry, $supply, $this->adhesive, '6', $this->joy);
+    expect($mario->notifications()->where('type', 'supplies.changed')->count())->toBe(0);
+    $service->updateSupply($this->inquiry, $supply, $this->adhesive, '12', $this->joy);
+    $service->addSupply($this->inquiry, $this->project, $grout, '4', $this->joy);
+    $service->removeSupply($this->inquiry, $supply, $this->joy);
+
+    expect($mario->notifications()->where('type', 'supplies.changed')->get()->map(fn ($notice) => $notice->data['body'])->all())->toEqualCanonicalizing([
+        "{$this->project->name}: 6 × Stone adhesive, 20 kg bag is now 12 × Stone adhesive, 20 kg bag.",
+        "{$this->project->name}: 4 × Grout, 5 kg bag added.",
+        "{$this->project->name}: 12 × Stone adhesive, 20 kg bag removed.",
+    ]);
+});
+
+test('a material needs a quantity the inventory can count', function (string $quantity, string $message) {
+    ($this->ready)();
+    $this->actingAs($this->joy)->post(route('installation.supplies.store', $this->inquiry), ['project_id' => $this->project->id, 'product_id' => $this->adhesive->id, 'quantity' => $quantity])
+        ->assertSessionHasErrors(['quantity' => $message]);
+    expect(ProjectSupply::query()->count())->toBe(0);
+})->with([['0', 'Say how many.'], ['0.004', 'Use up to two decimals.']]);
+
+test('the list keeps the day and name it was submitted with after a preorder arrives', function () {
+    ($this->ready)();
+    ($this->submitted)($this->ramon);
+    $day = now()->timezone('Asia/Manila')->format('M j');
+    $this->travel(20)->days();
+    app(InquiryService::class)->changeStatus($this->inquiry, InquiryStatus::Sourcing, null);
+    $this->travel(5)->days();
+    app(InquiryService::class)->changeStatus($this->inquiry->refresh(), InquiryStatus::PreparingMaterials, null, 'Every preorder arrived.');
+
+    expect(InstallationPresenter::summary($this->inquiry->refresh()->load(InstallationPresenter::LOAD))['listed'])
+        ->toContain($day)->toEndWith('by Joy Ramirez');
+});
+
+test('an installer without a number can be deactivated, and a number belongs to one installer', function () {
+    $old = Installer::create(['name' => 'Ben Lazaro', 'phone' => null]);
+    Installer::create(['name' => 'Victor Tan', 'phone' => null]);
+    $this->actingAs($this->joy)->patch(route('installation.installers.update', $old), ['name' => 'Ben Lazaro', 'phone' => null, 'active' => false])
+        ->assertSessionHasNoErrors();
+    expect($old->refresh()->is_active)->toBeFalse()->and($old->phone)->toBeNull();
+
+    // One who has a number cannot lose it.
+    $this->patch(route('installation.installers.update', $this->rico), ['name' => 'Rico Manalo', 'phone' => '', 'active' => true])->assertSessionHasErrors('phone');
+    Installer::create(['name' => 'Ramon C.', 'phone' => '09175550181']);
+})->throws(UniqueConstraintViolationException::class);
 
 test('no other role can assign, check, change materials or submit', function () {
     ($this->ready)();
@@ -526,6 +660,38 @@ test('the page of an installer shows their schedule, work, past work and changes
         ->has('installer.assigned', 0)
         ->where('installer.past.0.badge.label', 'Replaced')
         ->where('installer.past.0.text', 'Replaced on Dec 23 by Rico Manalo. Sick this week.'));
+});
+
+test('the schedule of an installer moves a week at a time and shows finished work', function () {
+    $this->travelTo('2026-12-23 04:00:00');
+    ($this->ready)();
+    app(InstallerService::class)->assign($this->inquiry, $this->ramon, $this->joy);
+    ($this->assigned)($this->ramon)->update(['starts_on' => '2027-02-03', 'ends_on' => '2027-02-09']);
+    $page = fn (?string $week = null) => $this->actingAs($this->joy)->get(route('installation.installers.show', array_filter(['installer' => $this->ramon->id, 'week' => $week])));
+
+    $page()->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('installer.schedule.title', 'Dec 21, 2026 to Jan 31, 2027')
+        ->where('installer.schedule.previous', '2026-12-14')
+        ->where('installer.schedule.next', '2026-12-28')
+        ->where('installer.schedule.rows.0.left', null));
+
+    // Any day opens its week. What is above the schedule stays about today.
+    $page('2026-12-30')->assertInertia(fn (Assert $page) => $page
+        ->where('installer.schedule.weeks.0', 'Dec 28')
+        ->where('installer.schedule.this_week', '2026-12-21')
+        ->where('installer.schedule.today', null)
+        ->where('installer.schedule.rows.0.left', 88.095)
+        ->where('installer.schedule.rows.0.width', 11.905)
+        ->where('installer.next_free', 'Feb 10, 2027'));
+
+    $this->inquiry->update(['status' => InquiryStatus::Completed]);
+    $page()->assertInertia(fn (Assert $page) => $page->has('installer.schedule.rows', 0));
+    $page('2027-02-01')->assertInertia(fn (Assert $page) => $page
+        ->has('installer.schedule.rows', 1)
+        ->where('installer.schedule.rows.0.done', true)
+        ->has('installer.schedule.list', 1));
+
+    $page('soon')->assertSessionHasErrors('week');
 });
 
 test('a cancelled inquiry frees its installer', function () {

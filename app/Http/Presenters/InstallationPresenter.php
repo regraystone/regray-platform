@@ -176,7 +176,7 @@ class InstallationPresenter
         $unchecked = InstallerService::unchecked($inquiry);
 
         if ($inquiry->status !== InquiryStatus::AssigningInstallers) {
-            return $current === null || ! self::needsCheck($inquiry) ? null : [
+            return $current === null || ! InstallerService::needsCheck($inquiry) ? null : [
                 'title' => "{$current->installer->name} still has to check {$unchecked?->name}.",
                 'text' => 'The job order or the installer changed after the list was submitted.',
             ];
@@ -212,16 +212,16 @@ class InstallationPresenter
         };
     }
 
-    /** When its materials list last went to Supply Operations. */
+    /** When its materials list went to Supply Operations. It returns to that status when a preorder arrives. */
     private static function listed(Inquiry $inquiry): ?InquiryStatusHistory
     {
-        return $inquiry->statusHistory->last(fn (InquiryStatusHistory $row): bool => $row->status === InquiryStatus::PreparingMaterials);
+        return $inquiry->statusHistory->first(fn (InquiryStatusHistory $row): bool => $row->status === InquiryStatus::PreparingMaterials);
     }
 
     /** @return list<array{id: int, product_id: string, name: string, quantity: string}> */
     private static function supplies(InquiryProject $project): array
     {
-        return array_values($project->supplies->map(fn (ProjectSupply $supply): array => [
+        return array_values($project->neededSupplies()->map(fn (ProjectSupply $supply): array => [
             'id' => $supply->id,
             'product_id' => (string) $supply->product_id,
             'name' => $supply->product->name,
@@ -233,21 +233,13 @@ class InstallationPresenter
     private static function state(Inquiry $inquiry): array
     {
         return match (true) {
-            self::needsCheck($inquiry) => ['label' => 'Check again', 'tone' => 'amber'],
+            InstallerService::needsCheck($inquiry) => ['label' => 'Check again', 'tone' => 'amber'],
             InstallerService::isListed($inquiry) => ['label' => 'List submitted', 'tone' => 'green'],
             $inquiry->status !== InquiryStatus::AssigningInstallers => InquiryPresenter::status($inquiry),
             InstallerService::current($inquiry) === null => ['label' => 'New', 'tone' => 'slate'],
-            $inquiry->projects->every(fn (InquiryProject $project): bool => $project->supplies->isEmpty()) => ['label' => 'Materials needed', 'tone' => 'amber'],
+            $inquiry->projects->every(fn (InquiryProject $project): bool => $project->neededSupplies()->isEmpty()) => ['label' => 'Materials needed', 'tone' => 'amber'],
             default => ['label' => 'Materials started', 'tone' => 'amber'],
         };
-    }
-
-    /** Something changed after its list was submitted, so the installer checks a project again. */
-    private static function needsCheck(Inquiry $inquiry): bool
-    {
-        return InstallerService::isListed($inquiry)
-            && InstallerService::locked($inquiry) === null
-            && InstallerService::unchecked($inquiry) !== null;
     }
 
     /** Since its job order went out, or since what was checked changed when the query brings changed_at. */

@@ -22,7 +22,7 @@ class InstallerPresenter
         'inquiry.quotations.response', 'inquiry.quotations.letters', 'inquiry.installerAssignments.installer',
     ];
 
-    /** The days its schedule shows: six weeks, from this Monday. */
+    /** The days its schedule shows: six weeks, from a Monday. */
     private const int DAYS = 42;
 
     /** How many of the latest changes the page shows. */
@@ -60,16 +60,17 @@ class InstallerPresenter
     }
 
     /**
-     * One installer: their schedule, their work and what changed.
+     * One installer: their schedule from the week of a day, or from this week,
+     * their work and what changed.
      *
      * @return array<string, mixed>
      */
-    public static function of(Installer $installer): array
+    public static function of(Installer $installer, ?string $week = null): array
     {
         $assignments = Collection::make($installer->assignments()->with(self::WORK)->orderByRaw('starts_on asc nulls last')->orderBy('id')->get()->all());
         $open = $assignments->filter(fn (InstallerAssignment $one): bool => $one->removed_at === null && in_array($one->inquiry->status, InquiryStatus::open(), true))->values();
         $past = $assignments->reject(fn (InstallerAssignment $one): bool => $open->contains($one))->sortByDesc('id')->values();
-        $finished = $past->filter(fn (InstallerAssignment $one): bool => $one->removed_at === null && $one->inquiry->status === InquiryStatus::Completed)->count();
+        $finished = $past->filter(fn (InstallerAssignment $one): bool => $one->removed_at === null && $one->inquiry->status === InquiryStatus::Completed)->values();
         $working = self::working($open);
         $free = self::freeFrom($open);
         $undated = $open->first(fn (InstallerAssignment $one): bool => $one->starts_on === null && $one->inquiry->target_date !== null);
@@ -92,9 +93,9 @@ class InstallerPresenter
                     'note' => $free !== null && $undated !== null ? "Until about {$undated->inquiry->target_date?->format('M j')}" : '',
                 ],
                 ['label' => 'Open work', 'value' => self::inquiries($open->count()), 'note' => $references->count() > 3 ? $references->take(3)->join(', ').' and more' : $references->join(', ', ' and ')],
-                ['label' => 'Finished', 'value' => self::inquiries($finished), 'note' => "Since {$since}"],
+                ['label' => 'Finished', 'value' => self::inquiries($finished->count()), 'note' => "Since {$since}"],
             ],
-            'schedule' => self::schedule($open),
+            'schedule' => self::schedule($open, $finished, $week),
             'assigned' => $open->map(fn (InstallerAssignment $one): array => [
                 'reference' => $one->inquiry->reference,
                 'title' => $one->inquiry->title(),
@@ -200,16 +201,20 @@ class InstallerPresenter
     }
 
     /**
-     * The next six weeks: a bar for each open work, placed in percent, and the
-     * same as a list for a phone.
+     * Six weeks: a bar for each open work, and for work finished in them,
+     * placed in percent. A phone gets all open work as a list.
      *
      * @param  Collection<int, InstallerAssignment>  $open
+     * @param  Collection<int, InstallerAssignment>  $finished
      * @return array<string, mixed>
      */
-    private static function schedule(Collection $open): array
+    private static function schedule(Collection $open, Collection $finished, ?string $week): array
     {
         $today = self::today();
-        $monday = $today->startOfWeek(CarbonImmutable::MONDAY);
+        $thisWeek = $today->startOfWeek(CarbonImmutable::MONDAY);
+        $monday = $week === null ? $thisWeek : CarbonImmutable::parse($week)->startOfWeek(CarbonImmutable::MONDAY);
+        $last = $monday->addDays(self::DAYS - 1);
+        $done = $finished->filter(fn (InstallerAssignment $one): bool => $one->starts_on !== null && $one->ends_on !== null && $one->starts_on->lte($last) && $one->ends_on->gte($monday));
         $percent = fn (float $days): float => round($days / self::DAYS * 100, 3);
         $free = self::freeFrom($open);
         $undated = $open->filter(fn (InstallerAssignment $one): bool => $one->ends_on === null);
@@ -227,8 +232,12 @@ class InstallerPresenter
 
         return [
             'weeks' => array_map(fn (int $week): string => $monday->addWeeks($week)->format('M j'), range(0, 5)),
-            'today' => $percent($monday->diffInDays($today) + 0.5),
-            'rows' => $open->map(function (InstallerAssignment $one) use ($monday, $percent): array {
+            'title' => $monday->format($monday->year === $last->year ? 'M j' : 'M j, Y').' to '.$last->format('M j, Y'),
+            'previous' => $monday->subWeek()->toDateString(),
+            'this_week' => $thisWeek->toDateString(),
+            'next' => $monday->addWeek()->toDateString(),
+            'today' => $today->betweenIncluded($monday, $last) ? $percent($monday->diffInDays($today) + 0.5) : null,
+            'rows' => $done->concat($open)->map(function (InstallerAssignment $one) use ($monday, $percent, $done): array {
                 $from = $one->starts_on ?? $one->inquiry->target_date;
                 $isSet = $one->starts_on !== null && $one->ends_on !== null;
                 $start = $from === null ? null : $monday->diffInDays($from);
@@ -241,10 +250,11 @@ class InstallerPresenter
                     'title' => $one->inquiry->title(),
                     'label' => self::dates($one) ?? ($one->inquiry->target_date === null ? 'No dates yet' : 'Target '.$one->inquiry->target_date->format('M j')),
                     'set' => $isSet,
+                    'done' => $done->contains($one),
                     'left' => $isShown ? $percent(max(0, $start)) : null,
                     'width' => $isShown ? $percent(min(self::DAYS, $end) - max(0, $start)) : null,
                 ];
-            })->all(),
+            })->values()->all(),
             'list' => [
                 ...$open->filter(fn (InstallerAssignment $one): bool => $one->ends_on !== null)->map($item)->values()->all(),
                 ...($free === null && $undated->isNotEmpty() ? [] : [[

@@ -12,7 +12,6 @@ use App\Models\Installer;
 use App\Models\InstallerAssignment;
 use App\Models\Product;
 use App\Models\ProjectSupply;
-use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\StockLevels;
@@ -80,21 +79,31 @@ class InstallerService
     }
 
     /**
-     * Supply Operations released its materials. Until then the coordinator
-     * changes the installer and the materials freely. Reads statusHistory.
-     *
-     * shortcut: goes by the inquiry's status, so a partial release does not count. Check each supply once Supply Operations is built.
+     * Supply Operations released any of its materials, even if they came back.
+     * Until then the coordinator changes the installer and the materials
+     * freely. Reads statusHistory.
      */
     public static function isReleased(Inquiry $inquiry): bool
     {
-        return self::isListed($inquiry)
-            && $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, self::RELEASED, true));
+        return self::isListed($inquiry) && (self::isAllReleased($inquiry) || StockLevels::everReleased($inquiry));
+    }
+
+    /** It moved past material release. Reads statusHistory. */
+    private static function isAllReleased(Inquiry $inquiry): bool
+    {
+        return $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, self::RELEASED, true));
     }
 
     /** The first project the installer still has to check, or null. Needs projects.service. */
     public static function unchecked(Inquiry $inquiry): ?InquiryProject
     {
         return self::projects($inquiry)->first(fn (InquiryProject $project): bool => $project->checked_assignment_id === null);
+    }
+
+    /** Something changed after its list was submitted, so the installer checks a project again. Needs projects.service, reads statusHistory. */
+    public static function needsCheck(Inquiry $inquiry): bool
+    {
+        return self::isListed($inquiry) && self::locked($inquiry) === null && self::unchecked($inquiry) !== null;
     }
 
     /** Why its installer or materials cannot change now, or null when they can. Reads statusHistory. */
@@ -132,7 +141,7 @@ class InstallerService
             return 'Assign the installer first.';
         }
 
-        if (self::projects($inquiry)->every(fn (InquiryProject $project): bool => $project->supplies->isEmpty())) {
+        if (self::projects($inquiry)->every(fn (InquiryProject $project): bool => $project->neededSupplies()->isEmpty())) {
             return 'Add the materials needed first. Until then, this order does not go to Supply Operations.';
         }
 
@@ -141,7 +150,7 @@ class InstallerService
         return $unchecked === null ? null : "Tick the installer’s check on {$unchecked->name} first.";
     }
 
-    public function add(User $by, string $name, string $phone): Installer
+    public function add(User $by, string $name, ?string $phone): Installer
     {
         return DB::transaction(function () use ($by, $name, $phone): Installer {
             $installer = Installer::create(['name' => $name, 'phone' => $phone]);
@@ -152,7 +161,7 @@ class InstallerService
     }
 
     /** Changes their details. One who stops working with Regray cannot still be booked. */
-    public function update(Installer $installer, User $by, string $name, string $phone, bool $isActive): void
+    public function update(Installer $installer, User $by, string $name, ?string $phone, bool $isActive): void
     {
         DB::transaction(function () use ($installer, $by, $name, $phone, $isActive): void {
             $installer = Installer::query()->lockForUpdate()->findOrFail($installer->id);
@@ -207,6 +216,11 @@ class InstallerService
                 ? $was?->update(['removed_at' => now(), 'removal_reason' => $reason])
                 : $was?->delete();
 
+            // Deleting an assignment clears its checks. One that is kept leaves them, but the new installer checks what is still to go out.
+            if ($isReleased && ! self::isAllReleased($inquiry)) {
+                $inquiry->projects()->update(['checked_assignment_id' => null]);
+            }
+
             $assignment = $inquiry->installerAssignments()->create([
                 'installer_id' => $installer->id,
                 'starts_on' => $was?->starts_on,
@@ -240,6 +254,8 @@ class InstallerService
                 'installer' => [null, $current->installer->name],
                 'project' => [null, $project->name],
             ]);
+            // The last check may be all a released order waited for.
+            $this->release->recheck($inquiry);
         });
     }
 
@@ -266,9 +282,7 @@ class InstallerService
             ], $reason);
 
             // One added after the list is out is released the same way.
-            if (self::isListed($inquiry)) {
-                $this->notifier->suppliesAdded($inquiry, self::supply($supply), $project->name, $by);
-            }
+            $this->listChanged($inquiry, $project, self::supply($supply).' added', $by);
 
             return $supply;
         });
@@ -283,18 +297,16 @@ class InstallerService
             self::mustBeSupply($product);
             $reason = self::reasonOnceReleased($inquiry, $reason);
 
-            $was = self::supply($supply->refresh()->load('product'));
-            $released = self::releasedOf($supply);
+            $was = $this->onList($supply);
 
-            if ($released !== null && $product->id !== $supply->product_id) {
-                throw new ActionBlocked("{$supply->product->name} was already released, so it cannot become another material. Add the other one instead.");
+            // What went out stays on its own line, for Supply Operations to take back.
+            if ($product->id !== $supply->product_id && self::hasLeft($supply)) {
+                $supply->update(['quantity' => 0]);
+                $supply = $project->supplies()->create(['product_id' => $product->id, 'quantity' => $quantity, 'added_by' => $by->id, 'created_at' => now()]);
+            } else {
+                $supply->update(['product_id' => $product->id, 'quantity' => $quantity]);
             }
 
-            if ((float) $quantity < (float) $released) {
-                throw new ActionBlocked(StockItem::number((float) $released)." of {$supply->product->name} are already released. Supply Operations takes the extra back first.");
-            }
-
-            $supply->update(['product_id' => $product->id, 'quantity' => $quantity]);
             $now = self::supply($supply->refresh()->load('product'));
 
             if ($was !== $now) {
@@ -302,6 +314,7 @@ class InstallerService
                     'supply' => [$was, $now],
                     'project' => [null, $project->name],
                 ], $reason);
+                $this->listChanged($inquiry, $project, "{$was} is now {$now}", $by);
             }
         });
     }
@@ -314,20 +327,19 @@ class InstallerService
             $project = $this->installed($inquiry, $supply->project);
 
             $reason = self::reasonOnceReleased($inquiry, $reason);
+            $was = $this->onList($supply);
 
-            if (self::isListed($inquiry) && self::projects($inquiry)->sum(fn (InquiryProject $one): int => $one->supplies->count()) <= 1) {
+            if (self::isListed($inquiry) && self::projects($inquiry)->sum(fn (InquiryProject $one): int => $one->neededSupplies()->count()) <= 1) {
                 throw new ActionBlocked('The materials list is submitted, so it needs at least one material. Change this one, or add another first.');
             }
 
-            if (self::releasedOf($supply) !== null) {
-                throw new ActionBlocked("{$supply->product->name} was already released, so it stays on the list. Supply Operations takes back what is not needed.");
-            }
-
-            $supply->delete();
+            // Its stock record needs the line, so one that went out stays with nothing needed.
+            self::hasLeft($supply) ? $supply->update(['quantity' => 0]) : $supply->delete();
             $this->audit->record($by, 'supply.removed', $inquiry, [
-                'supply' => [self::supply($supply), null],
+                'supply' => [$was, null],
                 'project' => [null, $project->name],
             ], $reason);
+            $this->listChanged($inquiry, $project, "{$was} removed", $by);
         });
     }
 
@@ -346,7 +358,7 @@ class InstallerService
 
             $this->audit->record($by, 'materials.submitted', $inquiry, [
                 'installers' => [null, self::current($inquiry)?->installer->name],
-                'supplies' => [null, (string) self::projects($inquiry)->sum(fn (InquiryProject $project): int => $project->supplies->count())],
+                'supplies' => [null, (string) self::projects($inquiry)->sum(fn (InquiryProject $project): int => $project->neededSupplies()->count())],
             ], 'The installer checked the stone and furniture on the job order.');
             $this->chats->join($inquiry->conversation, $by, 'Installation');
 
@@ -374,14 +386,31 @@ class InstallerService
             : trim($reason);
     }
 
-    /** How much of it is out of the inventory now, or null when none ever left. Its stock record needs the row. */
-    private static function releasedOf(ProjectSupply $supply): ?float
+    /** Any of it ever left the inventory. */
+    private static function hasLeft(ProjectSupply $supply): bool
     {
-        if (StockMovement::query()->where('project_supply_id', $supply->id)->doesntExist()) {
-            return null;
+        return StockMovement::query()->where('project_supply_id', $supply->id)->exists();
+    }
+
+    /** The material as it is on the list now, in words. */
+    private function onList(ProjectSupply $supply): string
+    {
+        $supply->refresh()->load('product');
+
+        if (! $supply->isNeeded()) {
+            throw new ActionBlocked("{$supply->product->name} was already removed.");
         }
 
-        return (float) collect(StockLevels::forSupplies([$supply->id]))->sum('released');
+        return self::supply($supply);
+    }
+
+    /** Tells Supply Operations what changed on a list they have, and moves the order on when nothing is left to release. */
+    private function listChanged(Inquiry $inquiry, InquiryProject $project, string $change, User $by): void
+    {
+        if (self::isListed($inquiry)) {
+            $this->notifier->suppliesChanged($inquiry, "{$project->name}: {$change}.", $by);
+            $this->release->recheck($inquiry);
+        }
     }
 
     /** "12 × Floor adhesive, 25 kg bag". Needs product. */

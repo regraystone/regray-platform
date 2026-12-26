@@ -88,6 +88,16 @@ class InquiryProject extends Model
         return $this->belongsTo(InstallerAssignment::class, 'checked_assignment_id');
     }
 
+    /**
+     * Those on its materials list now, without the ones removed after they went out. Reads supplies.
+     *
+     * @return Collection<int, ProjectSupply>
+     */
+    public function neededSupplies(): Collection
+    {
+        return $this->supplies->filter(fn (ProjectSupply $supply): bool => $supply->isNeeded())->values();
+    }
+
     /** @return HasMany<ProjectSupply, $this> */
     public function supplies(): HasMany
     {

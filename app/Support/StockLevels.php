@@ -2,9 +2,11 @@
 
 namespace App\Support;
 
+use App\Enums\StockMovementType;
 use App\Models\Inquiry;
 use App\Models\ProductVariant;
 use App\Models\StockItem;
+use App\Models\StockMovement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -175,6 +177,16 @@ class StockLevels
             ->each(fn (ProductVariant $variant) => $variant->setAttribute('left', self::ofVariant($variant->id)))
             ->filter(fn (ProductVariant $variant): bool => (float) $variant->getAttribute('left') <= (int) $variant->low_stock_level)
             ->values();
+    }
+
+    /** Whether any stock was ever released to the inquiry's projects. */
+    public static function everReleased(Inquiry $inquiry): bool
+    {
+        return StockMovement::query()->where('type', StockMovementType::Released)
+            ->where(fn (Builder $query) => $query
+                ->whereHas('inquiryItem.project', fn (Builder $project) => $project->where('inquiry_id', $inquiry->id))
+                ->orWhereHas('projectSupply.project', fn (Builder $project) => $project->where('inquiry_id', $inquiry->id)))
+            ->exists();
     }
 
     /** Whether any stock is still with the inquiry's projects. */

@@ -34,7 +34,7 @@ class InstallationWork
 
     /**
      * Orders whose list is with Supply Operations and whose installer has to
-     * check a project again. See InstallationPresenter::needsCheck. Carries changed_at.
+     * check a project again. See InstallerService::needsCheck. Carries changed_at.
      *
      * @return Builder<Inquiry>
      */

@@ -37,9 +37,11 @@ class InstallerController extends Controller
         ]);
     }
 
-    public function show(Installer $installer): Response
+    public function show(Request $request, Installer $installer): Response
     {
-        return Inertia::render('installation/installer', ['installer' => InstallerPresenter::of($installer)]);
+        $week = $request->validate(['week' => ['nullable', 'date_format:Y-m-d']])['week'] ?? null;
+
+        return Inertia::render('installation/installer', ['installer' => InstallerPresenter::of($installer, $week)]);
     }
 
     public function store(Request $request, InstallerService $installers): RedirectResponse
@@ -60,17 +62,23 @@ class InstallerController extends Controller
         return back(303);
     }
 
-    /** @return array{0: string, 1: string} */
+    /** @return array{0: string, 1: string|null} */
     private function details(Request $request, ?Installer $installer = null): array
     {
+        // One saved without a number can still be turned off or on.
+        $hasNone = $installer !== null && $installer->phone === null && blank($request->input('phone'));
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'phone' => $this->phoneRules(),
+            'phone' => $hasNone ? ['nullable'] : $this->phoneRules(),
             'active' => [$installer === null ? 'prohibited' : 'boolean'],
         ], [
             'name.required' => 'Enter their full name.',
             'phone.required' => 'Enter their cell phone number.',
         ]);
+
+        if ($hasNone) {
+            return [trim($data['name']), null];
+        }
 
         $phone = PhoneNumber::normalize($data['phone']);
         $same = Installer::query()->where('phone', $phone)->whereKeyNot($installer?->id)->first();

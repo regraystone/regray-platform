@@ -97,14 +97,22 @@ export type InstallerPage = InstallerRow & {
     facts: { label: string; value: string; note: string }[];
     schedule: {
         weeks: string[];
-        /** How far today is, in percent. */
-        today: number;
+        /** "Dec 21, 2026 to Jan 31, 2027". */
+        title: string;
+        /** The Mondays the buttons go to. */
+        previous: string;
+        this_week: string;
+        next: string;
+        /** How far today is, in percent. Null when it is not in these weeks. */
+        today: number | null;
         rows: {
             reference: string;
             title: string;
             label: string;
             /** The Project Coordinator set its dates. */
             set: boolean;
+            /** Its inquiry is completed. */
+            done: boolean;
             /** In percent. Null when it is not in these weeks. */
             left: number | null;
             width: number | null;

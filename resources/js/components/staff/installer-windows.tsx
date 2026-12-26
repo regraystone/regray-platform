@@ -147,6 +147,7 @@ export function ActiveWindow({
     onOpenChange,
 }: WindowProps & { installer: InstallerRow }) {
     const [isSaving, setIsSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const { name, active, work } = installer;
     const isBlocked = active && work.length > 0;
 
@@ -197,6 +198,11 @@ export function ActiveWindow({
                         page.
                     </p>
                 )}
+                {error && (
+                    <p role="alert" className="text-sm text-rose-700">
+                        {error}
+                    </p>
+                )}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <StaffButton
                         variant="outline"
@@ -218,11 +224,17 @@ export function ActiveWindow({
                                     },
                                     {
                                         preserveScroll: true,
-                                        onStart: () => setIsSaving(true),
-                                        onFinish: () => {
-                                            setIsSaving(false);
-                                            onOpenChange(false);
+                                        onStart: () => {
+                                            setIsSaving(true);
+                                            setError(null);
                                         },
+                                        onSuccess: () => onOpenChange(false),
+                                        onError: (errors) =>
+                                            setError(
+                                                Object.values(errors)[0] ??
+                                                    null,
+                                            ),
+                                        onFinish: () => setIsSaving(false),
                                     },
                                 )
                             }

@@ -237,10 +237,10 @@ class WorkNotifier
         $this->tell($this->supply(), $inquiry, 'materials.ready', "{$inquiry->reference} is ready for its materials", "{$from}. {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
     }
 
-    /** The installers need more after the materials went out. */
-    public function suppliesAdded(Inquiry $inquiry, string $supply, string $project, User $by): void
+    /** A material was added, changed or removed after the list went to Supply Operations. */
+    public function suppliesChanged(Inquiry $inquiry, string $change, User $by): void
     {
-        $this->tell($this->supply(), $inquiry, 'supplies.added', "{$inquiry->reference} needs more supplies", "{$supply} for {$project}.", $by);
+        $this->tell($this->supply(), $inquiry, 'supplies.changed', "The materials list of {$inquiry->reference} changed", $change, $by);
     }
 
     /**

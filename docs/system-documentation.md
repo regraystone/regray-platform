@@ -391,7 +391,7 @@ The job order is internal. The client does not see it.
 3. Enters the materials list the installer gives, because installers have no login. The installer checks the stone and furniture on the job order, and adds the supplies each project needs, such as adhesive, grout, cement and tools. The Installation Coordinator ticks each project the installer checked. A new installer, or a change to the job order, clears the ticks, and the installer checks again. This also applies after the list is submitted, and the inquiry keeps its status. The order goes back to the Installation Coordinator’s waiting list, and Supply Operations cannot release its materials until every project is ticked again. The list can be added later: the installer stays assigned, and the inquiry stays at **Assigning installers** until the list is submitted.
 4. Submits the list. The inquiry moves to **Preparing materials** and Supply Operations is notified. A list with no materials on it cannot be submitted, so the order does not reach Supply Operations before the materials are added.
 
-Until Supply Operations releases the materials, the Installation Coordinator can change the installer and add, change or remove materials, with no reason needed. A submitted list always keeps at least one material. After the release, replacing the installer and adding, changing or removing a material each need a reason. Supply Operations then releases what was added, and takes back what was removed. A new installer takes over the dates already set.
+Until Supply Operations releases any of the materials, the Installation Coordinator can change the installer and add, change or remove materials, with no reason needed. A submitted list always keeps at least one material. After that, even if only part of them went out, replacing the installer and adding, changing or removing a material each need a reason. Supply Operations then releases what was added, and takes back what was removed. A new installer takes over the dates already set.
 
 While a refund waits for a decision, the installer and the materials cannot change. If the refund is declined, the work goes on with the same installer.
 
@@ -824,7 +824,7 @@ Regray Stone & Furnitures Corp is responsible for the personal data, under the D
 - Each installer has a name, contact number and active state. Two installers cannot have the same number.
 - Once an order reaches the Installation Coordinator, every staff role that can open the inquiry reads its installer and materials list in the Materials tab. Only the Installation Coordinator changes them, and clients never see the tab.
 - The Installation Coordinator sees each installer's current and upcoming inquiries, how long each one lasts and when the installer is next free.
-- An inquiry has one installer at a time. Replacing them after the materials are released needs a reason, and those past assignments stay on the inquiry. Before that, a change needs no reason and is kept only in the audit log.
+- An inquiry has one installer at a time. Replacing them after any of the materials are released needs a reason, and those past assignments stay on the inquiry. Before that, a change needs no reason and is kept only in the audit log.
 
 ### AI
 
@@ -1120,7 +1120,7 @@ erDiagram
 | `job_orders`                | inquiry\_id, number, file\_id, created\_by, issued\_at                                        | One job order per inquiry                                                          |
 | `job_order_items`           | job\_order\_id, inquiry\_item\_id, quantity, cutting\_notes                                   | What to prepare. The release itself is a stock movement                            |
 | `project_supplies`          | inquiry\_project\_id, product\_id, quantity, added\_by, created\_at                           | Supplies the installer needs for a project. The release itself is a stock movement |
-| `installers`                | name, phone, is\_active                                                                       | Installer list                                                                     |
+| `installers`                | name, phone (unique), is\_active                                                              | Installer list                                                                     |
 | `installer_assignments`     | inquiry\_id, installer\_id, starts\_on, ends\_on, assigned\_by, removed\_at, removal\_reason  | Who installs which inquiry and when. Only one per inquiry has no removed\_at       |
 | `installer_change_requests` | installer\_assignment\_id, requested\_by, reason, resolved\_at                                | Requests to reassign an installer                                                  |
 | `schedules`                 | inquiry\_id, version, delivery\_starts\_at, delivery\_ends\_at, reason, created\_by, sent\_at | Each version of the schedule sent to the client                                    |
