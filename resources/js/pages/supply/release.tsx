@@ -613,6 +613,8 @@ function Supplies({
                     short. Add it to the inventory first.
                 </span>
             )
+        ) : supply.extra > 0 ? (
+            <Badge label={`${supply.extra} not needed`} tone="amber" />
         ) : (
             <Badge label="Released" tone="green" />
         );

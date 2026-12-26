@@ -156,7 +156,13 @@ class MaterialReleaseService
 
         $deciding = JobOrderService::decidingRevision($inquiry);
 
-        return $deciding === null ? null : "Revision {$deciding->name()} is being decided. Release once the client approves it.";
+        if ($deciding !== null) {
+            return "Revision {$deciding->name()} is being decided. Release once the client approves it.";
+        }
+
+        return InstallerService::needsCheck($inquiry)
+            ? 'The installer has to check '.InstallerService::unchecked($inquiry)?->name.' again before anything is released.'
+            : null;
     }
 
     /**
@@ -590,12 +596,22 @@ class MaterialReleaseService
     /** Once every material is released and everything arrived, the order moves to Not started. */
     private function finishIfDone(Inquiry $inquiry): void
     {
-        if ($inquiry->status !== InquiryStatus::PreparingMaterials || self::outstanding($inquiry) !== []) {
+        if ($inquiry->status !== InquiryStatus::PreparingMaterials || self::outstanding($inquiry) !== [] || InstallerService::needsCheck($inquiry)) {
             return;
         }
 
         $this->inquiries->changeStatus($inquiry, InquiryStatus::NotStarted, null, 'Every material is released.');
         $this->notifier->materialsReleased($inquiry);
+    }
+
+    /** The materials list or the installer's checks changed, which may leave nothing to release. */
+    public function recheck(Inquiry $inquiry): void
+    {
+        $inquiry = $inquiry->refresh()->load(self::LOAD);
+
+        if (self::blocker($inquiry) === null) {
+            $this->finishIfDone($inquiry);
+        }
     }
 
     private function afterArrival(Inquiry $inquiry, User $by): void

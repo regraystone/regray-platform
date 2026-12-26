@@ -3,6 +3,7 @@
 use App\Enums\Fulfillment;
 use App\Enums\InquiryStatus;
 use App\Enums\Permission;
+use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Enums\ScheduleDecision;
 use App\Models\AuditLog;
@@ -11,6 +12,7 @@ use App\Models\Inquiry;
 use App\Models\Installer;
 use App\Models\InstallerAssignment;
 use App\Models\InstallerChangeRequest;
+use App\Models\Product;
 use App\Models\Schedule;
 use App\Models\Service;
 use App\Models\User;
@@ -21,6 +23,7 @@ use App\Services\MaterialReleaseService;
 use App\Services\OrderVerificationService;
 use App\Services\ScheduleReminder;
 use App\Services\ScheduleService;
+use App\Services\StockService;
 use App\Support\LocalTime;
 use App\Support\WorkingDays;
 use Database\Seeders\ProjectDemoSeeder;
@@ -60,12 +63,16 @@ beforeEach(function () {
         app(OrderVerificationService::class)->approve($this->inquiry->refresh(), $this->tess, null);
         app(JobOrderService::class)->save($this->inquiry->refresh(), $this->dennis, [], UploadedFile::fake()->create('JO.pdf', 40, 'application/pdf'), true);
         $installers = app(InstallerService::class);
-        $installers->assign($this->inquiry->refresh(), $this->project, $this->ramon, $this->joy);
-        $installers->submit($this->inquiry->refresh(), $this->joy, [$this->project->id]);
-        app(MaterialReleaseService::class)->confirmNothingLeft($this->inquiry->refresh(), $this->mario);
+        $adhesive = Product::create(['type' => ProductType::Supply, 'name' => 'Stone adhesive, 20 kg bag', 'slug' => 'stone-adhesive'])->refresh();
+        app(StockService::class)->addQuantity($adhesive, $this->mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+        $installers->assign($this->inquiry->refresh(), $this->ramon, $this->joy);
+        $supply = $installers->addSupply($this->inquiry, $this->project, $adhesive, '2', $this->joy);
+        $installers->check($this->inquiry, $this->project, true, $this->joy);
+        $installers->submit($this->inquiry, $this->joy);
+        app(MaterialReleaseService::class)->releaseSupply($this->inquiry->refresh(), $supply, $this->mario);
         $this->inquiry->refresh();
     };
-    $this->assignment = fn (): InstallerAssignment => InstallerAssignment::query()->current()->where('inquiry_project_id', $this->project->id)->where('installer_id', $this->ramon->id)->sole();
+    $this->assignment = fn (): InstallerAssignment => InstallerAssignment::query()->current()->where('inquiry_id', $this->inquiry->id)->where('installer_id', $this->ramon->id)->sole();
 
     // Delivery on Wednesday, the work Thursday to Monday.
     $this->dates = fn (array $more = []): array => [
@@ -73,7 +80,7 @@ beforeEach(function () {
         'delivery_time' => '09:00',
         'delivery_hours' => '2',
         'projects' => [['id' => $this->project->id, 'starts_on' => '2027-03-04', 'days' => '3', 'extra' => []]],
-        'installers' => [['id' => ($this->assignment)()->id, 'starts_on' => '2027-03-04', 'days' => '3']],
+        'installer' => ['starts_on' => '2027-03-04', 'days' => '3'],
         'reason' => null,
         ...$more,
     ];
@@ -141,7 +148,7 @@ test('once every material is released the order waits for its schedule', functio
         ->component('project/schedule')
         ->where('schedule.locked', null)
         ->where('schedule.versions', [])
-        ->where('schedule.projects.0.installers.0.name', 'Ramon Cruz')
+        ->where('schedule.installer.name', 'Ramon Cruz')
         ->where('schedule.site.map', fn (?string $map) => str_starts_with((string) $map, 'https://www.google.com/maps/search/')));
 });
 
@@ -166,7 +173,7 @@ test('sending the dates makes a version for the client, and only new dates make 
     expect(Schedule::query()->count())->toBe(1);
 
     // Only the installer's days changed: no approval needed.
-    ($this->send)(['installers' => [['id' => $assignment->id, 'starts_on' => '2027-03-05', 'days' => '2']]])->assertSessionHasNoErrors();
+    ($this->send)(['installer' => ['starts_on' => '2027-03-05', 'days' => '2']])->assertSessionHasNoErrors();
     expect(Schedule::query()->count())->toBe(1)->and(($this->assignment)()->starts_on?->format('Y-m-d'))->toBe('2027-03-05');
 
     // A new date goes back to the client.
@@ -181,8 +188,8 @@ test('dates on a Sunday, in the past or outside the project are refused', functi
     ($this->send)(['projects' => [['id' => $this->project->id, 'starts_on' => '2027-03-07', 'days' => '3', 'extra' => []]]])
         ->assertSessionHasErrors(['projects.0.starts_on' => 'That is a Sunday or a holiday. Add it as a working day, or choose another.']);
     ($this->send)(['delivery_date' => '2027-02-26'])->assertSessionHasErrors(['delivery_date' => 'Choose a day from today on.']);
-    ($this->send)(['installers' => [['id' => ($this->assignment)()->id, 'starts_on' => '2027-03-09', 'days' => '2']]])
-        ->assertSessionHasErrors('installers.0.starts_on');
+    ($this->send)(['installer' => ['starts_on' => '2027-03-09', 'days' => '2']])
+        ->assertSessionHasErrors('installer.starts_on');
 
     expect(Schedule::query()->count())->toBe(0);
 });
@@ -190,8 +197,8 @@ test('dates on a Sunday, in the past or outside the project are refused', functi
 test('an installer booked elsewhere on the same days blocks the schedule, and the Installation Coordinator is asked for another', function () {
     ($this->released)();
     $other = qualifiedFor($this->paolo, 'Lia Torres');
-    $other->projects->first()->assignments()->create([
-        'installer_id' => $this->ramon->id, 'is_lead' => true, 'assigned_by' => $this->joy->id,
+    $other->installerAssignments()->create([
+        'installer_id' => $this->ramon->id, 'assigned_by' => $this->joy->id,
         'starts_on' => '2027-03-05', 'ends_on' => '2027-03-08',
     ]);
 
@@ -209,12 +216,40 @@ test('an installer booked elsewhere on the same days blocks the schedule, and th
         ->assertInertiaFlash('toast.type', 'error');
 
     $this->actingAs($this->joy)->get(route('installation.assignments'))->assertInertia(fn (Assert $page) => $page
-        ->where('assignments.0.reference', $this->inquiry->reference)
-        ->where('assignments.0.action', 'Reassign')
+        ->has('waiting', 1)
+        ->where('waiting.0.heading', $this->inquiry->reference)
+        ->where('waiting.0.kind', 'Reassign asked')
+        ->where('order.change_asked.reason', 'Booked on another site that week.')
         ->where('staff.counts.assignments', 1));
 
-    app(InstallerService::class)->replace($this->inquiry->refresh(), $assignment, $this->rico, $this->joy, 'Ramon is booked that week.');
+    // Nobody can be replaced while a refund waits, so it is not asked then.
+    $waiting = $this->inquiry->refresh()->load(InstallerService::LOAD);
+    expect(InstallerService::changeAsked($waiting))->not->toBeNull()
+        ->and(InstallerService::changeAsked($waiting->setAttribute('status', InquiryStatus::ForRefund)))->toBeNull();
+
+    app(InstallerService::class)->assign($this->inquiry->refresh(), $this->rico, $this->joy, 'Ramon is booked that week.');
     expect(InstallerChangeRequest::query()->open()->count())->toBe(0);
+});
+
+test('the one installer covers every project installed on site, with the Sundays worked on them', function () {
+    $second = $this->inquiry->projects()->create(['position' => 2, 'name' => 'Backsplash', 'service_id' => $this->project->refresh()->service_id]);
+    $this->inquiry->refresh()->load(ScheduleService::LOAD);
+    $this->inquiry->installerAssignments()->create(['installer_id' => $this->ramon->id, 'assigned_by' => $this->joy->id]);
+    $this->inquiry->load(ScheduleService::LOAD);
+    $plan = fn (string $starts, string $days): array => ScheduleService::plan($this->inquiry, [
+        'delivery_date' => '2027-03-03', 'delivery_time' => '09:00', 'delivery_hours' => '2',
+        'projects' => [
+            ['id' => $this->project->id, 'starts_on' => '2027-03-04', 'days' => '3', 'extra' => []],
+            ['id' => $second->id, 'starts_on' => '2027-03-07', 'days' => '2', 'extra' => ['2027-03-07']],
+        ],
+        'installer' => ['starts_on' => $starts, 'days' => $days],
+    ]);
+
+    // Thursday to Monday, with the Sunday added to the second project.
+    expect($plan('2027-03-04', '5'))->errors->toBe([])
+        ->and($plan('2027-03-04', '5')['installer']['ends_on']->format('Y-m-d'))->toBe('2027-03-08')
+        ->and($plan('2027-03-04', '6')['errors'])->toHaveKey('installer.starts_on')
+        ->and($plan('2027-03-03', '2')['errors'])->toHaveKey('installer.starts_on');
 });
 
 test('the client answers the latest version, and a change after approval needs a reason', function () {
@@ -421,7 +456,7 @@ test('the calendar shows a day, a week or a month, with each installer’s days 
         ->and($installer->pluck('day')->all())->toBe(['2027-03-04', '2027-03-05', '2027-03-06'])
         ->and($installer->pluck('bar')->unique()->all())->toBe(['installer-'.($this->assignment)()->id])
         ->and($installer->first()['client'])->toBe('Ramon Cruz')
-        ->and($installer->first()['time'])->toBe('Lead installer');
+        ->and($installer->first()['time'])->toBe('Installer');
 
     $day = $calendar(['day' => '2027-03-05', 'view' => 'day']);
     expect($day['title'])->toBe('Friday, March 5, 2027')

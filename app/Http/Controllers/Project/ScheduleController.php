@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** One schedule for the whole inquiry: the delivery, each project and its installers, sent to the client to approve. */
+/** One schedule for the whole inquiry: the delivery, each project and the installer, sent to the client to approve. */
 class ScheduleController extends Controller
 {
     public function show(Inquiry $inquiry): Response
@@ -45,10 +45,9 @@ class ScheduleController extends Controller
             'projects.*.days' => ['required', 'integer', 'between:1,365'],
             'projects.*.extra' => ['array', 'max:60'],
             'projects.*.extra.*' => ['date_format:Y-m-d'],
-            'installers' => ['array', 'max:100'],
-            'installers.*.id' => ['required', 'integer'],
-            'installers.*.starts_on' => ['required', 'date_format:Y-m-d'],
-            'installers.*.days' => ['required', 'integer', 'between:1,365'],
+            'installer' => ['nullable', 'array:starts_on,days'],
+            'installer.starts_on' => ['required_with:installer', 'date_format:Y-m-d'],
+            'installer.days' => ['required_with:installer', 'integer', 'between:1,365'],
             'reason' => ['nullable', 'string', 'max:500'],
         ], [
             'delivery_date.required' => 'Choose the delivery date.',
@@ -56,8 +55,8 @@ class ScheduleController extends Controller
             'delivery_hours.*' => 'Between 1 and '.ScheduleService::MAX_HOURS.' hours.',
             'projects.*.starts_on.*' => 'Choose when it starts.',
             'projects.*.days.*' => 'Between 1 and 365 working days.',
-            'installers.*.starts_on.*' => 'Choose when they start.',
-            'installers.*.days.*' => 'Between 1 and 365 working days.',
+            'installer.starts_on.*' => 'Choose when they start.',
+            'installer.days.*' => 'Between 1 and 365 working days.',
         ]);
 
         $sent = $schedules->save($inquiry, $request->user(), $data);
@@ -73,7 +72,7 @@ class ScheduleController extends Controller
         Gate::authorize('installers.request-change');
         $inquiry->load('statusHistory');
         Gate::authorize('view', $inquiry);
-        abort_unless($assignment->project->inquiry_id === $inquiry->id, 404);
+        abort_unless($assignment->inquiry_id === $inquiry->id, 404);
 
         $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why they need someone else.']);
 

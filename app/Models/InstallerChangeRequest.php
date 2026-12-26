@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 /**
  * The Project Coordinator asks the Installation Coordinator to reassign an
  * installer, such as one already booked on those dates. It is resolved when
- * that installer comes off the project.
+ * that installer comes off the inquiry.
  *
  * @property int $id
  * @property int $installer_assignment_id

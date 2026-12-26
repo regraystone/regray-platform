@@ -8,8 +8,6 @@ use App\Enums\ProductType;
 use App\Enums\QuotationUnit;
 use App\Models\Finish;
 use App\Models\Inquiry;
-use App\Models\InquiryProject;
-use App\Models\Installer;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\StockItem;
@@ -124,7 +122,7 @@ class SupplyDemoSeeder extends InstallationDemoSeeder
         $this->on(3, '14:20', fn () => app(JobOrderService::class)->save($dante, $this->dennis, [], $this->paper('Job order for Dante Flores', '0'), true));
     }
 
-    /** Mia Reyes' installers finish their list, so only supplies go out. */
+    /** Mia Reyes' installer finishes the list, so only supplies go out. */
     private function listed(): void
     {
         $mia = Inquiry::query()->whereHas('client', fn ($client) => $client->where('full_name', 'Mia Reyes'))
@@ -140,10 +138,10 @@ class SupplyDemoSeeder extends InstallationDemoSeeder
 
         $this->on(0, null, function () use ($installers, $joy, $mia, $projects): void {
             foreach ($projects->skip(1) as $project) {
-                $installers->assign($mia, $project, Installer::query()->where('name', 'Edwin Salazar')->firstOrFail(), $joy);
+                $installers->check($mia, $project, true, $joy);
             }
 
-            $installers->submit($mia->refresh(), $joy, array_values($projects->map(fn (InquiryProject $project): int => $project->id)->all()));
+            $installers->submit($mia, $joy);
         });
     }
 
@@ -183,7 +181,7 @@ class SupplyDemoSeeder extends InstallationDemoSeeder
         return $inquiry->refresh();
     }
 
-    private function product(ProductType $type, string $name): Product
+    protected function product(ProductType $type, string $name): Product
     {
         return Product::query()->where('type', $type)->where('name', $name)->firstOrFail();
     }

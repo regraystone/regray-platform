@@ -6,8 +6,8 @@ import type { WaitingItem } from '@/types/marketing';
 
 /*
  * What the pages where one person decides share: the Owner's approvals, the
- * Records Coordinator's order checks and recorded approvals, and the Operations
- * Coordinator's job orders.
+ * Records Coordinator's order checks and recorded approvals, the Operations
+ * Coordinator's job orders, and the Installation Coordinator's assignments.
  */
 
 /** How many wait, beside the title on a phone. */

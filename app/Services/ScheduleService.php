@@ -7,7 +7,6 @@ use App\Enums\ScheduleDecision;
 use App\Exceptions\ActionBlocked;
 use App\Models\File;
 use App\Models\Inquiry;
-use App\Models\InquiryProject;
 use App\Models\InstallerAssignment;
 use App\Models\InstallerChangeRequest;
 use App\Models\Schedule;
@@ -18,14 +17,13 @@ use App\Support\LocalTime;
 use App\Support\WorkingDays;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The Project Coordinator's schedule. Once every material is released, they
  * set the delivery, a start and a length in working days for each project,
- * and the dates of each installer within it. The whole inquiry has one
+ * and the dates of the installer, who does every project. The whole inquiry has one
  * schedule, which the client approves or answers with another date. A change
  * to the dates is a new version, which the client approves again, and the
  * approved one stays in force until then. Installer dates are internal, so
@@ -36,7 +34,7 @@ class ScheduleService
     /** What it reads. */
     public const array LOAD = [
         'statusHistory', 'client.user', 'staff.user', 'projects.service',
-        'projects.assignments.installer', 'projects.assignments.changeRequests',
+        'installerAssignments.installer', 'installerAssignments.changeRequests',
         'schedules.projects.extraDays', 'schedules.response',
     ];
 
@@ -66,24 +64,40 @@ class ScheduleService
         return $latest !== null && $latest->response === null ? $latest : null;
     }
 
-    /**
-     * The installers of the projects installed on site, each with their project.
-     *
-     * @return Collection<int, InstallerAssignment>
-     */
-    public static function installers(Inquiry $inquiry): Collection
+    /** The installer, or null when nobody is on it or none of its projects is installed on site. Needs projects.service. */
+    public static function installer(Inquiry $inquiry): ?InstallerAssignment
     {
-        return Collection::make(InstallerService::projects($inquiry)
-            ->flatMap(fn (InquiryProject $project): array => InstallerService::current($project)->each(fn (InstallerAssignment $one) => $one->setRelation('project', $project))->all())
-            ->values()->all());
+        return InstallerService::projects($inquiry)->isEmpty() ? null : InstallerService::current($inquiry);
+    }
+
+    /**
+     * The days its installer can work: from the first start to the last end of
+     * the projects installed on site, with every Sunday and holiday worked on
+     * them. Null until those projects have dates. Needs projects.service.
+     *
+     * @template T of CarbonInterface
+     *
+     * @param  array<int, array{starts_on: T, ends_on: T, extra: list<string>}>  $dates  By project id.
+     * @return array{starts_on: T, ends_on: T, extra: list<string>}|null
+     */
+    public static function span(Inquiry $inquiry, array $dates): ?array
+    {
+        $ids = InstallerService::projects($inquiry)->pluck('id')->all();
+        $mine = array_intersect_key($dates, array_flip($ids));
+
+        return $mine === [] || count($mine) < count($ids) ? null : [
+            'starts_on' => min(array_column($mine, 'starts_on')),
+            'ends_on' => max(array_column($mine, 'ends_on')),
+            'extra' => array_values(array_unique(array_merge(...array_column($mine, 'extra')))),
+        ];
     }
 
     /**
      * Works out the dates from what the Project Coordinator typed, and what is
      * wrong with them. Error keys match the form's fields.
      *
-     * @param  array<string, mixed>  $data  delivery_date, delivery_time, delivery_hours, projects: list of {id, starts_on, days, extra}, installers: list of {id, starts_on, days}
-     * @return array{delivery: array{0: CarbonImmutable, 1: CarbonImmutable}|null, projects: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int, extra: list<string>}>, installers: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}>, errors: array<string, string>}
+     * @param  array<string, mixed>  $data  delivery_date, delivery_time, delivery_hours, projects: list of {id, starts_on, days, extra}, installer: {starts_on, days}
+     * @return array{delivery: array{0: CarbonImmutable, 1: CarbonImmutable}|null, projects: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int, extra: list<string>}>, installer: array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}|null, errors: array<string, string>}
      */
     public static function plan(Inquiry $inquiry, array $data): array
     {
@@ -154,94 +168,71 @@ class ScheduleService
             $projects[$project->id] = ['starts_on' => $start, 'ends_on' => $end, 'days' => $length, 'extra' => $extra];
         }
 
-        $installers = [];
-        $typed = collect(is_array($data['installers'] ?? null) ? $data['installers'] : [])->values();
+        $installer = null;
+        $one = self::installer($inquiry);
+        $span = self::span($inquiry, $projects);
 
-        foreach (self::installers($inquiry) as $one) {
-            $index = $typed->search(fn (mixed $row): bool => is_array($row) && (int) ($row['id'] ?? 0) === $one->id);
-            $row = $index === false ? [] : $typed[$index];
-            $key = 'installers.'.($index === false ? $one->id : $index);
-            $project = $projects[$one->inquiry_project_id] ?? null;
-
-            if ($project === null) {
-                continue;
-            }
-
+        if ($one !== null && $span !== null) {
+            $row = is_array($data['installer'] ?? null) ? $data['installer'] : [];
             $length = (int) ($row['days'] ?? 0);
-            $start = CarbonImmutable::createFromFormat('!Y-m-d', (string) ($row['starts_on'] ?? ''));
 
-            if (! $start instanceof CarbonImmutable) {
-                $errors["{$key}.starts_on"] = "Choose when {$one->installer->name} starts.";
-
-                continue;
+            try {
+                $start = CarbonImmutable::createFromFormat('!Y-m-d', (string) ($row['starts_on'] ?? '')) ?: null;
+            } catch (\Throwable) {
+                $start = null;
             }
 
-            if ($length < 1 || $length > WorkingDays::MAX) {
-                $errors["{$key}.days"] = 'Between 1 and '.WorkingDays::MAX.' working days.';
-
-                continue;
-            }
-
-            $end = $days->end($start, $length, $project['extra']);
-
-            if ($start->lt($project['starts_on']) || $end->gt($project['ends_on'])) {
-                $errors["{$key}.starts_on"] = "{$one->installer->name} has to work within {$one->project->name}, ".DateRange::of($project['starts_on'], $project['ends_on']).'.';
-            } elseif (! $days->isWorking($start, $project['extra'])) {
-                $errors["{$key}.starts_on"] = 'That is a Sunday or a holiday. Choose another day.';
+            if ($start === null) {
+                $errors['installer.starts_on'] = "Choose when {$one->installer->name} starts.";
+            } elseif ($length < 1 || $length > WorkingDays::MAX) {
+                $errors['installer.days'] = 'Between 1 and '.WorkingDays::MAX.' working days.';
             } else {
-                $installers[$one->id] = ['starts_on' => $start, 'ends_on' => $end, 'days' => $length];
-            }
-        }
+                $end = $days->end($start, $length, $span['extra']);
 
-        return ['delivery' => $delivery, 'projects' => $projects, 'installers' => $installers, 'errors' => $errors];
-    }
-
-    /**
-     * The installers already booked on other open work on the same days.
-     *
-     * @param  array<int, array{starts_on: CarbonInterface, ends_on: CarbonInterface}>  $dates  By assignment id.
-     * @return list<array{assignment_id: int, installer: string, project: string, reference: string, days: string, from: string, to: string}>
-     */
-    public static function conflicts(Inquiry $inquiry, array $dates): array
-    {
-        $mine = self::installers($inquiry)->keyBy('id');
-        $people = $mine->only(array_keys($dates))->pluck('installer_id')->unique()->values()->all();
-
-        if ($people === []) {
-            return [];
-        }
-
-        $others = InstallerAssignment::query()->booked()
-            ->whereIn('installer_id', $people)
-            ->whereNotNull('starts_on')->whereNotNull('ends_on')
-            ->whereHas('project', fn ($project) => $project->where('inquiry_id', '!=', $inquiry->id))
-            ->with(['project.inquiry', 'installer'])
-            ->get();
-
-        $found = [];
-
-        foreach ($dates as $id => $range) {
-            $one = $mine->get($id);
-
-            foreach ($others->where('installer_id', $one?->installer_id) as $other) {
-                $from = max(CarbonImmutable::parse($range['starts_on']->format('Y-m-d')), CarbonImmutable::parse($other->starts_on?->format('Y-m-d')));
-                $to = min(CarbonImmutable::parse($range['ends_on']->format('Y-m-d')), CarbonImmutable::parse($other->ends_on?->format('Y-m-d')));
-
-                if ($one !== null && $from->lte($to)) {
-                    $found[] = [
-                        'assignment_id' => $one->id,
-                        'installer' => $one->installer->name,
-                        'project' => $one->project->name,
-                        'reference' => $other->project->inquiry->reference,
-                        'days' => DateRange::days($from, $to),
-                        'from' => $from->format('Y-m-d'),
-                        'to' => $to->format('Y-m-d'),
-                    ];
+                if ($start->lt($span['starts_on']) || $end->gt($span['ends_on'])) {
+                    $errors['installer.starts_on'] = "{$one->installer->name} has to work within the project dates, ".DateRange::of($span['starts_on'], $span['ends_on']).'.';
+                } elseif (! $days->isWorking($start, $span['extra'])) {
+                    $errors['installer.starts_on'] = 'That is a Sunday or a holiday. Choose another day.';
+                } else {
+                    $installer = ['starts_on' => $start, 'ends_on' => $end, 'days' => $length];
                 }
             }
         }
 
-        return $found;
+        return ['delivery' => $delivery, 'projects' => $projects, 'installer' => $installer, 'errors' => $errors];
+    }
+
+    /**
+     * Where its installer is already booked on other open work on the same days.
+     *
+     * @param  array{starts_on: CarbonInterface, ends_on: CarbonInterface}|null  $dates
+     * @return array{installer: string, reference: string, days: string}|null
+     */
+    public static function conflict(Inquiry $inquiry, ?array $dates): ?array
+    {
+        $one = self::installer($inquiry);
+
+        if ($one === null || $dates === null) {
+            return null;
+        }
+
+        $other = InstallerAssignment::query()->booked()
+            ->where('installer_id', $one->installer_id)
+            ->where('inquiry_id', '!=', $inquiry->id)
+            ->whereDate('starts_on', '<=', $dates['ends_on']->format('Y-m-d'))
+            ->whereDate('ends_on', '>=', $dates['starts_on']->format('Y-m-d'))
+            ->with('inquiry')
+            ->orderBy('starts_on')
+            ->first();
+
+        if ($other === null) {
+            return null;
+        }
+
+        $from = max(CarbonImmutable::parse($dates['starts_on']->format('Y-m-d')), CarbonImmutable::parse($other->starts_on?->format('Y-m-d')));
+        $to = min(CarbonImmutable::parse($dates['ends_on']->format('Y-m-d')), CarbonImmutable::parse($other->ends_on?->format('Y-m-d')));
+
+        return ['installer' => $one->installer->name, 'reference' => $other->inquiry->reference, 'days' => DateRange::days($from, $to)];
     }
 
     /**
@@ -268,13 +259,13 @@ class ScheduleService
                 throw ValidationException::withMessages($plan['errors']);
             }
 
-            $conflict = self::conflicts($inquiry, $plan['installers'])[0] ?? null;
+            $conflict = self::conflict($inquiry, $plan['installer']);
 
             if ($conflict !== null) {
                 throw new ActionBlocked("{$conflict['installer']} is already booked on {$conflict['days']} for {$conflict['reference']}. Ask for another installer, or move the dates.");
             }
 
-            $this->saveInstallers($inquiry, $by, $plan['installers']);
+            $this->saveInstaller($inquiry, $by, $plan['installer']);
 
             $latest = $inquiry->latestSchedule();
 
@@ -362,24 +353,26 @@ class ScheduleService
     public function requestChange(InstallerAssignment $assignment, User $by, string $reason): InstallerChangeRequest
     {
         return DB::transaction(function () use ($assignment, $by, $reason): InstallerChangeRequest {
-            $inquiry = Inquiry::query()->lockForUpdate()->with(self::LOAD)->findOrFail($assignment->project->inquiry_id);
+            $inquiry = Inquiry::query()->lockForUpdate()->with(self::LOAD)->findOrFail($assignment->inquiry_id);
             $locked = self::locked($inquiry);
 
             if ($locked !== null) {
                 throw new ActionBlocked($locked);
             }
 
-            $one = self::installers($inquiry)->firstWhere('id', $assignment->id)
-                ?? throw new ActionBlocked('That installer is no longer on the project.');
+            $one = self::installer($inquiry);
 
-            if ($one->changeRequests->whereNull('resolved_at')->isNotEmpty()) {
+            if ($one?->id !== $assignment->id) {
+                throw new ActionBlocked("That installer is no longer on {$inquiry->reference}.");
+            }
+
+            if (InstallerService::changeAsked($inquiry) !== null) {
                 throw new ActionBlocked("The Installation Coordinator was already asked to reassign {$one->installer->name}.");
             }
 
             $request = $one->changeRequests()->create(['requested_by' => $by->id, 'reason' => $reason]);
             $this->audit->record($by, 'installer.change_requested', $inquiry, [
                 'installer' => [null, $one->installer->name],
-                'project' => [null, $one->project->name],
             ], $reason);
             $this->notifier->installerChangeRequested($inquiry, $one, $by, $reason);
 
@@ -395,32 +388,26 @@ class ScheduleService
         return LocalTime::day($schedule->delivery_starts_at).', '.LocalTime::clock($schedule->delivery_starts_at).', '.$hours.' '.str('hour')->plural($hours);
     }
 
-    /**
-     * @param  array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}>  $dates
-     */
-    private function saveInstallers(Inquiry $inquiry, User $by, array $dates): void
+    /** @param  array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}|null  $new */
+    private function saveInstaller(Inquiry $inquiry, User $by, ?array $new): void
     {
-        foreach (self::installers($inquiry) as $one) {
-            $new = $dates[$one->id] ?? null;
+        $one = self::installer($inquiry);
 
-            if ($new === null) {
-                continue;
-            }
-
-            $old = $one->starts_on === null || $one->ends_on === null ? null : DateRange::of($one->starts_on, $one->ends_on);
-            $text = DateRange::of($new['starts_on'], $new['ends_on']);
-
-            if ($one->starts_on !== null && $one->ends_on !== null && $one->starts_on->isSameDay($new['starts_on']) && $one->ends_on->isSameDay($new['ends_on'])) {
-                continue;
-            }
-
-            $one->update(['starts_on' => $new['starts_on']->format('Y-m-d'), 'ends_on' => $new['ends_on']->format('Y-m-d')]);
-            $this->audit->record($by, 'installer.dates', $inquiry, [
-                'installer' => [null, $one->installer->name],
-                'project' => [null, $one->project->name],
-                'dates' => [$old, $text],
-            ]);
+        if ($one === null || $new === null) {
+            return;
         }
+
+        $old = $one->starts_on === null || $one->ends_on === null ? null : DateRange::of($one->starts_on, $one->ends_on);
+
+        if ($one->starts_on !== null && $one->ends_on !== null && $one->starts_on->isSameDay($new['starts_on']) && $one->ends_on->isSameDay($new['ends_on'])) {
+            return;
+        }
+
+        $one->update(['starts_on' => $new['starts_on']->format('Y-m-d'), 'ends_on' => $new['ends_on']->format('Y-m-d')]);
+        $this->audit->record($by, 'installer.dates', $inquiry, [
+            'installer' => [null, $one->installer->name],
+            'dates' => [$old, DateRange::of($new['starts_on'], $new['ends_on'])],
+        ]);
     }
 
     /** @param  array{delivery: array{0: CarbonImmutable, 1: CarbonImmutable}|null, projects: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int, extra: list<string>}>}  $plan */

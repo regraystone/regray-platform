@@ -17,9 +17,9 @@ use Illuminate\Support\Str;
 
 /**
  * The Installation Coordinator's demo data, on top of the Operations demo:
- * the installers, the supplies Supply Operations would keep, installers on
- * the orders already past that step, an order waiting for its installers and
- * one half assigned. Never run in production.
+ * the installers, the supplies Supply Operations would keep, an installer on
+ * each order already past that step, an order waiting for its installer and
+ * one with its materials started. Never run in production.
  */
 class InstallationDemoSeeder extends OperationsDemoSeeder
 {
@@ -84,15 +84,15 @@ class InstallationDemoSeeder extends OperationsDemoSeeder
     }
 
     /**
-     * The demo moved some orders past their installers, so each installed one
-     * gets them, assigned a day after its job order went out.
+     * The demo moved some orders past their installer, so each installed one
+     * gets one, assigned a day after its job order went out.
      */
     private function assignThoseMovedOn(): void
     {
         $inquiries = Inquiry::query()
             ->whereNotIn('status', [InquiryStatus::ForJobOrder, InquiryStatus::AssigningInstallers, InquiryStatus::Cancelled, InquiryStatus::ForRefund])
             ->whereHas('jobOrder', fn ($jobOrder) => $jobOrder->whereNotNull('issued_at'))
-            ->whereDoesntHave('projects.assignments')
+            ->whereDoesntHave('installerAssignments')
             ->with(['jobOrder', ...InstallerService::LOAD])
             ->orderBy('id')
             ->get();
@@ -118,28 +118,23 @@ class InstallationDemoSeeder extends OperationsDemoSeeder
             Date::setTestNow($issued->copy()->addHours(20));
 
             try {
-                foreach ($projects as $project) {
-                    foreach ([true, false] as $lead) {
-                        $installer = $crew[$turn++ % $crew->count()];
-                        $project->assignments()->create(['installer_id' => $installer->id, 'is_lead' => $lead, 'assigned_by' => $this->joy->id]);
-                        app(AuditLogger::class)->record($this->joy, 'installer.assigned', $inquiry, [
-                            'installer' => [null, $installer->name],
-                            'project' => [null, $project->name],
-                            'is_lead' => [null, $lead],
-                        ]);
-                    }
+                $installer = $crew[$turn++ % $crew->count()];
+                $assignment = $inquiry->installerAssignments()->create(['installer_id' => $installer->id, 'assigned_by' => $this->joy->id]);
+                app(AuditLogger::class)->record($this->joy, 'installer.assigned', $inquiry, ['installer' => [null, $installer->name]]);
 
+                foreach ($projects as $project) {
+                    $project->update(['checked_assignment_id' => $assignment->id]);
                     $this->supply($project, 'Stone adhesive, 20 kg bag', '8');
                 }
 
-                app(AuditLogger::class)->record($this->joy, 'materials.submitted', $inquiry, [], 'The installers checked the stone and furniture on the job order.');
+                app(AuditLogger::class)->record($this->joy, 'materials.submitted', $inquiry, [], 'The installer checked the stone and furniture on the job order.');
             } finally {
                 Date::setTestNow();
             }
         }
     }
 
-    /** One order with nobody on it yet, and one half assigned. */
+    /** One order with nobody on it yet, and one with its materials started. */
     private function waiting(): void
     {
         $lines = [[0, 'Prisma Onyx', '20 mm, Backlit', 'lm', 4.2, 38500], [1, 'Arabescato White', '20 mm, Polished', 'sqm', 38, 9800]];
@@ -152,8 +147,8 @@ class InstallationDemoSeeder extends OperationsDemoSeeder
 
         $first = InstallerService::projects($mia->refresh()->load(InstallerService::LOAD))->firstOrFail();
         $this->on(1, '10:30', function () use ($mia, $first): void {
-            $this->installers->assign($mia, $first, Installer::query()->where('name', 'Jun Dela Peña')->firstOrFail(), $this->joy);
-            $this->installers->assign($mia, $first, Installer::query()->where('name', 'Rico Manalo')->firstOrFail(), $this->joy);
+            $this->installers->assign($mia, Installer::query()->where('name', 'Jun Dela Peña')->firstOrFail(), $this->joy);
+            $this->installers->check($mia, $first, true, $this->joy);
             $this->installers->addSupply($mia, $first, $this->product('Floor tile adhesive, 25 kg bag'), '10', $this->joy);
             $this->installers->addSupply($mia, $first, $this->product('Grout, warm gray, 5 kg bag'), '4', $this->joy);
         });

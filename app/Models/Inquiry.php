@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property-read OrderVerification|null $orderVerification
  * @property-read JobOrder|null $jobOrder
  * @property-read Collection<int, InquiryProject> $projects
+ * @property-read Collection<int, InstallerAssignment> $installerAssignments
  * @property-read Collection<int, InquiryStaff> $staff
  * @property-read Collection<int, InquiryNote> $notes
  * @property-read Collection<int, InquiryStatusHistory> $statusHistory
@@ -101,6 +102,16 @@ class Inquiry extends Model
     public function projects(): HasMany
     {
         return $this->hasMany(InquiryProject::class)->orderBy('position');
+    }
+
+    /**
+     * Its installer, and the past ones, oldest first.
+     *
+     * @return HasMany<InstallerAssignment, $this>
+     */
+    public function installerAssignments(): HasMany
+    {
+        return $this->hasMany(InstallerAssignment::class)->orderBy('id');
     }
 
     /** @return HasMany<InquiryStaff, $this> */

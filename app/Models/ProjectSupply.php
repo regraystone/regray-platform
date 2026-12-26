@@ -9,7 +9,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * A supply the installers need for a project, such as adhesive or a wet saw.
- * Internal: it never changes the quotation or the total.
+ * Internal: it never changes the quotation or the total. One removed after it
+ * was released stays with a quantity of 0, since its stock record points to it.
  *
  * @property int $id
  * @property int $inquiry_project_id
@@ -29,6 +30,11 @@ class ProjectSupply extends Model
     protected function casts(): array
     {
         return ['quantity' => 'decimal:2'];
+    }
+
+    public function isNeeded(): bool
+    {
+        return (float) $this->quantity > 0;
     }
 
     /** @return BelongsTo<InquiryProject, $this> */

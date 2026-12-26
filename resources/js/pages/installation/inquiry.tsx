@@ -1,24 +1,23 @@
 import { Link } from '@inertiajs/react';
-import { FileText, HardHat } from 'lucide-react';
+import { MessageCircleMore } from 'lucide-react';
 import type { InquiryTab } from '@/components/staff/inquiry-overview';
 import { InquiryPage } from '@/components/staff/inquiry-page';
-import { Badge, labelClass, staffButton } from '@/components/staff/ui';
+import { Avatar, Badge, staffButton } from '@/components/staff/ui';
 import { inquiries } from '@/routes/installation';
 import { show } from '@/routes/installation/inquiries';
-import type { AssignedInstaller } from '@/types/installation';
+import { inbox } from '@/routes/staff';
 import type { HistoryEntry, InquiryDetail } from '@/types/inquiry';
-import type { JobOrderFile } from '@/types/operations';
+import type {
+    InstallationJobOrder,
+    OrderInstaller,
+} from '@/types/installation';
 import type { InquiryProgress } from '@/types/sales';
 
 type Installation = {
     url: string;
-    job_order: { number: string; file: JobOrderFile | null } | null;
-    listed: boolean;
-    projects: {
-        name: string;
-        installers: AssignedInstaller[];
-        supplies: number;
-    }[];
+    job_order: InstallationJobOrder | null;
+    installer: OrderInstaller | null;
+    projects: { name: string; checked: boolean; materials: number }[];
 };
 
 type Props = {
@@ -30,7 +29,7 @@ type Props = {
     installation: Installation;
 };
 
-/** An inquiry as the Installation Coordinator reads it. They change only its installers and materials list. */
+/** An inquiry as the Installation Coordinator reads it. They change only its installer and materials list. */
 export default function InstallationInquiryPage({
     tab,
     inquiry,
@@ -39,16 +38,23 @@ export default function InstallationInquiryPage({
     histories,
     installation,
 }: Props) {
-    const { reference } = inquiry;
-    const tabHref = (name: InquiryTab) =>
-        show(reference, name === 'overview' ? {} : { query: { tab: name } });
-    const button = (size: 'base' | 'bar') => (
+    const { reference, group_chat_id } = inquiry;
+    const openChat = (className?: string) =>
+        group_chat_id !== null && (
+            <Link
+                href={inbox({ query: { chat: group_chat_id } })}
+                className={staffButton({ variant: 'outline', className })}
+            >
+                <MessageCircleMore aria-hidden={true} className="size-4" />
+                Open chat
+            </Link>
+        );
+    const openAssignment = (size: 'tap' | 'bar', className?: string) => (
         <Link
             href={installation.url}
-            className={staffButton({ size, className: 'w-full lg:w-auto' })}
+            className={staffButton({ size, className })}
         >
-            <HardHat aria-hidden={true} className="size-4" />
-            {installation.listed ? 'Open installers' : 'Assign installers'}
+            Open assignment
         </Link>
     );
 
@@ -60,66 +66,84 @@ export default function InstallationInquiryPage({
             history={history}
             histories={histories}
             listHref={inquiries()}
-            tabHref={tabHref}
-            actions={button('base')}
-            bar={button('bar')}
-            money={<InstallersBox installation={installation} />}
+            tabHref={(name) =>
+                show(
+                    reference,
+                    name === 'overview' ? {} : { query: { tab: name } },
+                )
+            }
+            actions={openChat()}
+            nextActions={openAssignment('tap', 'max-lg:hidden')}
+            bar={
+                <>
+                    {openChat('min-h-12 shrink-0')}
+                    {openAssignment('bar')}
+                </>
+            }
+            money={<InstallerBox installation={installation} />}
         />
     );
 }
 
-/** Who installs each project, and the job order they work from. */
-function InstallersBox({ installation }: { installation: Installation }) {
+/** Who installs it, what they checked, and the job order they work from. */
+function InstallerBox({ installation }: { installation: Installation }) {
+    const { installer, projects, job_order } = installation;
+
     return (
         <section
-            aria-labelledby="installers"
-            className="flex flex-col gap-3 rounded-md border border-neutral-900 p-4 ring-1 ring-neutral-900 lg:p-6"
+            aria-labelledby="installer"
+            className="rounded-md border border-neutral-900 text-sm ring-1 ring-neutral-900"
         >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-h-[60px] items-center justify-between gap-3 border-b border-neutral-200 px-5 py-2">
                 <h2
-                    id="installers"
-                    className="text-xl font-semibold tracking-[-0.02em]"
+                    id="installer"
+                    className="font-sans text-base font-semibold"
                 >
-                    Installers
+                    Installer
                 </h2>
-                {installation.listed ? (
-                    <Badge label="List submitted" tone="green" />
-                ) : (
-                    <Badge label="Being assigned" tone="amber" />
-                )}
+                <Badge
+                    label={installer ? 'Assigned' : 'Not assigned'}
+                    tone={installer ? 'green' : 'amber'}
+                />
             </div>
-            {installation.projects.map((project) => (
-                <div key={project.name}>
-                    <p className={labelClass}>{project.name}</p>
-                    <p className="mt-1 text-sm">
-                        {project.installers
-                            .map(
-                                (one) =>
-                                    `${one.name}${one.lead ? ' (lead)' : ''}`,
-                            )
-                            .join(', ') || 'No installers yet.'}
-                    </p>
-                    {project.supplies > 0 && (
-                        <p className="text-[13px] text-quiet">
-                            {project.supplies === 1
-                                ? '1 supply'
-                                : `${project.supplies} supplies`}{' '}
-                            on the materials list
+            <div className="flex flex-col divide-y divide-dashed divide-neutral-300 px-5 py-1.5">
+                {installer && (
+                    <div className="flex items-center gap-3 py-2">
+                        <Avatar name={installer.name} className="size-11" />
+                        <div className="min-w-0">
+                            <p className="font-semibold break-words">
+                                {installer.name}
+                            </p>
+                            <p className="text-[13px] text-quiet">
+                                {installer.phone}
+                            </p>
+                        </div>
+                    </div>
+                )}
+                {projects.map((project, index) => (
+                    <div key={index} className="py-2.5">
+                        <p className="font-semibold break-words">
+                            {project.name}
                         </p>
-                    )}
-                </div>
-            ))}
-            {installation.job_order?.file && (
+                        <p className="text-[13px] text-quiet">
+                            {project.checked ? 'Checked' : 'Not checked yet'},{' '}
+                            {project.materials === 0
+                                ? 'no materials'
+                                : project.materials === 1
+                                  ? '1 material'
+                                  : `${project.materials} materials`}
+                        </p>
+                    </div>
+                ))}
+            </div>
+            {job_order?.file && (
                 <a
-                    href={installation.job_order.file.url}
+                    href={job_order.file.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-2 text-sm font-semibold underline underline-offset-4"
+                    className="mx-5 mb-3 inline-flex min-h-11 items-center text-[13px] font-semibold underline underline-offset-4"
                 >
-                    <FileText aria-hidden={true} className="size-4 shrink-0" />
-                    <span className="truncate">
-                        Job order {installation.job_order.number}
-                    </span>
+                    Open job order {job_order.number}
                 </a>
             )}
         </section>

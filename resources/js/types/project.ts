@@ -15,10 +15,8 @@ export type ProjectRow = {
 
 export type ScheduleInstaller = {
     id: number;
-    installer_id: number;
     name: string;
     phone: string | null;
-    lead: boolean;
     /** Why the Project Coordinator asked for someone else, while it is open. */
     change_asked: string | null;
 };
@@ -28,7 +26,6 @@ export type ScheduleProject = {
     name: string;
     installed: boolean;
     finished: boolean;
-    installers: ScheduleInstaller[];
 };
 
 export type ScheduleForm = {
@@ -41,7 +38,8 @@ export type ScheduleForm = {
         days: string;
         extra: string[];
     }[];
-    installers: { id: number; starts_on: string; days: string }[];
+    /** Null when nobody installs it. */
+    installer: { starts_on: string; days: string } | null;
     reason: string;
 };
 
@@ -62,11 +60,9 @@ export type ScheduleVersion = {
     in_force: boolean;
 };
 
-/** Another open order an installer is booked on. */
+/** Another open order the installer is booked on. */
 export type Booking = {
-    installer_id: number;
     reference: string;
-    project: string;
     from: string;
     to: string;
 };
@@ -91,6 +87,8 @@ export type ScheduleData = {
     };
     state: { label: string; tone: StatusBadge['tone']; text: string };
     projects: ScheduleProject[];
+    /** Does every project installed on site. */
+    installer: ScheduleInstaller | null;
     form: ScheduleForm;
     holidays: { date: string; name: string }[];
     bookings: Booking[];

@@ -64,6 +64,8 @@ export type ReleaseSupply = {
     need: string;
     released: string;
     left: number;
+    /** Out, but no longer on the materials list. */
+    extra: number;
     out: number;
     in_stock: number;
     added_by: string;

@@ -166,7 +166,7 @@ class InquiryService
             if ($status === InquiryStatus::Cancelled) {
                 $this->cancelSiteVisits($inquiry, $by, $reason);
                 $this->openRequests->cancel($inquiry, $by);
-                $this->freeInstallers($inquiry, $by);
+                $this->freeInstaller($inquiry, $by);
                 $this->stock->letGoAll($inquiry, $by);
             }
 
@@ -176,12 +176,12 @@ class InquiryService
         });
     }
 
-    /** A cancelled inquiry lets its installers go. Their assignments stay on its projects, with why they ended. */
-    private function freeInstallers(Inquiry $inquiry, ?User $by): void
+    /** A cancelled inquiry lets its installer go. The assignment stays on it, with why it ended. */
+    private function freeInstaller(Inquiry $inquiry, ?User $by): void
     {
         $assignments = InstallerAssignment::query()->current()
-            ->whereHas('project', fn ($project) => $project->where('inquiry_id', $inquiry->id))
-            ->with(['installer', 'project'])
+            ->where('inquiry_id', $inquiry->id)
+            ->with('installer')
             ->get();
 
         foreach ($assignments as $assignment) {
@@ -189,7 +189,6 @@ class InquiryService
             $assignment->changeRequests()->whereNull('resolved_at')->update(['resolved_at' => now()]);
             $this->audit->record($by, 'installer.removed', $inquiry, [
                 'installer' => [$assignment->installer->name, null],
-                'project' => [null, $assignment->project->name],
             ], 'The inquiry was cancelled.');
         }
     }

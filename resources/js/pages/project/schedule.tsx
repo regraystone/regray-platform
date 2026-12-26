@@ -51,7 +51,6 @@ type Props = {
 const CHART_DAYS = 84;
 
 type Clash = {
-    assignment: number;
     installer: string;
     reference: string;
     days: string;
@@ -59,7 +58,7 @@ type Clash = {
     to: string;
 };
 
-/** One schedule for the whole inquiry: the delivery, each project and its installers. */
+/** One schedule for the whole inquiry: the delivery, each project and the installer. */
 export default function SchedulePage({
     schedule,
     progress_url,
@@ -81,17 +80,7 @@ export default function SchedulePage({
         () => new Map(schedule.holidays.map((day) => [day.date, day.name])),
         [schedule.holidays],
     );
-    const installers = useMemo(
-        () =>
-            new Map(
-                schedule.projects.flatMap((project) =>
-                    project.installers.map(
-                        (one) => [one.id, { ...one, project }] as const,
-                    ),
-                ),
-            ),
-        [schedule.projects],
-    );
+    const { installer } = schedule;
 
     useEffect(() => {
         setLayoutProps({
@@ -125,58 +114,53 @@ export default function SchedulePage({
                 ] as const;
             }),
         );
-        const people = new Map(
-            form.data.installers.map((row) => {
-                const one = installers.get(row.id);
-                const project = one ? projects.get(one.project.id) : null;
-                const days = Number(row.days);
-
-                return [
-                    row.id,
-                    project && isDay(row.starts_on) && days >= 1
-                        ? {
-                              start: row.starts_on,
-                              end: calendar.end(
-                                  row.starts_on,
-                                  days,
-                                  project.extra,
-                              ),
-                              days,
-                          }
-                        : null,
-                ] as const;
-            }),
-        );
+        // The installer works within the projects installed on site, on every day added to them.
+        const mine = schedule.projects
+            .filter((project) => project.installed)
+            .map((project) => projects.get(project.id) ?? null);
+        const dated = mine.filter((dates) => dates !== null);
+        const span =
+            dated.length > 0 && dated.length === mine.length
+                ? {
+                      start: dated.map((dates) => dates.start).sort()[0],
+                      end: dated
+                          .map((dates) => dates.end)
+                          .sort()
+                          .at(-1)!,
+                      extra: dated.flatMap((dates) => dates.extra),
+                  }
+                : null;
+        const row = form.data.installer;
+        const days = Number(row?.days);
+        const person =
+            span && row && isDay(row.starts_on) && days >= 1
+                ? {
+                      start: row.starts_on,
+                      end: calendar.end(row.starts_on, days, span.extra),
+                      days,
+                  }
+                : null;
         const clashes: Clash[] = [];
 
-        people.forEach((dates, id) => {
-            const one = installers.get(id);
-
-            for (const booking of schedule.bookings) {
-                if (
-                    !dates ||
-                    !one ||
-                    booking.installer_id !== one.installer_id
-                ) {
-                    continue;
-                }
-
-                const from =
-                    dates.start > booking.from ? dates.start : booking.from;
-                const to = dates.end < booking.to ? dates.end : booking.to;
-
-                if (from <= to) {
-                    clashes.push({
-                        assignment: id,
-                        installer: one.name,
-                        reference: booking.reference,
-                        days: clashDays(from, to),
-                        from,
-                        to,
-                    });
-                }
+        for (const booking of schedule.bookings) {
+            if (!person || !installer) {
+                break;
             }
-        });
+
+            const from =
+                person.start > booking.from ? person.start : booking.from;
+            const to = person.end < booking.to ? person.end : booking.to;
+
+            if (from <= to) {
+                clashes.push({
+                    installer: installer.name,
+                    reference: booking.reference,
+                    days: clashDays(from, to),
+                    from,
+                    to,
+                });
+            }
+        }
 
         const ends = [...projects.values()]
             .map((dates) => dates?.end)
@@ -185,18 +169,20 @@ export default function SchedulePage({
 
         return {
             projects,
-            people,
+            span,
+            person,
             clashes,
             done: ends.at(-1) ?? null,
         };
-    }, [form.data, calendar, installers, schedule.bookings]);
+    }, [form.data, calendar, installer, schedule.projects, schedule.bookings]);
 
     const changed =
         JSON.stringify({
             ...form.data,
-            installers: [],
+            installer: null,
             reason: '',
-        }) !== JSON.stringify({ ...schedule.form, installers: [], reason: '' });
+        }) !==
+        JSON.stringify({ ...schedule.form, installer: null, reason: '' });
     const sends = schedule.must_send || changed;
     // Nothing to save yet.
     const idle =
@@ -275,10 +261,10 @@ export default function SchedulePage({
                 )}
                 {plan.clashes.map((clash) => (
                     <ClashBanner
-                        key={`${clash.assignment}-${clash.reference}-${clash.from}`}
+                        key={`${clash.reference}-${clash.from}`}
                         clash={clash}
                         reference={reference}
-                        one={installers.get(clash.assignment)}
+                        one={installer}
                         canChange={canChange}
                     />
                 ))}
@@ -428,55 +414,28 @@ export default function SchedulePage({
                                                 ),
                                             )
                                         }
-                                    >
-                                        {project.installers.map((one) => {
-                                            const at =
-                                                form.data.installers.findIndex(
-                                                    (person) =>
-                                                        person.id === one.id,
-                                                );
-                                            const person =
-                                                form.data.installers[at];
-                                            const span = plan.people.get(
-                                                one.id,
-                                            );
-
-                                            if (!person) {
-                                                return null;
-                                            }
-
-                                            return (
-                                                <InstallerDates
-                                                    key={one.id}
-                                                    one={one}
-                                                    index={at}
-                                                    starts={person.starts_on}
-                                                    days={person.days}
-                                                    ends={span?.end ?? null}
-                                                    min={dates?.start}
-                                                    max={dates?.end}
-                                                    errors={errors}
-                                                    maxDays={schedule.max_days}
-                                                    onChange={(next) =>
-                                                        form.setData(
-                                                            'installers',
-                                                            form.data.installers.map(
-                                                                (item, i) =>
-                                                                    i === at
-                                                                        ? {
-                                                                              ...item,
-                                                                              ...next,
-                                                                          }
-                                                                        : item,
-                                                            ),
-                                                        )
-                                                    }
-                                                />
-                                            );
-                                        })}
-                                    </ProjectDates>
+                                    />
                                 );
                             })}
+
+                            {installer && form.data.installer && (
+                                <InstallerDates
+                                    name={installer.name}
+                                    starts={form.data.installer.starts_on}
+                                    days={form.data.installer.days}
+                                    ends={plan.person?.end ?? null}
+                                    min={plan.span?.start}
+                                    max={plan.span?.end}
+                                    errors={errors}
+                                    maxDays={schedule.max_days}
+                                    onChange={(next) =>
+                                        form.setData('installer', {
+                                            ...form.data.installer!,
+                                            ...next,
+                                        })
+                                    }
+                                />
+                            )}
 
                             {schedule.needs_reason && changed && (
                                 <div className="py-5">
@@ -606,7 +565,7 @@ export default function SchedulePage({
                                 value={
                                     plan.clashes.length === 0
                                         ? 'None'
-                                        : `${new Set(plan.clashes.map((clash) => clash.assignment)).size} ${plan.clashes.length === 1 ? 'installer' : 'installers'}`
+                                        : `${plan.clashes.length} ${plan.clashes.length === 1 ? 'order' : 'orders'}`
                                 }
                                 danger={plan.clashes.length > 0}
                             />
@@ -699,7 +658,7 @@ function Summary({
     );
 }
 
-/** An installer booked elsewhere on the same days, and the way to ask for someone else. */
+/** The installer booked elsewhere on the same days, and the way to ask for someone else. */
 function ClashBanner({
     clash,
     reference,
@@ -708,7 +667,7 @@ function ClashBanner({
 }: {
     clash: Clash;
     reference: string;
-    one: (ScheduleInstaller & { project: { name: string } }) | undefined;
+    one: ScheduleInstaller | null;
     canChange: boolean;
 }) {
     return (
@@ -740,7 +699,7 @@ function ClashBanner({
                             </StaffButton>
                         }
                         title={`Ask to reassign ${one.name}`}
-                        description={`The Installation Coordinator puts someone else on ${one.project.name}.`}
+                        description={`The Installation Coordinator puts someone else on ${reference}.`}
                         label="Why"
                         confirm="Send the request"
                         action={change({
@@ -765,7 +724,6 @@ function ProjectDates({
     maxDays,
     isClosed,
     onChange,
-    children,
 }: {
     name: string;
     index: number;
@@ -776,7 +734,6 @@ function ProjectDates({
     maxDays: number;
     isClosed: (day: string) => boolean;
     onChange: (next: Partial<ScheduleForm['projects'][number]>) => void;
-    children: ReactNode;
 }) {
     const [adding, setAdding] = useState(false);
     const [extra, setExtra] = useState('');
@@ -919,15 +876,12 @@ function ProjectDates({
                     Add a Sunday or holiday
                 </StaffButton>
             )}
-
-            {children}
         </div>
     );
 }
 
 function InstallerDates({
-    one,
-    index,
+    name,
     starts,
     days,
     ends,
@@ -937,8 +891,7 @@ function InstallerDates({
     maxDays,
     onChange,
 }: {
-    one: ScheduleInstaller;
-    index: number;
+    name: string;
     starts: string;
     days: string;
     ends: string | null;
@@ -948,18 +901,18 @@ function InstallerDates({
     maxDays: number;
     onChange: (next: { starts_on?: string; days?: string }) => void;
 }) {
-    const key = `installers.${index}`;
+    const key = 'installer';
     const outside = ends && min && max && (starts < min || ends > max);
 
     return (
-        <div className="grid gap-4 rounded-md bg-neutral-50 p-4 sm:grid-cols-3">
+        <div className="grid gap-4 py-5 sm:grid-cols-3">
             <Field
                 id={`${key}.starts_on`}
-                label={`${one.name}${one.lead ? ', lead' : ''}`}
+                label={`${name} starts`}
                 error={
                     errors[`${key}.starts_on`] ??
                     (outside
-                        ? 'Keep them within the project’s dates.'
+                        ? 'Keep them within the project dates.'
                         : undefined)
                 }
             >
@@ -1000,7 +953,7 @@ function InstallerDates({
     );
 }
 
-/** The delivery, each project and its installers as bars over the days. */
+/** The delivery, each project and the installer as bars over the days. */
 function Chart({
     schedule,
     plan,
@@ -1015,10 +968,7 @@ function Chart({
             number,
             { start: string; end: string; days: number } | null
         >;
-        people: Map<
-            number,
-            { start: string; end: string; days: number } | null
-        >;
+        person: { start: string; end: string; days: number } | null;
         clashes: Clash[];
     };
     delivery: string;
@@ -1060,8 +1010,9 @@ function Chart({
               };
     };
     const columns = `minmax(150px, 200px) repeat(${count}, minmax(30px, 1fr))`;
-    const clashOf = (id: number) =>
-        plan.clashes.find((clash) => clash.assignment === id);
+    const { installer } = schedule;
+    const place = plan.person && position(plan.person.start, plan.person.end);
+    const clash = plan.clashes.at(0);
 
     return (
         <section
@@ -1163,69 +1114,49 @@ function Chart({
                                         </span>
                                     )}
                                 </Track>
-                                {project.installers.map((one) => {
-                                    const span = plan.people.get(one.id);
-                                    const place = span
-                                        ? position(span.start, span.end)
-                                        : null;
-                                    const clash = clashOf(one.id);
-
-                                    return (
-                                        <Fragment key={one.id}>
-                                            <RowLabel
-                                                title={one.name}
-                                                detail={[
-                                                    one.lead ? 'Lead' : null,
-                                                    span
-                                                        ? `${span.days} ${span.days === 1 ? 'day' : 'days'}`
-                                                        : 'No dates',
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(', ')}
-                                                inset
-                                            />
-                                            <Track
-                                                days={days}
-                                                calendar={calendar}
-                                            >
-                                                {span && place && (
-                                                    <span
-                                                        className={cn(
-                                                            'absolute top-1/2 flex h-7 -translate-y-1/2 items-center justify-between gap-2 truncate rounded-md px-2.5 text-xs font-semibold',
-                                                            clash
-                                                                ? 'border-2 border-rose-700 bg-white text-neutral-900'
-                                                                : 'bg-neutral-200 text-neutral-900',
-                                                        )}
-                                                        style={place}
-                                                    >
-                                                        <span className="truncate">
-                                                            {
-                                                                one.name.split(
-                                                                    ' ',
-                                                                )[0]
-                                                            }
-                                                        </span>
-                                                        {clash && (
-                                                            <span className="flex shrink-0 items-center gap-1 text-rose-700">
-                                                                <TriangleAlert
-                                                                    aria-hidden={
-                                                                        true
-                                                                    }
-                                                                    className="size-3.5"
-                                                                />
-                                                                Booked{' '}
-                                                                {clash.days}
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                )}
-                                            </Track>
-                                        </Fragment>
-                                    );
-                                })}
                             </Fragment>
                         );
                     })}
+
+                    {installer && (
+                        <>
+                            <RowLabel
+                                title={installer.name}
+                                detail={
+                                    plan.person
+                                        ? `Installer, ${plan.person.days} ${plan.person.days === 1 ? 'day' : 'days'}`
+                                        : 'Installer, no dates'
+                                }
+                                top
+                            />
+                            <Track days={days} calendar={calendar}>
+                                {place && (
+                                    <span
+                                        className={cn(
+                                            'absolute top-1/2 flex h-7 -translate-y-1/2 items-center justify-between gap-2 truncate rounded-md px-2.5 text-xs font-semibold',
+                                            clash
+                                                ? 'border-2 border-rose-700 bg-white text-neutral-900'
+                                                : 'bg-neutral-200 text-neutral-900',
+                                        )}
+                                        style={place}
+                                    >
+                                        <span className="truncate">
+                                            {installer.name.split(' ')[0]}
+                                        </span>
+                                        {clash && (
+                                            <span className="flex shrink-0 items-center gap-1 text-rose-700">
+                                                <TriangleAlert
+                                                    aria-hidden={true}
+                                                    className="size-3.5"
+                                                />
+                                                Booked {clash.days}
+                                            </span>
+                                        )}
+                                    </span>
+                                )}
+                            </Track>
+                        </>
+                    )}
                 </div>
             </div>
             <p className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-neutral-200 px-5 py-3 text-[13px]">
@@ -1281,29 +1212,19 @@ function RowLabel({
     title,
     detail,
     top = false,
-    inset = false,
 }: {
     title: string;
     detail: string;
     top?: boolean;
-    inset?: boolean;
 }) {
     return (
         <div
             className={cn(
-                'min-h-14 border-neutral-200 py-2.5 pr-3',
-                inset ? 'pl-9' : 'pl-5',
+                'min-h-14 border-neutral-200 py-2.5 pr-3 pl-5',
                 top && 'border-t',
             )}
         >
-            <p
-                className={cn(
-                    'truncate',
-                    inset ? 'text-[13px] font-semibold' : 'font-semibold',
-                )}
-            >
-                {title}
-            </p>
+            <p className="truncate font-semibold">{title}</p>
             <p className="truncate text-[12px] text-quiet">{detail}</p>
         </div>
     );

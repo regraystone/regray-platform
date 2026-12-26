@@ -124,8 +124,8 @@ const columns: [string, string][] = [
 ];
 
 /**
- * The inquiry list of Sales, Marketing, the Owner, Operations, Accounting and
- * the Records Coordinator.
+ * The inquiry list of Sales, Marketing, the Owner, Operations, Accounting, the
+ * Records Coordinator and the Installation Coordinator.
  * Only the actions differ by role.
  */
 export function InquiryTable<Row extends ListedInquiry>({

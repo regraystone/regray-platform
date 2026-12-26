@@ -8,6 +8,7 @@ use App\Enums\InquiryStatus;
 use App\Enums\Permission;
 use App\Enums\SiteVisitState;
 use App\Models\Inquiry;
+use App\Models\InquiryProject;
 use App\Models\ScheduleProject;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
@@ -133,7 +134,7 @@ class VisitCalendar
             ->whereIn('status', InquiryStatus::open())
             ->where('status', '!=', InquiryStatus::ForRefund)
             ->whereHas('schedules')
-            ->with(['client', 'projects.service', 'projects.assignments.installer', 'statusHistory', 'schedules.response', 'schedules.projects.extraDays'])
+            ->with(['client', 'projects.service', 'installerAssignments.installer', 'statusHistory', 'schedules.response', 'schedules.projects.extraDays'])
             ->get();
         $days = WorkingDays::between($from, $to);
         $entries = [];
@@ -142,6 +143,7 @@ class VisitCalendar
             $approved = $inquiry->approvedSchedule();
             $waiting = ScheduleService::waiting($inquiry);
             $url = $this->links->inquiryUrl($user, $inquiry);
+            $installer = ScheduleService::installer($inquiry);
 
             foreach (array_filter([$approved, $waiting]) as $schedule) {
                 $state = $schedule->is($approved) ? 'confirmed' : 'waiting';
@@ -195,42 +197,41 @@ class VisitCalendar
                             'url' => $url,
                             '_status' => $inquiry->status->value,
                             '_coordinator' => $schedule->created_by,
-                            '_installers' => array_values(InstallerService::current($project)->pluck('installer_id')->all()),
+                            '_installers' => $installer !== null && $project->service->isInstalled() ? [$installer->installer_id] : [],
                         ];
                     }
                 }
             }
 
-            // Each installer's own days, from the dates sent last.
+            // The installer's own days, from the dates sent last.
             $latest = $waiting ?? $approved;
+            $installed = InstallerService::projects($inquiry);
 
-            foreach (ScheduleService::installers($inquiry) as $one) {
-                if ($one->starts_on === null || $one->ends_on === null || $one->project->finished_at !== null) {
-                    continue;
-                }
+            if ($installer === null || $installer->starts_on === null || $installer->ends_on === null || $installed->every(fn (InquiryProject $project): bool => $project->finished_at !== null)) {
+                continue;
+            }
 
-                $row = $latest?->projects->firstWhere('inquiry_project_id', $one->inquiry_project_id);
+            $extra = $latest === null ? [] : array_values($latest->projects->whereIn('inquiry_project_id', $installed->pluck('id'))->flatMap(self::extra(...))->all());
 
-                foreach ($this->workDays($one->starts_on, $one->ends_on, $from, $to, $days, $row === null ? [] : self::extra($row)) as $day) {
-                    $entries[] = [
-                        'day' => $day->format('Y-m-d'),
-                        'start' => 0,
-                        'minutes' => 0,
-                        'time' => $one->is_lead ? 'Lead installer' : 'Installer',
-                        'ends' => null,
-                        'key' => "installer-{$one->id}-{$day->format('Ymd')}",
-                        'bar' => "installer-{$one->id}",
-                        'kind' => 'installer',
-                        'state' => $waiting === null ? 'confirmed' : 'waiting',
-                        'client' => $one->installer->name,
-                        'note' => "{$inquiry->reference}, {$one->project->name} for {$inquiry->client->full_name}, ".DateRange::of($one->starts_on, $one->ends_on),
-                        'with' => null,
-                        'url' => $url,
-                        '_status' => $inquiry->status->value,
-                        '_coordinator' => $latest?->created_by,
-                        '_installer' => $one->installer_id,
-                    ];
-                }
+            foreach ($this->workDays($installer->starts_on, $installer->ends_on, $from, $to, $days, $extra) as $day) {
+                $entries[] = [
+                    'day' => $day->format('Y-m-d'),
+                    'start' => 0,
+                    'minutes' => 0,
+                    'time' => 'Installer',
+                    'ends' => null,
+                    'key' => "installer-{$installer->id}-{$day->format('Ymd')}",
+                    'bar' => "installer-{$installer->id}",
+                    'kind' => 'installer',
+                    'state' => $waiting === null ? 'confirmed' : 'waiting',
+                    'client' => $installer->installer->name,
+                    'note' => "{$inquiry->reference}, {$inquiry->title()} for {$inquiry->client->full_name}, ".DateRange::of($installer->starts_on, $installer->ends_on),
+                    'with' => null,
+                    'url' => $url,
+                    '_status' => $inquiry->status->value,
+                    '_coordinator' => $latest?->created_by,
+                    '_installer' => $installer->installer_id,
+                ];
             }
         }
 

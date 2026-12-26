@@ -31,10 +31,11 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, File> $files
  * @property-read Collection<int, File> $photos
  * @property-read Collection<int, InquiryAnswer> $answers
- * @property-read Collection<int, InstallerAssignment> $assignments
+ * @property int|null $checked_assignment_id
+ * @property-read InstallerAssignment|null $checkedAssignment
  * @property-read Collection<int, ProjectSupply> $supplies
  */
-#[Fillable(['inquiry_id', 'position', 'name', 'service_id', 'application_id', 'wants_stone_advice', 'notes', 'started_at', 'finished_at'])]
+#[Fillable(['inquiry_id', 'position', 'name', 'service_id', 'application_id', 'wants_stone_advice', 'notes', 'started_at', 'finished_at', 'checked_assignment_id'])]
 class InquiryProject extends Model
 {
     /** A file the client gave, such as a plan or a photo of the site. */
@@ -85,13 +86,23 @@ class InquiryProject extends Model
     }
 
     /**
-     * Its installers, the past ones too, oldest first.
+     * The installer who checked its stone and furniture on the job order.
      *
-     * @return HasMany<InstallerAssignment, $this>
+     * @return BelongsTo<InstallerAssignment, $this>
      */
-    public function assignments(): HasMany
+    public function checkedAssignment(): BelongsTo
     {
-        return $this->hasMany(InstallerAssignment::class)->orderBy('id');
+        return $this->belongsTo(InstallerAssignment::class, 'checked_assignment_id');
+    }
+
+    /**
+     * Those on its materials list now, without the ones removed after they went out. Reads supplies.
+     *
+     * @return Collection<int, ProjectSupply>
+     */
+    public function neededSupplies(): Collection
+    {
+        return $this->supplies->filter(fn (ProjectSupply $supply): bool => $supply->isNeeded())->values();
     }
 
     /** @return HasMany<ProjectSupply, $this> */

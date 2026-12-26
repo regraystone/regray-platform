@@ -68,7 +68,7 @@ class ProjectPresenter
     public static function progress(Inquiry $inquiry): array
     {
         $approved = $inquiry->approvedSchedule();
-        $installers = ScheduleService::installers($inquiry);
+        $installer = ScheduleService::installer($inquiry)?->installer->name;
         $choices = ProgressService::choices($inquiry);
         $left = $inquiry->projects->whereNull('finished_at')->count();
         $locked = ProgressService::locked($inquiry);
@@ -94,9 +94,8 @@ class ProjectPresenter
             'back_to' => $held && $choices !== [] ? $inquiry->statusBefore($inquiry->status)->value : null,
             'can_complete' => $locked === null && $left === 0 && $inquiry->status !== InquiryStatus::Completed,
             'left' => $left,
-            'projects' => $inquiry->projects->map(function (InquiryProject $project) use ($approved, $installers, $locked): array {
+            'projects' => $inquiry->projects->map(function (InquiryProject $project) use ($approved, $installer, $locked): array {
                 $dates = $approved?->of($project);
-                $people = $installers->where('inquiry_project_id', $project->id)->map(fn (InstallerAssignment $one): string => $one->installer->name.($one->is_lead ? ' (lead)' : ''))->join(', ');
 
                 return [
                     'id' => $project->id,
@@ -115,7 +114,7 @@ class ProjectPresenter
                             default => 'No dates yet',
                         },
                         $dates === null || $project->finished_at !== null ? null : 'Target '.$dates->ends_on->format('F j'),
-                        $people ?: null,
+                        $project->service->isInstalled() ? $installer : null,
                     ])->filter()->join('. ').'.',
                     'photos' => array_values($project->photos->map(fn ($file): array => PrivateFiles::present($file))->all()),
                     'can_start' => $locked === null && $project->started_at === null && $project->finished_at === null,
@@ -136,7 +135,7 @@ class ProjectPresenter
         $latest = $inquiry->latestSchedule();
         $approved = $inquiry->approvedSchedule();
         $address = $inquiry->address;
-        $installers = ScheduleService::installers($inquiry);
+        $installer = ScheduleService::installer($inquiry);
         $installed = InstallerService::projects($inquiry)->pluck('id')->all();
 
         return [
@@ -168,16 +167,14 @@ class ProjectPresenter
                 'name' => $project->name,
                 'installed' => in_array($project->id, $installed, true),
                 'finished' => $project->finished_at !== null,
-                'installers' => $installers->where('inquiry_project_id', $project->id)->map(fn (InstallerAssignment $one): array => [
-                    'id' => $one->id,
-                    'installer_id' => $one->installer_id,
-                    'name' => $one->installer->name,
-                    'phone' => $one->installer->phone === null ? null : PhoneNumber::display($one->installer->phone),
-                    'lead' => $one->is_lead,
-                    'change_asked' => $one->changeRequests->whereNull('resolved_at')->first()?->reason,
-                ])->values()->all(),
             ])->all(),
-            'form' => self::form($inquiry, $latest, $installers->all()),
+            'installer' => $installer === null ? null : [
+                'id' => $installer->id,
+                'name' => $installer->installer->name,
+                'phone' => $installer->installer->phone === null ? null : PhoneNumber::display($installer->installer->phone),
+                'change_asked' => InstallerService::changeAsked($inquiry)?->reason,
+            ],
+            'form' => self::form($inquiry, $latest, $installer),
             'holidays' => Holiday::query()->whereBetween('holiday_date', [$today->format('Y-m-d'), $today->addDays(WorkingDays::MAX * 2)->format('Y-m-d')])
                 ->orderBy('holiday_date')->get()->map(fn (Holiday $day): array => ['date' => $day->holiday_date->format('Y-m-d'), 'name' => $day->name])->all(),
             'bookings' => self::bookings($inquiry),
@@ -201,10 +198,9 @@ class ProjectPresenter
     /**
      * What the form starts with: the version the client saw last, or the target date.
      *
-     * @param  array<int, InstallerAssignment>  $installers
      * @return array<string, mixed>
      */
-    private static function form(Inquiry $inquiry, ?Schedule $latest, array $installers): array
+    private static function form(Inquiry $inquiry, ?Schedule $latest, ?InstallerAssignment $installer): array
     {
         $first = LocalTime::now()->addDay()->startOfDay();
         $days = WorkingDays::from($first);
@@ -226,48 +222,46 @@ class ProjectPresenter
             ];
         })->all();
 
-        $byProject = collect($projects)->keyBy('id');
+        // Until they have dates of their own, the installer works on all of the projects' days.
+        $span = $installer === null ? null : ScheduleService::span($inquiry, collect($projects)->mapWithKeys(function (array $row) use ($days): array {
+            $starts = CarbonImmutable::parse($row['starts_on']);
+
+            return [$row['id'] => ['starts_on' => $starts, 'ends_on' => $days->end($starts, (int) $row['days'], $row['extra']), 'extra' => $row['extra']]];
+        })->all());
+        $starts = $installer->starts_on ?? $span['starts_on'] ?? null;
+        $ends = $installer->ends_on ?? $span['ends_on'] ?? null;
 
         return [
             'delivery_date' => $latest === null ? $start->format('Y-m-d') : LocalTime::from($latest->delivery_starts_at)->format('Y-m-d'),
             'delivery_time' => $latest === null ? '09:00' : LocalTime::from($latest->delivery_starts_at)->format('H:i'),
             'delivery_hours' => (string) ($latest === null ? 2 : max(1, (int) round($latest->delivery_starts_at->diffInMinutes($latest->delivery_ends_at) / 60))),
             'projects' => $projects,
-            'installers' => array_values(array_map(function (InstallerAssignment $one) use ($byProject, $days): array {
-                $project = $byProject->get($one->inquiry_project_id);
-
-                return [
-                    'id' => $one->id,
-                    'starts_on' => $one->starts_on?->format('Y-m-d') ?? $project['starts_on'] ?? '',
-                    'days' => (string) ($one->starts_on !== null && $one->ends_on !== null
-                        ? $days->count($one->starts_on, $one->ends_on, $project['extra'] ?? [])
-                        : ($project['days'] ?? 1)),
-                ];
-            }, $installers)),
+            'installer' => $starts === null || $ends === null ? null : [
+                'starts_on' => $starts->format('Y-m-d'),
+                'days' => (string) $days->count($starts, $ends, $span['extra'] ?? []),
+            ],
             'reason' => '',
         ];
     }
 
     /**
-     * Where this order's installers are booked on other open work, to warn of clashes.
+     * Where this order's installer is booked on other open work, to warn of clashes.
      *
-     * @return list<array{installer_id: int, reference: string, project: string, from: string, to: string}>
+     * @return list<array{reference: string, from: string, to: string}>
      */
     private static function bookings(Inquiry $inquiry): array
     {
-        $people = ScheduleService::installers($inquiry)->pluck('installer_id')->unique()->values()->all();
+        $installer = ScheduleService::installer($inquiry);
 
-        return array_values(InstallerAssignment::query()->booked()
-            ->whereIn('installer_id', $people)
+        return $installer === null ? [] : array_values(InstallerAssignment::query()->booked()
+            ->where('installer_id', $installer->installer_id)
+            ->where('inquiry_id', '!=', $inquiry->id)
             ->whereNotNull('starts_on')->whereNotNull('ends_on')
-            ->whereHas('project', fn ($project) => $project->where('inquiry_id', '!=', $inquiry->id))
-            ->with('project.inquiry')
+            ->with('inquiry')
             ->orderBy('starts_on')
             ->get()
             ->map(fn (InstallerAssignment $one): array => [
-                'installer_id' => $one->installer_id,
-                'reference' => $one->project->inquiry->reference,
-                'project' => $one->project->name,
+                'reference' => $one->inquiry->reference,
                 'from' => $one->starts_on?->format('Y-m-d') ?? '',
                 'to' => $one->ends_on?->format('Y-m-d') ?? '',
             ])->all());

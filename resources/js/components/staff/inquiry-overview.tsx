@@ -15,6 +15,7 @@ export type InquiryTab =
     | 'projects'
     | 'quotations'
     | 'payments'
+    | 'materials'
     | 'documents'
     | 'activity';
 

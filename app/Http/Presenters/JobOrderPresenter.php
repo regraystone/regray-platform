@@ -160,7 +160,7 @@ class JobOrderPresenter
         ];
     }
 
-    private static function contact(Inquiry $inquiry): ?string
+    public static function contact(Inquiry $inquiry): ?string
     {
         $address = $inquiry->address;
 

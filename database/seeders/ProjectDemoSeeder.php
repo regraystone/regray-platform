@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Enums\InquiryStatus;
+use App\Enums\ProductType;
 use App\Enums\ScheduleDecision;
 use App\Models\Inquiry;
-use App\Models\InquiryProject;
 use App\Models\Installer;
 use App\Models\Schedule;
 use App\Models\User;
@@ -56,7 +56,7 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
         $this->released('Lorna Villanueva', '09175550901', ['Kitchen counter', 'Kitchen island'], [
             [0, 'Calacatta', '20 mm, Polished', 'lm', 6.4, 16800],
             [1, 'Calacatta', '20 mm, Polished', 'lm', 2.6, 16800],
-        ], ['delivery' => 6500, 'installation' => 38000], 1, [['Ramon Cruz', 'Jun Dela Peña'], ['Ramon Cruz']]);
+        ], ['delivery' => 6500, 'installation' => 38000], 1, 'Jun Dela Peña');
     }
 
     /** Sent two days ago, and the client has not answered. */
@@ -64,7 +64,7 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
     {
         $paul = $this->released('Paul Mercado', '09185550902', ['Bathroom vanity'], [
             [0, 'Nero Marquina', '20 mm, Polished', 'lm', 1.8, 21500],
-        ], ['delivery' => 3500, 'installation' => 14000], 4, [['Edwin Salazar', 'Nestor Bautista']]);
+        ], ['delivery' => 3500, 'installation' => 14000], 4, 'Edwin Salazar');
 
         $this->schedule($paul, 2, deliveryIn: 5, plan: [[1, 3]]);
     }
@@ -75,7 +75,7 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
         $irene = $this->released('Irene Santos', '09175550903', ['Living room wall', 'Fireplace'], [
             [0, 'Arabescato White', '20 mm, Polished', 'sqm', 14, 9800],
             [1, 'Nero Marquina', '20 mm, Honed', 'sqm', 4.5, 21500],
-        ], ['delivery' => 6500, 'installation' => 52000], 14, [['Rico Manalo', 'Allan Torres'], ['Rico Manalo']]);
+        ], ['delivery' => 6500, 'installation' => 52000], 14, 'Rico Manalo');
 
         $schedule = $this->schedule($irene, 12, deliveryIn: 3, plan: [[1, 5], [5, 6]]);
         $this->approve($schedule, 11);
@@ -94,7 +94,7 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
     {
         $mark = $this->released('Mark Velasco', '09185550904', ['Outdoor kitchen'], [
             [0, 'Nimbus Granite', '30 mm, Flamed', 'lm', 4.0, 12800],
-        ], ['delivery' => 4500, 'installation' => 18000], 9, [['Jun Dela Peña']]);
+        ], ['delivery' => 4500, 'installation' => 18000], 9, 'Jun Dela Peña');
 
         $schedule = $this->schedule($mark, 8, deliveryIn: 4, plan: [[1, 5]]);
         $this->approve($schedule, 7);
@@ -105,33 +105,35 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
     }
 
     /**
-     * Paid, checked, its job order out, installers on every project and every
+     * Paid, checked, its job order out, its installer assigned and every
      * material released, so it waits at Not started.
      *
      * @param  list<string>  $projects
      * @param  list<array{0: int, 1: string, 2: string|null, 3: string, 4: int|float, 5: int}>  $lines
      * @param  array<string, mixed>  $fees
-     * @param  list<list<string>>  $crews  The installers of each project, the lead first.
      */
-    private function released(string $name, string $phone, array $projects, array $lines, array $fees, int $daysAgo, array $crews): Inquiry
+    private function released(string $name, string $phone, array $projects, array $lines, array $fees, int $daysAgo, string $installer): Inquiry
     {
         $inquiry = $this->checked($name, $phone, $projects, $lines, $fees, $daysAgo + 3, null);
         $this->on($daysAgo + 2, '09:40', fn () => app(JobOrderService::class)->save($inquiry->refresh(), $this->dennis, [], $this->paper("Job order for {$name}", '0'), true));
 
-        $this->on($daysAgo + 1, '10:30', function () use ($inquiry, $crews): void {
+        $this->on($daysAgo + 1, '10:30', function () use ($inquiry, $installer): void {
             $service = app(InstallerService::class);
-            $all = InstallerService::projects($inquiry->refresh()->load(InstallerService::LOAD))->values();
+            $service->assign($inquiry->refresh(), Installer::query()->where('name', $installer)->firstOrFail(), $this->joyR);
 
-            foreach ($all as $index => $project) {
-                foreach ($crews[$index] ?? [] as $at => $installer) {
-                    $service->assign($inquiry->refresh(), $project, Installer::query()->where('name', $installer)->firstOrFail(), $this->joyR, $at === 0);
-                }
+            foreach (InstallerService::projects($inquiry->refresh()->load(InstallerService::LOAD)) as $project) {
+                $service->addSupply($inquiry, $project, $this->product(ProductType::Supply, 'Stone adhesive, 20 kg bag'), '2', $this->joyR);
+                $service->check($inquiry, $project, true, $this->joyR);
             }
 
-            $service->submit($inquiry->refresh(), $this->joyR, array_values($all->map(fn (InquiryProject $project): int => $project->id)->all()));
+            $service->submit($inquiry->refresh(), $this->joyR);
         });
 
-        $this->on($daysAgo, '14:00', fn () => app(MaterialReleaseService::class)->confirmNothingLeft($inquiry->refresh(), $this->marioP));
+        $this->on($daysAgo, '14:00', function () use ($inquiry): void {
+            foreach ($inquiry->refresh()->projects->flatMap->supplies as $supply) {
+                app(MaterialReleaseService::class)->releaseSupply($inquiry, $supply, $this->marioP);
+            }
+        });
 
         return $inquiry->refresh();
     }
@@ -139,7 +141,7 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
     /**
      * Sends the first schedule. Delivery is that many working days after it
      * went out, at 9 AM. Each project starts a number of working days after
-     * the delivery and takes so many, with its installers on all of them.
+     * the delivery and takes so many. The installer is on all of those days.
      *
      * @param  list<array{0: int, 1: int}>  $plan
      */
@@ -154,18 +156,18 @@ class ProjectDemoSeeder extends SupplyDemoSeeder
             $projects[$project->id] = ['id' => $project->id, 'starts_on' => $this->after($delivery, $after), 'days' => (string) $length, 'extra' => []];
         }
 
-        $installers = array_values(ScheduleService::installers($inquiry)->map(fn ($one): array => [
-            'id' => $one->id,
-            'starts_on' => $projects[$one->inquiry_project_id]['starts_on'],
-            'days' => $projects[$one->inquiry_project_id]['days'],
-        ])->all());
+        $starts = (string) collect($projects)->min('starts_on');
+        $ends = (string) collect($projects)->max(fn (array $row): string => $this->days->end(LocalTime::parse($row['starts_on']), (int) $row['days'])->format('Y-m-d'));
 
         return $this->on($daysAgo, '15:00', fn (): ?Schedule => app(ScheduleService::class)->save($inquiry, $this->arnel, [
             'delivery_date' => $delivery,
             'delivery_time' => '09:00',
             'delivery_hours' => '2',
             'projects' => array_values($projects),
-            'installers' => $installers,
+            'installer' => [
+                'starts_on' => $starts,
+                'days' => (string) $this->days->count(LocalTime::parse($starts), LocalTime::parse($ends)),
+            ],
             'reason' => null,
         ])) ?? throw new \RuntimeException("No schedule was sent for {$inquiry->reference}.");
     }
