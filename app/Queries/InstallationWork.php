@@ -28,11 +28,28 @@ class InstallationWork
             ->orderBy('id');
     }
 
+    /**
+     * What waits for the coordinator: orders to assign, and installers the
+     * Project Coordinator asked to reassign.
+     *
+     * @return Builder<Inquiry>
+     */
+    public function toDo(): Builder
+    {
+        return Inquiry::query()->where(fn (Builder $query) => $query
+            ->where('status', InquiryStatus::AssigningInstallers)
+            ->orWhere(fn (Builder $asked) => $asked
+                ->whereIn('status', InquiryStatus::open())
+                ->where('status', '!=', InquiryStatus::ForRefund)
+                ->whereHas('projects.assignments', fn (Builder $one) => $one->whereNull('removed_at')
+                    ->whereHas('changeRequests', fn (Builder $request) => $request->whereNull('resolved_at')))));
+    }
+
     /** @return array{assignments: int, inbox: int} */
     public function counts(User $user): array
     {
         return [
-            'assignments' => $this->toAssign()->count(),
+            'assignments' => $this->toDo()->count(),
             'inbox' => $this->unread->total($user),
         ];
     }

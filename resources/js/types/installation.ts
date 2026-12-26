@@ -18,6 +18,8 @@ export type AssignedInstaller = {
     phone: string | null;
     lead: boolean;
     dates: string | null;
+    /** The Project Coordinator asked for someone else in their place. */
+    change_asked: { by: string; reason: string; when: string } | null;
 };
 
 export type InstallationProject = {
@@ -73,7 +75,7 @@ export type AssignmentRow = {
     issued: string | null;
     projects: { name: string; installers: string | null }[];
     state: StatusBadge;
-    action: 'Assign' | 'Continue' | 'Open';
+    action: 'Assign' | 'Continue' | 'Open' | 'Reassign';
     waiting: boolean;
 };
 

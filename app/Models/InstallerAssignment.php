@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\InquiryStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -27,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property-read InquiryProject $project
  * @property-read Installer $installer
  * @property-read User $assignedBy
+ * @property-read Collection<int, InstallerChangeRequest> $changeRequests
  */
 #[Fillable(['inquiry_project_id', 'installer_id', 'is_lead', 'starts_on', 'ends_on', 'assigned_by', 'removed_at', 'removal_reason'])]
 class InstallerAssignment extends Model
@@ -69,5 +72,11 @@ class InstallerAssignment extends Model
     public function assignedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_by');
+    }
+
+    /** @return HasMany<InstallerChangeRequest, $this> */
+    public function changeRequests(): HasMany
+    {
+        return $this->hasMany(InstallerChangeRequest::class)->orderBy('id');
     }
 }

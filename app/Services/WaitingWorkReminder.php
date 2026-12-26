@@ -15,11 +15,13 @@ use App\Notifications\WorkNotice;
 use App\Queries\AccountingWork;
 use App\Queries\InstallationWork;
 use App\Queries\OperationsWork;
+use App\Queries\ProjectWork;
 use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\SalesStep;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -37,7 +39,7 @@ class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations, private readonly InstallationWork $installation) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations, private readonly InstallationWork $installation, private readonly ProjectWork $project) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -122,7 +124,7 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before) + $this->installers($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before) + $this->installers($before) + $this->schedules($before);
     }
 
     private function orderChecks(CarbonInterface $before): int
@@ -205,6 +207,31 @@ class WaitingWorkReminder
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('installation.assignments.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:installers",
+            ));
+        }
+
+        return $sent;
+    }
+
+    /** An order whose materials are out and that still has no dates the client can approve. */
+    private function schedules(CarbonInterface $before): int
+    {
+        $sent = 0;
+
+        foreach ($this->project->toSchedule()->with(['client', 'projects', 'schedules.response'])->get() as $inquiry) {
+            $latest = $inquiry->latestSchedule();
+            $since = $latest?->response->responded_at ?? $inquiry->statusHistory()->where('status', InquiryStatus::NotStarted)->min('changed_at');
+
+            if ($since === null || CarbonImmutable::parse($since)->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->projectCoordinators(), new WorkNotice(
+                'reminder.schedule',
+                $latest === null ? "{$inquiry->reference} still waits for its schedule" : "{$inquiry->client->full_name} still waits for other dates",
+                "{$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('project.schedule', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:schedule:".($latest->version ?? 0),
             ));
         }
 

@@ -30,7 +30,7 @@ class InstallerService
     /** What it reads. */
     public const array LOAD = [
         ...JobOrderService::LOAD,
-        'statusHistory', 'projects.service', 'projects.assignments.installer', 'projects.supplies.product',
+        'statusHistory', 'projects.service', 'projects.assignments.installer', 'projects.assignments.changeRequests', 'projects.supplies.product',
     ];
 
     /** Where all work on an inquiry has stopped. */
@@ -245,6 +245,7 @@ class InstallerService
 
             if ($isListed) {
                 $assignment->update(['removed_at' => now(), 'removal_reason' => trim((string) $reason), 'is_lead' => false]);
+                $assignment->changeRequests()->whereNull('resolved_at')->update(['resolved_at' => now()]);
             } else {
                 $assignment->delete();
             }
@@ -278,6 +279,8 @@ class InstallerService
 
             $wasLead = $assignment->is_lead;
             $assignment->update(['removed_at' => now(), 'removal_reason' => $reason, 'is_lead' => false]);
+            // The Project Coordinator's request to reassign them is done.
+            $assignment->changeRequests()->whereNull('resolved_at')->update(['resolved_at' => now()]);
             $new = $project->assignments()->create([
                 'installer_id' => $installer->id,
                 'is_lead' => $wasLead,

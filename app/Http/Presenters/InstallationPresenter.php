@@ -25,7 +25,7 @@ class InstallationPresenter
     public const array LOAD = [
         ...InstallerService::LOAD,
         'client', 'address.barangay.city.province', 'jobOrder.file',
-        'projects.assignments.assignedBy', 'projects.supplies.addedBy', 'projects.items.product.images.file',
+        'projects.assignments.assignedBy', 'projects.assignments.changeRequests.requestedBy', 'projects.supplies.addedBy', 'projects.items.product.images.file',
     ];
 
     /** How near another booking has to be to the target date to get in the way. */
@@ -68,6 +68,12 @@ class InstallationPresenter
                     'phone' => $one->installer->phone === null ? null : PhoneNumber::display($one->installer->phone),
                     'lead' => $one->is_lead,
                     'dates' => self::dates($one),
+                    // The Project Coordinator asked for someone else in their place.
+                    'change_asked' => ($asked = $one->changeRequests->whereNull('resolved_at')->first()) === null ? null : [
+                        'by' => $asked->requestedBy->name,
+                        'reason' => $asked->reason,
+                        'when' => LocalTime::shortDay($asked->created_at),
+                    ],
                 ])->all(),
                 'past' => array_values($project->assignments->whereNotNull('removed_at')->sortByDesc('removed_at')->map(fn (InstallerAssignment $one): array => [
                     'name' => $one->installer->name,
@@ -160,6 +166,7 @@ class InstallationPresenter
         $projects = InstallerService::projects($inquiry);
         $listed = InstallerService::isListed($inquiry);
         $picked = $projects->filter(fn (InquiryProject $project): bool => InstallerService::current($project)->isNotEmpty())->count();
+        $asked = $projects->contains(fn (InquiryProject $project): bool => InstallerService::current($project)->contains(fn (InstallerAssignment $one): bool => $one->changeRequests->whereNull('resolved_at')->isNotEmpty()));
 
         return [
             'reference' => $inquiry->reference,
@@ -174,17 +181,19 @@ class InstallationPresenter
                 'installers' => InstallerService::current($project)->map(fn (InstallerAssignment $one): string => $one->installer->name)->join(', ') ?: null,
             ])->all(),
             'state' => match (true) {
+                $asked => ['label' => 'Reassign asked', 'tone' => 'rose'],
                 $listed => ['label' => 'List submitted', 'tone' => 'green'],
                 $picked === 0 => ['label' => 'Not started', 'tone' => 'slate'],
                 $picked < $projects->count() => ['label' => "{$picked} of {$projects->count()} projects", 'tone' => 'amber'],
                 default => ['label' => 'Materials list next', 'tone' => 'blue'],
             },
             'action' => match (true) {
+                $asked => 'Reassign',
                 $listed => 'Open',
                 $picked === 0 => 'Assign',
                 default => 'Continue',
             },
-            'waiting' => $inquiry->status === InquiryStatus::AssigningInstallers,
+            'waiting' => $inquiry->status === InquiryStatus::AssigningInstallers || $asked,
         ];
     }
 

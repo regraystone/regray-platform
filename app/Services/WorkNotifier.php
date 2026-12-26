@@ -9,10 +9,12 @@ use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\RefundDecision;
 use App\Enums\Role;
+use App\Enums\ScheduleDecision;
 use App\Enums\SiteVisitDecision;
 use App\Events\MarketingWorkChanged;
 use App\Models\Inquiry;
 use App\Models\InquiryStaff;
+use App\Models\InstallerAssignment;
 use App\Models\JobOrder;
 use App\Models\Lead;
 use App\Models\Payment;
@@ -23,6 +25,7 @@ use App\Models\ProductVariant;
 use App\Models\Quotation;
 use App\Models\Refund;
 use App\Models\RefundPayment;
+use App\Models\Schedule;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Models\StockItem;
@@ -152,7 +155,7 @@ class WorkNotifier
     }
 
     /** A client with no account cannot answer in the app, so the Records Coordinator records their yes. Once for each. */
-    public function answerToRecord(Quotation|SiteVisit $subject, string $kind, string $title): int
+    public function answerToRecord(Quotation|SiteVisit|Schedule $subject, string $kind, string $title): int
     {
         $inquiry = $subject->inquiry;
 
@@ -160,7 +163,11 @@ class WorkNotifier
             return 0;
         }
 
-        $item = ($subject instanceof Quotation ? 'quotation-' : 'visit-').$subject->id;
+        $item = match (true) {
+            $subject instanceof Quotation => 'quotation-',
+            $subject instanceof SiteVisit => 'visit-',
+            default => 'schedule-',
+        }.$subject->id;
 
         return $this->remindOnce($this->records(), new WorkNotice(
             $kind,
@@ -225,6 +232,91 @@ class WorkNotifier
         $from = $listed ? 'The installers listed what they need' : "Job order {$inquiry->jobOrder?->number}, with nothing to install";
 
         $this->tell($this->supply(), $inquiry, 'materials.ready', "{$inquiry->reference} is ready for its materials", "{$from}. {$inquiry->client->full_name}, {$inquiry->title()}.{$target}", $by);
+    }
+
+    /** Every material is out, so the order waits for its schedule. */
+    public function materialsReleased(Inquiry $inquiry): void
+    {
+        $target = $inquiry->target_date === null ? '' : ' The client’s target is '.$inquiry->target_date->format('M j, Y').'.';
+
+        $this->tell($this->projectCoordinators(), $inquiry, 'materials.released', "{$inquiry->reference} is ready for its schedule", "Every material is released for {$inquiry->client->full_name}, {$inquiry->title()}. Set the dates and send them for approval.{$target}");
+    }
+
+    /** A stone broke after the materials went out and there is none to replace it, so a target date may be missed. */
+    public function replacementOrdered(Inquiry $inquiry, string $stone, string $expected): void
+    {
+        $this->tell($this->projectCoordinators(), $inquiry, 'stock.replacement', "{$inquiry->reference} waits for a new {$stone}", "The one released broke and there is none in stock. A new one arrives {$expected}. Mark the inquiry Delayed if a target date will be missed.");
+    }
+
+    /**
+     * A version of the schedule went to the client.
+     *
+     * @param  bool  $changed  Whether it replaces one they saw before.
+     */
+    public function scheduleSent(Inquiry $inquiry, Schedule $schedule, User $by, bool $changed): void
+    {
+        $ends = $schedule->endsOn();
+        $done = $ends === null ? '' : ' Done by '.$ends->format('D, M j').'.';
+        $delivery = 'Delivery '.ScheduleService::deliveryText($schedule).'.';
+
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->installation()], $inquiry, $changed ? 'schedule.changed' : 'schedule.set', $changed ? "The schedule of {$inquiry->reference} changed" : "{$inquiry->reference} has a schedule", trim("{$delivery}{$done} ".($schedule->reason ?? '').' It waits for the client’s approval.'), $by);
+        $this->tellClient($inquiry, $by, $changed ? 'schedule.changed' : 'schedule.set', $changed ? 'Approve your new schedule' : 'Approve your schedule', "{$inquiry->reference}, {$inquiry->title()}. {$delivery}{$done} Approve the dates, or ask for another date.", alwaysMail: true);
+        $this->answerToRecord($schedule, 'answer.waiting', "{$inquiry->client->full_name}’s schedule needs a recorded approval");
+    }
+
+    public function scheduleAnswered(Inquiry $inquiry, Schedule $schedule, ScheduleDecision $decision, ?string $reason): void
+    {
+        $name = $inquiry->client->full_name;
+
+        $this->tell([...$this->projectCoordinators(), ...$this->installation(), $inquiry->assigned(Role::Sales)], $inquiry, "schedule.{$decision->value}", $decision === ScheduleDecision::Approved
+            ? "{$name} approved the schedule of {$inquiry->reference}"
+            : "{$name} asked for another date for {$inquiry->reference}", $reason ?? "{$schedule->name()}. Work can start on these dates.");
+    }
+
+    /** The client still has not answered the schedule. */
+    public function scheduleReminder(Inquiry $inquiry, Schedule $schedule, int $day): int
+    {
+        $client = $inquiry->client->user;
+
+        if ($client === null) {
+            return $this->answerToRecord($schedule, 'reminder.answer', "{$inquiry->client->full_name}’s approval of the schedule is still not recorded");
+        }
+
+        return $this->remindOnce([$client], new WorkNotice('schedule.reminder', 'Your schedule is waiting for your approval', "{$inquiry->reference}, {$inquiry->title()}. Work starts only after you approve the dates. Delivery ".ScheduleService::deliveryText($schedule).'.', subject: "schedule:{$schedule->id}:{$day}", alwaysMail: true));
+    }
+
+    /**
+     * A delivery or a project starts tomorrow.
+     *
+     * @param  string  $what  "The delivery" or "Lobby floor".
+     */
+    public function dateComing(Inquiry $inquiry, string $what, string $when, string $subject): int
+    {
+        $staff = [$inquiry->assigned(Role::Sales), ...$this->projectCoordinators()];
+        $sent = 0;
+
+        foreach (collect($staff)->filter()->unique('id') as $user) {
+            $sent += $this->remindOnce([$user], new WorkNotice('reminder.schedule', "{$inquiry->reference}: {$what} is tomorrow", "{$when}. {$inquiry->client->full_name}, {$inquiry->title()}.", $this->inquiryUrl($user, $inquiry), $subject));
+        }
+
+        $client = $inquiry->client->user;
+
+        return $sent + ($client === null ? 0 : $this->remindOnce([$client], new WorkNotice('reminder.schedule', "{$what} is tomorrow", "{$when}. {$inquiry->reference}, {$inquiry->title()}.", subject: $subject)));
+    }
+
+    /** The Project Coordinator needs someone else in an installer's place. */
+    public function installerChangeRequested(Inquiry $inquiry, InstallerAssignment $assignment, User $by, string $reason): void
+    {
+        $this->tell($this->installation(), $inquiry, 'installer.change_requested', "Reassign {$assignment->installer->name} on {$inquiry->reference}", "{$by->name} asks for another installer on {$assignment->project->name}. {$reason}", $by);
+    }
+
+    /** A target date will be missed. The client sees the status, and the staff's reason too. */
+    public function inquiryDelayed(Inquiry $inquiry, User $by, string $reason): void
+    {
+        $owners = User::role(Role::Owner->value)->active()->get();
+
+        $this->tell([$inquiry->assigned(Role::Sales), ...$owners], $inquiry, 'inquiry.delayed', "{$inquiry->reference} is delayed", "{$inquiry->title()} for {$inquiry->client->full_name}. {$reason}", $by);
+        $this->tellClient($inquiry, $by, 'inquiry.delayed', 'Your project is delayed', "{$inquiry->reference}, {$inquiry->title()}. {$reason}");
     }
 
     /** The installers need more after the materials went out. */
@@ -537,6 +629,12 @@ class WorkNotifier
         return User::role(Role::SupplyOperations->value)->active()->get();
     }
 
+    /** @return Collection<int, User> */
+    public function projectCoordinators(): Collection
+    {
+        return User::role(Role::ProjectCoordinator->value)->active()->get();
+    }
+
     /**
      * The Operations Coordinators, once the inquiry has reached them.
      *
@@ -568,6 +666,12 @@ class WorkNotifier
                 $inquiry->status === InquiryStatus::ForRefund && StockLevels::hasReleased($inquiry) => route('supply.returns.show', $inquiry, absolute: false),
                 $inquiry->statusHistory()->where('status', InquiryStatus::PreparingMaterials)->exists() => route('supply.releases.show', $inquiry, absolute: false),
                 default => route('supply.inquiries.show', $inquiry, absolute: false),
+            },
+            // An order opens on its schedule until the client approves one, then on its progress.
+            $user->can(Permission::SchedulesManage->value) => match (true) {
+                ! $inquiry->statusHistory()->where('status', InquiryStatus::NotStarted)->exists() => null,
+                $inquiry->schedules()->whereHas('response', fn ($response) => $response->where('decision', ScheduleDecision::Approved))->exists() => route('project.projects.show', $inquiry, absolute: false),
+                default => route('project.schedule', $inquiry, absolute: false),
             },
             // An order waiting for its check opens on the checklist.
             $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()

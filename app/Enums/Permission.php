@@ -31,6 +31,9 @@ enum Permission: string
     case MaterialsRequest = 'materials.request';
     case InventoryManage = 'inventory.manage';
     case MaterialsRelease = 'materials.release';
+    case SchedulesManage = 'schedules.manage';
+    case InquiriesStatusProject = 'inquiries.status.project';
+    case InstallersRequestChange = 'installers.request-change';
     case ApprovalsNameBackup = 'approvals.name-backup';
     case BookingsCreate = 'bookings.create';
     case BookingsUpdate = 'bookings.update';

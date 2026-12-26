@@ -186,6 +186,7 @@ class InquiryService
 
         foreach ($assignments as $assignment) {
             $assignment->update(['removed_at' => now(), 'removal_reason' => 'The inquiry was cancelled.']);
+            $assignment->changeRequests()->whereNull('resolved_at')->update(['resolved_at' => now()]);
             $this->audit->record($by, 'installer.removed', $inquiry, [
                 'installer' => [$assignment->installer->name, null],
                 'project' => [null, $assignment->project->name],

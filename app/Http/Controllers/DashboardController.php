@@ -24,6 +24,7 @@ class DashboardController extends Controller
             $user->can(Permission::JobOrdersCreate->value) => to_route('operations.job-orders'),
             $user->can(Permission::InstallersAssign->value) => to_route('installation.assignments'),
             $user->can(Permission::MaterialsRelease->value) => to_route('supply.releases'),
+            $user->can(Permission::SchedulesManage->value) => to_route('project.projects'),
             default => Inertia::render('dashboard'),
         };
     }

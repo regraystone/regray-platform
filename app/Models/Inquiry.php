@@ -8,6 +8,7 @@ use App\Enums\LeadSource;
 use App\Enums\PropertyType;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
+use App\Enums\ScheduleDecision;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -49,6 +50,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Quotation> $quotations
  * @property-read Collection<int, PaymentRequest> $paymentRequests
  * @property-read Collection<int, Refund> $refunds
+ * @property-read Collection<int, Schedule> $schedules
  */
 #[Fillable(['reference', 'client_id', 'source', 'property_type', 'delivery_method', 'target_date', 'status', 'created_by'])]
 class Inquiry extends Model
@@ -173,6 +175,28 @@ class Inquiry extends Model
     public function refunds(): HasManyThrough
     {
         return $this->hasManyThrough(Refund::class, Quotation::class)->orderBy('refunds.id');
+    }
+
+    /**
+     * Every version of the schedule sent to the client, the latest first.
+     *
+     * @return HasMany<Schedule, $this>
+     */
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(Schedule::class)->orderByDesc('version')->chaperone();
+    }
+
+    /** The version the client saw last. Reads schedules. */
+    public function latestSchedule(): ?Schedule
+    {
+        return $this->schedules->sortByDesc('version')->first();
+    }
+
+    /** The version in force: the latest the client approved. Reads schedules.response. */
+    public function approvedSchedule(): ?Schedule
+    {
+        return $this->schedules->sortByDesc('version')->first(fn (Schedule $schedule): bool => $schedule->response?->decision === ScheduleDecision::Approved);
     }
 
     /** The name of the first project, and how many more there are: "Staircase and 1 more". */
