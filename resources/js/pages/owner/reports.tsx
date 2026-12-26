@@ -73,6 +73,25 @@ type Props = {
             url: string;
         }[];
     };
+    projects: {
+        finished: number;
+        on_time: number;
+        late: number;
+        /** The share finished on time, or null when none finished. */
+        percent: number | null;
+        completed: number;
+        delayed: number;
+        /** Delayed today, whatever the dates. */
+        rows: {
+            reference: string;
+            client: string;
+            title: string;
+            since: string;
+            days: string;
+            reason: string;
+            url: string;
+        }[];
+    };
     overdue: {
         total: string;
         rows: {
@@ -99,6 +118,7 @@ export default function Reports({
     outstanding,
     stock,
     preorders,
+    projects,
     overdue,
 }: Props) {
     const lost = leads.reasons.reduce((sum, reason) => sum + reason.count, 0);
@@ -117,7 +137,8 @@ export default function Reports({
         <>
             <Head title="Reports" />
             <PageHead title="Reports" action={dates()}>
-                Leads, quotations, payments, approval time, stock and preorders.
+                Leads, quotations, payments, approval time, stock, preorders and
+                projects.
             </PageHead>
             <div className="lg:hidden">{dates('w-full')}</div>
 
@@ -331,6 +352,69 @@ export default function Reports({
             </div>
 
             <div className="grid gap-6 lg:mt-6 lg:grid-cols-2 lg:items-start">
+                <Panel title="Projects" aside={`${projects.finished} finished`}>
+                    <dl className="divide-y divide-dashed divide-neutral-200 px-4 lg:px-5">
+                        <Row
+                            label="Finished on time"
+                            value={`${projects.on_time}`}
+                            note={
+                                projects.percent === null
+                                    ? 'None finished on these dates'
+                                    : `${projects.percent}% of those finished`
+                            }
+                        />
+                        <Row
+                            label="Finished after the target date"
+                            value={`${projects.late}`}
+                        />
+                        <Row
+                            label="Inquiries completed"
+                            value={`${projects.completed}`}
+                        />
+                        <Row
+                            label="Inquiries marked Delayed"
+                            value={`${projects.delayed}`}
+                        />
+                    </dl>
+                </Panel>
+                <Panel title="Delayed now" aside="Now, whatever the dates">
+                    {projects.rows.length === 0 ? (
+                        <EmptyRow>No inquiry is delayed.</EmptyRow>
+                    ) : (
+                        <ul className="divide-y divide-neutral-200">
+                            {projects.rows.map((row) => (
+                                <li key={row.reference}>
+                                    <Link
+                                        href={row.url}
+                                        className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-neutral-50 lg:px-5"
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block font-semibold">
+                                                {row.reference}, {row.client}
+                                            </span>
+                                            <span className="block text-[13px] break-words text-quiet">
+                                                {row.title}.{' '}
+                                                {row.reason ||
+                                                    'No reason given.'}
+                                            </span>
+                                        </span>
+                                        <span className="shrink-0 text-right text-[13px]">
+                                            <span className="block font-semibold text-rose-700">
+                                                {row.days}
+                                            </span>
+                                            <span className="block text-quiet">
+                                                Since {row.since}
+                                            </span>
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+            </div>
+
+            <div className="grid gap-6 lg:mt-6 lg:grid-cols-2 lg:items-start">
                 <Panel
                     title="Leads by source"
                     aside={`${leads.total} ${leads.total === 1 ? 'lead' : 'leads'}`}
@@ -457,8 +541,8 @@ function RangeDialog({
                 </DialogTitle>
                 <DialogDescription className="text-sm text-quiet">
                     Leads count on the day they came in, quotations on the day
-                    the owner approved them, and payments on the day they were
-                    confirmed.
+                    the owner approved them, payments on the day they were
+                    confirmed, and projects on the day they were finished.
                 </DialogDescription>
                 <form
                     onSubmit={(event) => {

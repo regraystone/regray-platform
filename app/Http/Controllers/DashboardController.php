@@ -3,12 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Permission;
+use App\Enums\Role;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Where signing in leads. Each role goes on to its own first page once that is built. */
+/** Where signing in leads: each role's own first page. */
 class DashboardController extends Controller
 {
     public function __invoke(Request $request): Response|RedirectResponse
@@ -25,6 +26,7 @@ class DashboardController extends Controller
             $user->can(Permission::InstallersAssign->value) => to_route('installation.assignments'),
             $user->can(Permission::MaterialsRelease->value) => to_route('supply.releases'),
             $user->can(Permission::SchedulesManage->value) => to_route('project.projects'),
+            $user->hasRole(Role::Draftsman->value) => to_route('draftsman.inquiries'),
             default => Inertia::render('dashboard'),
         };
     }

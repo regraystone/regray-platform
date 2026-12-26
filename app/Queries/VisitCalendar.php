@@ -8,28 +8,32 @@ use App\Enums\InquiryStatus;
 use App\Enums\Permission;
 use App\Enums\SiteVisitState;
 use App\Models\Inquiry;
+use App\Models\ScheduleProject;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
 use App\Models\User;
+use App\Services\InstallerService;
 use App\Services\ScheduleService;
 use App\Services\WorkNotifier;
 use App\Support\DateRange;
 use App\Support\LocalTime;
 use App\Support\WorkingDays;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
-/** The visits, deliveries, project days and target dates a staff member may see, for the calendar. Cancelled ones are left out. */
+/** The visits, deliveries, project and installer days and target dates a staff member may see, for the calendar. Cancelled ones are left out. */
 class VisitCalendar
 {
     public function __construct(private readonly WorkNotifier $links) {}
 
     /**
-     * @param  string  $shown  The day the calendar is on, which the links keep.
+     * @param  array<string, string>  $shown  The day and view the calendar is on, which the links keep.
+     * @param  array{installer?: int, coordinator?: int, status?: string}  $filters
      * @return list<array<string, mixed>>
      */
-    public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, string $shown): array
+    public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, array $shown, array $filters = []): array
     {
         $marketing = $user->can(Permission::LeadsClaim->value);
 
@@ -52,10 +56,11 @@ class VisitCalendar
                 },
                 'client' => $visit->lead->client->full_name,
                 'note' => 'Showroom visit'.($visit->inquiry() === null ? '' : ", {$visit->inquiry()->reference}"),
+                '_status' => $visit->inquiry()?->status->value,
                 'with' => $visit->sales?->name,
                 'url' => match (true) {
                     $marketing => route('marketing.visits', ['visit' => $visit->id], absolute: false),
-                    $user->can(Permission::BookingsConfirm->value) => route('sales.visits', ['visit' => $visit->id, 'day' => $shown], absolute: false),
+                    $user->can(Permission::BookingsConfirm->value) => route('sales.visits', ['visit' => $visit->id, ...$shown], absolute: false),
                     // A client who only booked a visit has no inquiry to open.
                     default => $visit->inquiry() === null ? null : $this->links->inquiryUrl($user, $visit->inquiry()),
                 },
@@ -80,6 +85,7 @@ class VisitCalendar
                 },
                 'client' => $visit->inquiry->client->full_name,
                 'note' => "Site visit, {$visit->inquiry->reference}",
+                '_status' => $visit->inquiry->status->value,
                 'with' => $visit->inquiry->staff->map(fn ($row): string => $row->user->name)->implode(' and '),
                 'url' => $this->siteUrl($user, $visit, $shown),
             ]);
@@ -103,9 +109,16 @@ class VisitCalendar
                 'note' => "{$inquiry->reference}, {$inquiry->title()}",
                 'with' => null,
                 'url' => $this->links->inquiryUrl($user, $inquiry),
+                '_status' => $inquiry->status->value,
             ]);
 
-        return array_values(Collection::make([...$showroom, ...$sites, ...$targets, ...$this->scheduled($user, $marketing, $from, $to)])->sortBy([['day', 'asc'], ['start', 'asc']])->all());
+        // A bar joins the days of one project or installer. Anything else is its own.
+        // The fields that start with _ are only for the filters.
+        return array_values(Collection::make([...$showroom, ...$sites, ...$targets, ...$this->scheduled($user, $marketing, $from, $to)])
+            ->filter(fn (array $entry): bool => self::passes($entry, $filters))
+            ->map(fn (array $entry): array => array_filter(['bar' => $entry['key'], ...$entry], fn (string $key): bool => ! str_starts_with($key, '_'), ARRAY_FILTER_USE_KEY))
+            ->sortBy([['day', 'asc'], ['start', 'asc']])
+            ->all());
     }
 
     /**
@@ -120,7 +133,7 @@ class VisitCalendar
             ->whereIn('status', InquiryStatus::open())
             ->where('status', '!=', InquiryStatus::ForRefund)
             ->whereHas('schedules')
-            ->with(['client', 'projects', 'statusHistory', 'schedules.response', 'schedules.projects.extraDays'])
+            ->with(['client', 'projects.service', 'projects.assignments.installer', 'statusHistory', 'schedules.response', 'schedules.projects.extraDays'])
             ->get();
         $days = WorkingDays::between($from, $to);
         $entries = [];
@@ -148,6 +161,8 @@ class VisitCalendar
                         'note' => ($inquiry->delivery_method === DeliveryMethod::Pickup ? 'Pickup' : 'Delivery').", {$inquiry->reference}",
                         'with' => null,
                         'url' => $url,
+                        '_status' => $inquiry->status->value,
+                        '_coordinator' => $schedule->created_by,
                     ];
                 }
 
@@ -158,18 +173,14 @@ class VisitCalendar
 
                 foreach ($schedule->projects as $row) {
                     $project = $inquiry->projects->firstWhere('id', $row->inquiry_project_id);
-                    $extra = array_values($row->extraDays->map(fn ($day): string => $day->work_date->format('Y-m-d'))->all());
 
                     if ($project === null || $project->finished_at !== null) {
                         continue;
                     }
 
-                    for ($day = CarbonImmutable::parse(max($row->starts_on->format('Y-m-d'), $from->format('Y-m-d'))); $day->format('Y-m-d') <= min($row->ends_on->format('Y-m-d'), $to->format('Y-m-d')); $day = $day->addDay()) {
-                        if (! $days->isWorking($day, $extra)) {
-                            continue;
-                        }
-
+                    foreach ($this->workDays($row->starts_on, $row->ends_on, $from, $to, $days, self::extra($row)) as $day) {
                         $entries[] = [
+                            'bar' => "project-{$row->id}",
                             'day' => $day->format('Y-m-d'),
                             'start' => 0,
                             'minutes' => 0,
@@ -182,13 +193,98 @@ class VisitCalendar
                             'note' => "{$inquiry->reference}, {$project->name}, ".DateRange::of($row->starts_on, $row->ends_on),
                             'with' => null,
                             'url' => $url,
+                            '_status' => $inquiry->status->value,
+                            '_coordinator' => $schedule->created_by,
+                            '_installers' => array_values(InstallerService::current($project)->pluck('installer_id')->all()),
                         ];
                     }
+                }
+            }
+
+            // Each installer's own days, from the dates sent last.
+            $latest = $waiting ?? $approved;
+
+            foreach (ScheduleService::installers($inquiry) as $one) {
+                if ($one->starts_on === null || $one->ends_on === null || $one->project->finished_at !== null) {
+                    continue;
+                }
+
+                $row = $latest?->projects->firstWhere('inquiry_project_id', $one->inquiry_project_id);
+
+                foreach ($this->workDays($one->starts_on, $one->ends_on, $from, $to, $days, $row === null ? [] : self::extra($row)) as $day) {
+                    $entries[] = [
+                        'day' => $day->format('Y-m-d'),
+                        'start' => 0,
+                        'minutes' => 0,
+                        'time' => $one->is_lead ? 'Lead installer' : 'Installer',
+                        'ends' => null,
+                        'key' => "installer-{$one->id}-{$day->format('Ymd')}",
+                        'bar' => "installer-{$one->id}",
+                        'kind' => 'installer',
+                        'state' => $waiting === null ? 'confirmed' : 'waiting',
+                        'client' => $one->installer->name,
+                        'note' => "{$inquiry->reference}, {$one->project->name} for {$inquiry->client->full_name}, ".DateRange::of($one->starts_on, $one->ends_on),
+                        'with' => null,
+                        'url' => $url,
+                        '_status' => $inquiry->status->value,
+                        '_coordinator' => $latest?->created_by,
+                        '_installer' => $one->installer_id,
+                    ];
                 }
             }
         }
 
         return $entries;
+    }
+
+    /**
+     * Whether an entry is one the filters keep. An installer keeps their own
+     * days and the days of the projects they work on.
+     *
+     * @param  array<string, mixed>  $entry
+     * @param  array{installer?: int, coordinator?: int, status?: string}  $filters
+     */
+    private static function passes(array $entry, array $filters): bool
+    {
+        if (isset($filters['status']) && ($entry['_status'] ?? null) !== $filters['status']) {
+            return false;
+        }
+
+        if (isset($filters['coordinator']) && ($entry['_coordinator'] ?? null) !== $filters['coordinator']) {
+            return false;
+        }
+
+        return ! isset($filters['installer']) || match ($entry['kind']) {
+            'installer' => $entry['_installer'] === $filters['installer'],
+            'project' => in_array($filters['installer'], $entry['_installers'], true),
+            default => false,
+        };
+    }
+
+    /**
+     * The working days from one date to another that fall between the two
+     * moments the calendar shows.
+     *
+     * @param  list<string>  $extra  Sundays and holidays added to the project.
+     * @return list<CarbonImmutable>
+     */
+    private function workDays(CarbonInterface $starts, CarbonInterface $ends, CarbonImmutable $from, CarbonImmutable $to, WorkingDays $days, array $extra): array
+    {
+        $found = [];
+
+        for ($day = CarbonImmutable::parse(max($starts->format('Y-m-d'), $from->format('Y-m-d'))); $day->format('Y-m-d') <= min($ends->format('Y-m-d'), $to->format('Y-m-d')); $day = $day->addDay()) {
+            if ($days->isWorking($day, $extra)) {
+                $found[] = $day;
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private static function extra(ScheduleProject $row): array
+    {
+        return array_values($row->extraDays->map(fn ($day): string => $day->work_date->format('Y-m-d'))->all());
     }
 
     /**
@@ -208,10 +304,11 @@ class VisitCalendar
         };
     }
 
-    private function siteUrl(User $user, SiteVisit $visit, string $shown): ?string
+    /** @param  array<string, string>  $shown */
+    private function siteUrl(User $user, SiteVisit $visit, array $shown): ?string
     {
         return $user->can(Permission::SiteVisitsManage->value)
-            ? route('sales.visits', ['site' => $visit->id, 'day' => $shown], absolute: false)
+            ? route('sales.visits', ['site' => $visit->id, ...$shown], absolute: false)
             : $this->links->inquiryUrl($user, $visit->inquiry);
     }
 

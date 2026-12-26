@@ -40,6 +40,9 @@ class Message extends Model
     /** Shows a quotation or a site visit. Posted by the system. */
     public const string CARD = 'card';
 
+    /** The automatic reply to a client who wrote outside business hours. It has no sender. */
+    public const string AWAY = 'away';
+
     protected function casts(): array
     {
         return ['edited_at' => 'datetime'];

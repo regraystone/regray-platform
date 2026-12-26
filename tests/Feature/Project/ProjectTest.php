@@ -367,3 +367,90 @@ test('the demo data fills every Project Coordinator page', function () {
         $this->get(route('project.projects.show', $inquiry))->assertOk();
     }
 });
+
+test('the reports count projects finished on time or late, and the inquiries completed', function (string $day, int $onTime, int $late) {
+    ($this->released)();
+    ($this->approved)();
+    $this->travelTo(LocalTime::parse($day, '15:00'));
+    $this->actingAs($this->arnel)->post(route('project.projects.start', ['inquiry' => $this->inquiry, 'project' => $this->project]))->assertSessionHasNoErrors();
+    $this->post(route('project.projects.finish', ['inquiry' => $this->inquiry, 'project' => $this->project]), ['photos' => [UploadedFile::fake()->image('counter.jpg')]])->assertSessionHasNoErrors();
+    $this->post(route('project.projects.complete', $this->inquiry))->assertSessionHasNoErrors();
+
+    $this->actingAs($this->rafael)->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page
+        ->where('projects.finished', 1)
+        ->where('projects.on_time', $onTime)
+        ->where('projects.late', $late)
+        ->where('projects.percent', $onTime * 100)
+        ->where('projects.completed', 1)
+        ->where('projects.delayed', 0)
+        ->where('projects.rows', []));
+})->with([
+    'on the target date' => ['2027-03-06', 1, 0],
+    'after it' => ['2027-03-09', 0, 1],
+]);
+
+test('the reports list the inquiries delayed now, with the reason', function () {
+    ($this->released)();
+    ($this->approved)();
+    $this->actingAs($this->arnel)->post(route('project.projects.status', $this->inquiry), ['status' => 'production'])->assertSessionHasNoErrors();
+    $this->post(route('project.projects.status', $this->inquiry), ['status' => 'delayed', 'reason' => 'The slab cracked in cutting.'])->assertSessionHasNoErrors();
+    $this->travel(2)->days();
+
+    $this->actingAs($this->rafael)->get(route('owner.reports'))->assertInertia(fn (Assert $page) => $page
+        ->where('projects.delayed', 1)
+        ->where('projects.rows.0.reference', $this->inquiry->reference)
+        ->where('projects.rows.0.reason', 'The slab cracked in cutting.')
+        ->where('projects.rows.0.since', 'Mar 1')
+        ->where('projects.rows.0.days', '2 days')
+        ->where('projects.rows.0.url', route('owner.inquiries.show', $this->inquiry, absolute: false)));
+});
+
+test('the calendar shows a day, a week or a month, with each installer’s days as one bar', function () {
+    ($this->released)();
+    ($this->approved)();
+    $calendar = fn (array $query) => $this->actingAs($this->joy)->get(route('staff.calendar', $query))->assertOk()->inertiaProps('calendar');
+
+    $month = $calendar(['day' => '2027-03-17', 'view' => 'month']);
+    $installer = collect($month['visits'])->where('kind', 'installer');
+
+    expect($month['title'])->toBe('March 2027')
+        ->and($month['days'][0]['date'])->toBe('2027-03-01')
+        ->and(count($month['days']))->toBe(35)
+        ->and($month['previous'])->toBe('2027-02-01')
+        ->and($month['next'])->toBe('2027-04-01')
+        ->and($installer->pluck('day')->all())->toBe(['2027-03-04', '2027-03-05', '2027-03-06'])
+        ->and($installer->pluck('bar')->unique()->all())->toBe(['installer-'.($this->assignment)()->id])
+        ->and($installer->first()['client'])->toBe('Ramon Cruz')
+        ->and($installer->first()['time'])->toBe('Lead installer');
+
+    $day = $calendar(['day' => '2027-03-05', 'view' => 'day']);
+    expect($day['title'])->toBe('Friday, March 5, 2027')
+        ->and(collect($day['days'])->pluck('date')->all())->toBe(['2027-03-05'])
+        ->and(collect($day['visits'])->pluck('day')->unique()->all())->toBe(['2027-03-05'])
+        ->and(collect($day['visits'])->pluck('kind')->sort()->values()->all())->toBe(['installer', 'project']);
+
+    expect($calendar(['day' => '2027-03-05', 'view' => 'year'])['view'])->toBe('week');
+});
+
+test('the calendar filters by installer, coordinator and status, and only staff who see the work get the first two', function () {
+    ($this->released)();
+    ($this->approved)();
+    $kinds = fn (User $user, array $query) => collect($this->actingAs($user)->get(route('staff.calendar', ['day' => '2027-03-03', ...$query]))->assertOk()->inertiaProps('calendar.visits'))
+        ->pluck('kind')->unique()->sort()->values()->all();
+
+    expect($kinds($this->joy, ['installer' => $this->ramon->id]))->toBe(['installer', 'project'])
+        ->and($kinds($this->joy, ['installer' => $this->rico->id]))->toBe([])
+        ->and($kinds($this->joy, ['coordinator' => $this->arnel->id]))->toBe(['delivery', 'installer', 'project'])
+        ->and($kinds($this->joy, ['status' => InquiryStatus::NotStarted->value]))->toBe(['delivery', 'installer', 'project'])
+        ->and($kinds($this->joy, ['status' => InquiryStatus::Delayed->value]))->toBe([])
+        // A choice that is not offered is left out.
+        ->and($kinds($this->paolo, ['installer' => $this->rico->id]))->toBe(['delivery', 'installer', 'project']);
+
+    $this->actingAs($this->paolo)->get(route('staff.calendar'))->assertInertia(fn (Assert $page) => $page
+        ->where('calendar.filters.installers', [])
+        ->where('calendar.filters.coordinators', [])
+        ->where('calendar.filters.statuses', fn ($statuses) => count($statuses) > 0));
+    $this->actingAs($this->joy)->get(route('staff.calendar', ['installer' => $this->ramon->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('calendar.chosen.installer', (string) $this->ramon->id)
+        ->where('calendar.filters.coordinators', [['value' => (string) $this->arnel->id, 'label' => 'Arnel Castro']]));
+});

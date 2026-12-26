@@ -9,6 +9,7 @@ import {
     FolderKanban,
     HardHat,
     House,
+    MapPin,
     MessageCircleMore,
     PackageCheck,
     PackageOpen,
@@ -25,6 +26,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
+import * as draftsman from '@/routes/draftsman';
 import * as installation from '@/routes/installation';
 import * as marketing from '@/routes/marketing';
 import * as owner from '@/routes/owner';
@@ -297,6 +299,26 @@ const projectMenu: MenuItem[] = [
     profileItem,
 ];
 
+const draftsmanMenu: MenuItem[] = [
+    {
+        title: 'Inquiries',
+        href: draftsman.inquiries(),
+        icon: FileText,
+        pages: ['draftsman/inquiries', 'draftsman/inquiry'],
+        count: 'inquiries',
+    },
+    {
+        title: 'Visits',
+        href: draftsman.visits(),
+        icon: MapPin,
+        pages: ['draftsman/visits'],
+        count: 'visits',
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -355,6 +377,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return supplyMenu;
         case 'Project Coordinator':
             return projectMenu;
+        case 'Draftsman':
+            return draftsmanMenu;
         default:
             return [
                 {
