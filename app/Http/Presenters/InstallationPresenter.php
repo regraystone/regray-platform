@@ -25,7 +25,7 @@ class InstallationPresenter
 {
     public const array LOAD = [
         ...InstallerService::LOAD,
-        'client.contacts', 'address.barangay.city.province', 'jobOrder.createdBy', 'conversation.members',
+        'client.contacts', 'address.barangay.city.province', 'jobOrder.createdBy', 'conversation.members', 'installerAssignments.changeRequests.requestedBy',
         'projects.application', 'projects.items.product.images.file',
     ];
 
@@ -39,6 +39,7 @@ class InstallationPresenter
         $lines = JobOrderService::lines($inquiry);
         $current = InstallerService::current($inquiry);
         $listed = self::listed($inquiry);
+        $asked = InstallerService::changeAsked($inquiry);
 
         return [
             'reference' => $inquiry->reference,
@@ -60,6 +61,12 @@ class InstallationPresenter
                 'id' => $current->installer_id,
                 'name' => $current->installer->name,
                 'phone' => $current->installer->phone === null ? null : PhoneNumber::display($current->installer->phone),
+            ],
+            // The Project Coordinator asked for someone else in their place.
+            'change_asked' => $asked === null ? null : [
+                'by' => $asked->requestedBy->name,
+                'reason' => $asked->reason,
+                'when' => LocalTime::shortDay($asked->created_at),
             ],
             'past' => array_values($inquiry->installerAssignments->whereNotNull('removed_at')->sortByDesc('id')->map(fn (InstallerAssignment $one): array => [
                 'name' => $one->installer->name,
@@ -175,6 +182,10 @@ class InstallationPresenter
         $current = InstallerService::current($inquiry);
         $unchecked = InstallerService::unchecked($inquiry);
 
+        if ($current !== null && InstallerService::changeAsked($inquiry) !== null) {
+            return ['title' => "{$current->installer->name} has to be replaced.", 'text' => 'The Project Coordinator asked for another installer.'];
+        }
+
         if ($inquiry->status !== InquiryStatus::AssigningInstallers) {
             return $current === null || ! InstallerService::needsCheck($inquiry) ? null : [
                 'title' => "{$current->installer->name} still has to check {$unchecked?->name}.",
@@ -233,6 +244,7 @@ class InstallationPresenter
     private static function state(Inquiry $inquiry): array
     {
         return match (true) {
+            InstallerService::changeAsked($inquiry) !== null => ['label' => 'Reassign asked', 'tone' => 'rose'],
             InstallerService::needsCheck($inquiry) => ['label' => 'Check again', 'tone' => 'amber'],
             InstallerService::isListed($inquiry) => ['label' => 'List submitted', 'tone' => 'green'],
             $inquiry->status !== InquiryStatus::AssigningInstallers => InquiryPresenter::status($inquiry),
@@ -242,10 +254,11 @@ class InstallationPresenter
         };
     }
 
-    /** Since its job order went out, or since what was checked changed when the query brings changed_at. */
+    /** Since another installer was asked for, its job order went out, or what was checked changed when the query brings changed_at. */
     private static function waiting(Inquiry $inquiry): ?string
     {
-        $since = $inquiry->status === InquiryStatus::AssigningInstallers ? $inquiry->jobOrder?->issued_at : $inquiry->getAttribute('changed_at');
+        $since = InstallerService::changeAsked($inquiry)->created_at
+            ?? ($inquiry->status === InquiryStatus::AssigningInstallers ? $inquiry->jobOrder?->issued_at : $inquiry->getAttribute('changed_at'));
 
         return $since?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE);
     }

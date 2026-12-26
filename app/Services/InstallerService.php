@@ -10,6 +10,7 @@ use App\Models\Inquiry;
 use App\Models\InquiryProject;
 use App\Models\Installer;
 use App\Models\InstallerAssignment;
+use App\Models\InstallerChangeRequest;
 use App\Models\Product;
 use App\Models\ProjectSupply;
 use App\Models\StockMovement;
@@ -32,7 +33,7 @@ class InstallerService
     /** What it reads. */
     public const array LOAD = [
         ...JobOrderService::LOAD,
-        'statusHistory', 'projects.service', 'projects.supplies.product', 'projects.checkedAssignment.installer', 'installerAssignments.installer',
+        'statusHistory', 'projects.service', 'projects.supplies.product', 'projects.checkedAssignment.installer', 'installerAssignments.installer', 'installerAssignments.changeRequests',
     ];
 
     /** Where all work on an inquiry has stopped. */
@@ -63,6 +64,12 @@ class InstallerService
     public static function current(Inquiry $inquiry): ?InstallerAssignment
     {
         return $inquiry->installerAssignments->firstWhere('removed_at', null);
+    }
+
+    /** The Project Coordinator's open request for someone else in its installer's place, while they can be replaced. Reads installerAssignments.changeRequests and statusHistory. */
+    public static function changeAsked(Inquiry $inquiry): ?InstallerChangeRequest
+    {
+        return self::locked($inquiry) === null ? self::current($inquiry)?->changeRequests->firstWhere('resolved_at', null) : null;
     }
 
     /** It was at Assigning installers at some point. Reads statusHistory. */
@@ -215,6 +222,8 @@ class InstallerService
             $isReleased
                 ? $was?->update(['removed_at' => now(), 'removal_reason' => $reason])
                 : $was?->delete();
+            // The Project Coordinator's request to reassign them is done.
+            $was?->changeRequests()->whereNull('resolved_at')->update(['resolved_at' => now()]);
 
             // Deleting an assignment clears its checks. One that is kept leaves them, but the new installer checks what is still to go out.
             if ($isReleased && ! self::isAllReleased($inquiry)) {

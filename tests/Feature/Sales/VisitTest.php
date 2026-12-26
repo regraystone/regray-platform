@@ -156,7 +156,7 @@ test('the calendar shows the target dates of a person’s own open inquiries', f
     expect($targets($this->paolo))->toBe(['2027-01-20' => route('sales.inquiries.show', $inquiry, absolute: false)])
         ->and($targets($this->paolo, '2027-01-12'))->toBe([])
         ->and($targets($this->bea))->toBe(['2027-01-20' => route('marketing.inquiries.show', $inquiry, absolute: false)])
-        ->and($targets($this->lea))->toBe(['2027-01-20' => null])
+        ->and($targets($this->lea))->toBe(['2027-01-20' => route('draftsman.inquiries.show', $inquiry, absolute: false)])
         ->and($targets(staff(Role::Sales)))->toBe([])
         ->and($targets(staff(Role::Marketing)))->toBe([]);
 

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Records;
 
+use App\Enums\Permission;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
+use App\Enums\ScheduleDecision;
 use App\Enums\SiteVisitDecision;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\InquiryPresenter;
@@ -12,11 +14,14 @@ use App\Http\Requests\Accounting\PaymentDetails;
 use App\Models\File;
 use App\Models\Quotation;
 use App\Models\QuotationResponse;
+use App\Models\Schedule;
+use App\Models\ScheduleResponse;
 use App\Models\SiteVisit;
 use App\Models\SiteVisitResponse;
 use App\Queries\RecordsWork;
 use App\Services\PrivateFiles;
 use App\Services\RecordedAnswers;
+use App\Services\ScheduleService;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\QuotationTotals;
@@ -30,9 +35,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Where the Records Coordinator records a yes that a client with no account
- * gave outside the app: to a quotation, or to a site visit date. Proof is
- * required. Schedules join these once the Project Coordinator's side is built.
+ * Where the Records Coordinator records a yes that a client gave outside the
+ * app: a client with no account, to a quotation or a site visit date, and any
+ * client to their schedule. Proof is required.
  */
 class ApprovalController extends Controller
 {
@@ -44,10 +49,10 @@ class ApprovalController extends Controller
     public function index(Request $request): Response
     {
         $waiting = $this->waiting();
-        $open = $waiting->first(fn (Quotation|SiteVisit $item): bool => $this->key($item) === $request->query('item')) ?? $waiting->first();
+        $open = $waiting->first(fn (Quotation|SiteVisit|Schedule $item): bool => $this->key($item) === $request->query('item')) ?? $waiting->first();
 
         return Inertia::render('records/approvals', [
-            'waiting' => $waiting->map(fn (Quotation|SiteVisit $item): array => $this->card($item)),
+            'waiting' => $waiting->map(fn (Quotation|SiteVisit|Schedule $item): array => $this->card($item)),
             'open' => $open === null ? null : [...$this->card($open), ...$this->detail($open)],
             'recorded' => $this->recorded(),
             'now' => ['date' => LocalTime::now()->format('Y-m-d'), 'time' => LocalTime::now()->format('H:i')],
@@ -57,7 +62,7 @@ class ApprovalController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'item' => ['required', 'string', 'regex:/^(quotation|visit)-\d+$/'],
+            'item' => ['required', 'string', 'regex:/^(quotation|visit|schedule)-\d+$/'],
             'date' => ['required', 'date_format:Y-m-d'],
             'time' => ['required', 'date_format:H:i'],
             'proof' => ['required', ...PaymentDetails::file()],
@@ -69,15 +74,18 @@ class ApprovalController extends Controller
         ], ['date' => 'date', 'time' => 'time']);
 
         [$kind, $id] = explode('-', $data['item']);
-        $subject = $kind === 'quotation'
-            ? Quotation::query()->with(['inquiry.client', 'approval'])->find($id)
-            : SiteVisit::query()->with('inquiry.client')->find($id);
+        $subject = match ($kind) {
+            'quotation' => Quotation::query()->with(['inquiry.client', 'approval'])->find($id),
+            'schedule' => Schedule::query()->with('inquiry.client')->find($id),
+            default => SiteVisit::query()->with('inquiry.client')->find($id),
+        };
 
         if ($subject === null) {
             throw ValidationException::withMessages(['item' => 'Choose what they approved.']);
         }
 
-        Gate::authorize('recordAnswer', $subject->inquiry);
+        // Any client may answer their schedule by phone. The others only when they have no account.
+        Gate::authorize(...($subject instanceof Schedule ? [Permission::ApprovalsRecord->value] : ['recordAnswer', $subject->inquiry]));
 
         // Stored in UTC, as every time is.
         $at = LocalTime::parse($data['date'], $data['time'])->utc();
@@ -93,9 +101,11 @@ class ApprovalController extends Controller
         }
 
         $this->answers->record($subject, $request->user(), $at, $data['proof']);
-        Inertia::flash('toast', ['type' => 'success', 'message' => $subject instanceof Quotation
-            ? "Recorded. {$subject->inquiry->reference} now waits for the initial payment."
-            : 'Recorded. The site visit goes ahead.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => match (true) {
+            $subject instanceof Quotation => "Recorded. {$subject->inquiry->reference} now waits for the initial payment.",
+            $subject instanceof Schedule => 'Recorded. Work can start on the approved dates.',
+            default => 'Recorded. The site visit goes ahead.',
+        }]);
 
         return to_route('records.approvals');
     }
@@ -103,24 +113,32 @@ class ApprovalController extends Controller
     /**
      * The longest waiting first.
      *
-     * @return Collection<int, Quotation|SiteVisit>
+     * @return Collection<int, Quotation|SiteVisit|Schedule>
      */
     private function waiting(): Collection
     {
-        return Collection::make($this->work->quotations()->all())->concat($this->work->visits()->all())
-            ->sortBy(fn (Quotation|SiteVisit $item): int => $this->since($item)?->getTimestamp() ?? 0)->values();
+        return Collection::make($this->work->quotations()->all())->concat($this->work->visits()->all())->concat($this->work->schedules()->all())
+            ->sortBy(fn (Quotation|SiteVisit|Schedule $item): int => $this->since($item)?->getTimestamp() ?? 0)->values();
     }
 
     /** "quotation-12" or "visit-5", as the form sends it back. */
-    private function key(Quotation|SiteVisit $item): string
+    private function key(Quotation|SiteVisit|Schedule $item): string
     {
-        return ($item instanceof Quotation ? 'quotation-' : 'visit-').$item->id;
+        return match (true) {
+            $item instanceof Quotation => 'quotation-',
+            $item instanceof Schedule => 'schedule-',
+            default => 'visit-',
+        }.$item->id;
     }
 
     /** When the client could first answer it. */
-    private function since(Quotation|SiteVisit $item): ?CarbonInterface
+    private function since(Quotation|SiteVisit|Schedule $item): ?CarbonInterface
     {
-        return $item instanceof Quotation ? $item->approval?->decided_at : $item->created_at;
+        return match (true) {
+            $item instanceof Quotation => $item->approval?->decided_at,
+            $item instanceof Schedule => $item->sent_at,
+            default => $item->created_at,
+        };
     }
 
     /**
@@ -128,7 +146,7 @@ class ApprovalController extends Controller
      *
      * @return array<string, string|null>
      */
-    private function card(Quotation|SiteVisit $item): array
+    private function card(Quotation|SiteVisit|Schedule $item): array
     {
         $by = $this->by($item);
 
@@ -136,24 +154,33 @@ class ApprovalController extends Controller
             'url' => route('records.approvals', ['item' => $this->key($item)], absolute: false),
             'kind' => match (true) {
                 $item instanceof SiteVisit => 'Site visit',
+                $item instanceof Schedule => 'Schedule',
                 $item->revision > 1 => 'Revision',
                 default => 'Quotation',
             },
             'waiting' => $this->since($item)?->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE),
-            'heading' => $item->inquiry->reference.($item instanceof Quotation ? " · {$item->name()}" : ''),
+            'heading' => $item->inquiry->reference.($item instanceof SiteVisit ? '' : " · {$item->name()}"),
             'who' => $item->inquiry->client->full_name.($by === null ? '' : ", by {$by}"),
-            'amount' => $item instanceof Quotation ? Money::pesos($item->total) : LocalTime::shortDay($item->starts_at).', '.LocalTime::clock($item->starts_at),
+            'amount' => match (true) {
+                $item instanceof Quotation => Money::pesos($item->total),
+                $item instanceof Schedule => 'Done by '.($item->endsOn()?->format('M j') ?? LocalTime::shortDay($item->delivery_starts_at)),
+                default => LocalTime::shortDay($item->starts_at).', '.LocalTime::clock($item->starts_at),
+            },
         ];
     }
 
     /** Who sent the quotation or booked the visit. */
-    private function by(Quotation|SiteVisit $item): ?string
+    private function by(Quotation|SiteVisit|Schedule $item): ?string
     {
-        return $item instanceof Quotation ? $item->createdBy?->name : $item->bookedBy?->name;
+        return match (true) {
+            $item instanceof Quotation => $item->createdBy?->name,
+            $item instanceof Schedule => $item->createdBy->name,
+            default => $item->bookedBy?->name,
+        };
     }
 
     /** @return array<string, mixed> */
-    private function detail(Quotation|SiteVisit $item): array
+    private function detail(Quotation|SiteVisit|Schedule $item): array
     {
         $inquiry = $item->inquiry;
         $client = $inquiry->client->full_name;
@@ -172,7 +199,11 @@ class ApprovalController extends Controller
                 'sales' => $inquiry->assigned(Role::Sales)?->name,
                 'status' => InquiryPresenter::status($inquiry),
             ],
-            ...$item instanceof Quotation ? $this->quotation($item, $client) : $this->visit($item, $client),
+            ...match (true) {
+                $item instanceof Quotation => $this->quotation($item, $client),
+                $item instanceof Schedule => $this->schedule($item, $client),
+                default => $this->visit($item, $client),
+            },
         ];
     }
 
@@ -230,23 +261,64 @@ class ApprovalController extends Controller
         ];
     }
 
+    /** @return array<string, mixed> */
+    private function schedule(Schedule $schedule, string $client): array
+    {
+        $delivery = ScheduleService::deliveryText($schedule);
+        $done = $schedule->endsOn()?->format('D, M j, Y');
+
+        return [
+            'title' => "{$schedule->inquiry->reference}, {$schedule->name()}",
+            'sent' => 'sent '.LocalTime::shortDay($schedule->sent_at),
+            'total' => ['value' => $done ?? $delivery, 'label' => 'Done by'],
+            'rows' => [
+                ['Client', $client],
+                ['Approves', $schedule->name()],
+                ['Delivery', $delivery],
+                ...$schedule->projects->map(fn ($row): array => [$row->project->name, $row->starts_on->format('M j').' to '.$row->ends_on->format('M j')])->all(),
+            ],
+            'question' => "Record {$client}’s approval of the schedule?",
+            'checks' => [
+                ['title' => "The proof is for these dates, delivery {$delivery}", 'detail' => 'The dates '.$schedule->createdBy->name.' sent'],
+                ['title' => "It comes from {$client}", 'detail' => 'A text or email from them, or a note of the call, that approves the dates'],
+            ],
+            'after' => 'Work can start on these dates. The Project Coordinator, the Installation Coordinator and Sales are told.',
+            'history' => "{$schedule->name()} approved by {$client}",
+            'letter' => null,
+            'files' => [],
+        ];
+    }
+
     /** @return list<array<string, mixed>> */
     private function recorded(): array
     {
         // Only a yes. Sales once noted other answers of such clients.
         $quotations = QuotationResponse::query()->whereNotNull('recorded_by')->where('decision', QuotationResponseDecision::Approved)->with(['proof', 'quotation.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
         $visits = SiteVisitResponse::query()->whereNotNull('recorded_by')->where('decision', SiteVisitDecision::Confirmed)->with(['proof', 'visit.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
+        $schedules = ScheduleResponse::query()->whereNotNull('recorded_by')->where('decision', ScheduleDecision::Approved)->with(['proof', 'schedule.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
 
-        return array_values(Collection::make([...$quotations->all(), ...$visits->all()])
-            ->sortByDesc(fn (QuotationResponse|SiteVisitResponse $row): int => $row->responded_at->getTimestamp())
+        return array_values(Collection::make([...$quotations->all(), ...$visits->all(), ...$schedules->all()])
+            ->sortByDesc(fn (QuotationResponse|SiteVisitResponse|ScheduleResponse $row): int => $row->responded_at->getTimestamp())
             ->take(self::RECORDED)
-            ->map(function (QuotationResponse|SiteVisitResponse $row): array {
-                $inquiry = $row instanceof QuotationResponse ? $row->quotation->inquiry : $row->visit->inquiry;
+            ->map(function (QuotationResponse|SiteVisitResponse|ScheduleResponse $row): array {
+                $inquiry = match (true) {
+                    $row instanceof QuotationResponse => $row->quotation->inquiry,
+                    $row instanceof ScheduleResponse => $row->schedule->inquiry,
+                    default => $row->visit->inquiry,
+                };
 
                 return [
-                    'key' => ($row instanceof QuotationResponse ? 'q' : 'v').$row->id,
+                    'key' => match (true) {
+                        $row instanceof QuotationResponse => 'q',
+                        $row instanceof ScheduleResponse => 's',
+                        default => 'v',
+                    }.$row->id,
                     'date' => LocalTime::shortDay($row->responded_at),
-                    'what' => ($row instanceof QuotationResponse ? "Quotation {$row->quotation->name()}" : 'Site visit')." for {$inquiry->reference}",
+                    'what' => match (true) {
+                        $row instanceof QuotationResponse => "Quotation {$row->quotation->name()}",
+                        $row instanceof ScheduleResponse => $row->schedule->name(),
+                        default => 'Site visit',
+                    }." for {$inquiry->reference}",
                     'client' => $inquiry->client->full_name,
                     'proof' => $row->proof === null ? null : ['name' => $row->proof->original_name, 'url' => PrivateFiles::link($row->proof)],
                 ];

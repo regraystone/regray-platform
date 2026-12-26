@@ -24,10 +24,10 @@ class AssignmentController extends Controller
 {
     public function __construct(private readonly InstallationWork $work) {}
 
-    /** The first order that waits, or none. Orders to check again come first, since Supply Operations already has them. */
+    /** The first order that waits, or none. Installers to reassign come first, then orders to check again, since other staff already work on those. */
     public function index(Request $request): Response
     {
-        return $this->page($this->work->toCheckAgain()->first() ?? $this->work->toAssign()->first(), $request);
+        return $this->page($this->work->toReassign()->first() ?? $this->work->toCheckAgain()->first() ?? $this->work->toAssign()->first(), $request);
     }
 
     public function show(Request $request, Inquiry $inquiry): Response
@@ -148,8 +148,11 @@ class AssignmentController extends Controller
         $inquiry?->load(InstallationPresenter::LOAD);
 
         return Inertia::render('installation/assignments', [
-            'waiting' => $this->work->toCheckAgain()->with([...InstallerService::LOAD, 'client'])->get()
-                ->concat($this->work->toAssign()->with([...InstallerService::LOAD, 'client'])->get())->values()->map(fn (Inquiry $row): array => InstallationPresenter::card($row)),
+            'waiting' => $this->work->toReassign()->with([...InstallerService::LOAD, 'client'])->get()
+                ->concat($this->work->toCheckAgain()->with([...InstallerService::LOAD, 'client'])->get())
+                ->concat($this->work->toAssign()->with([...InstallerService::LOAD, 'client'])->get())
+                // One can wait for both a new installer and a check.
+                ->unique('id')->values()->map(fn (Inquiry $row): array => InstallationPresenter::card($row)),
             'order' => $inquiry === null ? null : InstallationPresenter::of($inquiry, $request->user()),
             'installers' => $inquiry === null ? [] : InstallationPresenter::choices($inquiry),
             'materials' => $inquiry === null ? [] : Product::query()->where('type', ProductType::Supply)->where('is_active', true)->orderBy('sort_order')->orderBy('name')

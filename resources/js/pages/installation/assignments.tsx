@@ -315,6 +315,14 @@ function Order({
                             </StaffButton>
                         )}
                     </div>
+                    {order.change_asked && (
+                        <p className="border-t border-neutral-200 px-5 py-2.5 text-[13px] break-words text-rose-800">
+                            {order.change_asked.by} asked for someone else on{' '}
+                            {order.change_asked.when}.
+                            {canChange && ' Replace them to answer it.'} Reason:{' '}
+                            {order.change_asked.reason}
+                        </p>
+                    )}
                     {order.past.map((past, index) => (
                         <p
                             key={index}

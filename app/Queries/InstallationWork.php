@@ -54,11 +54,27 @@ class InstallationWork
             ->orderBy('id');
     }
 
+    /**
+     * Orders whose installer the Project Coordinator asked to reassign.
+     *
+     * @return Builder<Inquiry>
+     */
+    public function toReassign(): Builder
+    {
+        return Inquiry::query()
+            ->whereIn('status', InquiryStatus::open())
+            ->where('status', '!=', InquiryStatus::ForRefund)
+            ->whereHas('installerAssignments', fn (Builder $one) => $one->whereNull('removed_at')
+                ->whereHas('changeRequests', fn (Builder $request) => $request->whereNull('resolved_at')))
+            ->orderBy('id');
+    }
+
     /** @return array{assignments: int, inbox: int} */
     public function counts(User $user): array
     {
         return [
-            'assignments' => $this->toAssign()->count() + $this->toCheckAgain()->reorder()->count(),
+            // One can wait for both a new installer and a check.
+            'assignments' => $this->toReassign()->pluck('id')->concat($this->toCheckAgain()->pluck('id'))->concat($this->toAssign()->pluck('id'))->unique()->count(),
             'inbox' => $this->unread->total($user),
         ];
     }

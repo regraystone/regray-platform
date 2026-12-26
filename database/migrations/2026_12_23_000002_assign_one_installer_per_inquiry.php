@@ -61,12 +61,17 @@ return new class extends Migration
             ->join('inquiry_projects as p', 'p.id', '=', 'a.inquiry_project_id')
             ->whereNull('a.removed_at')
             ->orderBy('p.position')->orderByDesc('a.is_lead')->orderBy('a.id')
-            ->get(['a.id', 'a.inquiry_id', 'a.installer_id'])
+            ->get(['a.id', 'a.inquiry_id', 'a.installer_id', 'a.starts_on', 'a.ends_on'])
             ->groupBy('inquiry_id');
 
         foreach ($current as $rows) {
             $people = $rows->unique('installer_id');
 
+            // The one who stays does every project, so on all of their days.
+            DB::table('installer_assignments')->where('id', $people->firstOrFail()->id)->update([
+                'starts_on' => $rows->min('starts_on'),
+                'ends_on' => $rows->max('ends_on'),
+            ]);
             // The same person on another project of the inquiry is one assignment now.
             DB::table('installer_assignments')->whereIn('id', $rows->pluck('id')->diff($people->pluck('id')))->delete();
             DB::table('installer_assignments')->whereIn('id', $people->skip(1)->pluck('id'))->update([

@@ -181,7 +181,7 @@ class SupplyDemoSeeder extends InstallationDemoSeeder
         return $inquiry->refresh();
     }
 
-    private function product(ProductType $type, string $name): Product
+    protected function product(ProductType $type, string $name): Product
     {
         return Product::query()->where('type', $type)->where('name', $name)->firstOrFail();
     }

@@ -26,7 +26,7 @@ class InquiryPresenter
         'projects.service.serviceType', 'projects.application', 'projects.brands', 'projects.files', 'projects.answers.field', 'projects.answers.option.choice',
         'projects.items.product.variants.size', 'projects.items.product.variants.thickness', 'projects.items.finish', 'projects.items.edgeProfile',
         'staff.user', 'notes.user', 'statusHistory.changedBy',
-        'projects.supplies.product', 'projects.checkedAssignment', 'installerAssignments.installer',
+        'projects.supplies.product', 'projects.checkedAssignment', 'installerAssignments.installer', 'installerAssignments.changeRequests',
     ];
 
     /** How an inquiry list can be ordered. The first is the default. */

@@ -20,7 +20,7 @@ test('only Marketing opens the Marketing pages', function (string $page) {
 test('signing in takes Marketing to their Home', function () {
     $this->actingAs(staff(Role::Marketing))->get(route('dashboard'))->assertRedirect(route('marketing.home'));
     $this->actingAs(staff(Role::Sales))->get(route('dashboard'))->assertRedirect(route('sales.home'));
-    $this->actingAs(staff(Role::Draftsman))->get(route('dashboard'))->assertOk();
+    $this->actingAs(staff(Role::Draftsman))->get(route('dashboard'))->assertRedirect(route('draftsman.inquiries'));
 });
 
 test('the menu counts what is waiting, and clients get no staff details', function () {

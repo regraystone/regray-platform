@@ -37,7 +37,9 @@ export default function Visits({
     durations,
 }: Props) {
     const at = (query: Record<string, string | number> = {}) =>
-        visitsPage.url({ query: { day: calendar.day, ...query } });
+        visitsPage.url({
+            query: { day: calendar.day, view: calendar.view, ...query },
+        });
 
     // Closing a modal takes it out of the address, without asking the server again.
     const close = () =>

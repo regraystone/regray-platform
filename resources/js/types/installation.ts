@@ -46,6 +46,8 @@ export type InstallationOrder = {
     /** Why the list cannot be submitted yet. */
     blocker: string | null;
     installer: OrderInstaller | null;
+    /** The Project Coordinator asked for someone else in their place. */
+    change_asked: { by: string; reason: string; when: string } | null;
     past: { name: string; reason: string | null; when: string | null }[];
     projects: InstallationProject[];
     site: {

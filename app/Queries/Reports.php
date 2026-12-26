@@ -10,6 +10,8 @@ use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Models\Inquiry;
 use App\Models\InquiryDecision;
+use App\Models\InquiryProject;
+use App\Models\InquiryStatusHistory;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Preorder;
@@ -17,6 +19,7 @@ use App\Models\ProductVariant;
 use App\Models\Quotation;
 use App\Models\RefundPayment;
 use App\Models\StockItem;
+use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\StockLevels;
 use Carbon\CarbonImmutable;
@@ -251,6 +254,65 @@ final readonly class Reports
     private function ranked(Collection $rows): array
     {
         return array_values($rows->sortByDesc('count')->all());
+    }
+
+    /**
+     * The projects finished between the dates, on time or after the target
+     * completion of the schedule the client approved, and the inquiries
+     * completed or marked Delayed then. A project with no approved schedule
+     * counts as on time, because it had no date to miss.
+     *
+     * @return array{finished: int, on_time: int, late: int, completed: int, delayed: int}
+     */
+    public function projects(): array
+    {
+        $finished = InquiryProject::query()
+            ->whereBetween('finished_at', $this->between())
+            ->with(['inquiry.schedules.response', 'inquiry.schedules.projects'])
+            ->get();
+        $late = $finished->filter(function (InquiryProject $project): bool {
+            $target = $project->inquiry->approvedSchedule()?->projects->firstWhere('inquiry_project_id', $project->id)?->ends_on;
+
+            return $target !== null && $project->finished_at !== null && LocalTime::from($project->finished_at)->format('Y-m-d') > $target->format('Y-m-d');
+        })->count();
+        $reached = fn (InquiryStatus $status): int => InquiryStatusHistory::query()
+            ->where('status', $status)
+            ->whereBetween('changed_at', $this->between())
+            ->distinct()
+            ->count('inquiry_id');
+
+        return [
+            'finished' => $finished->count(),
+            'on_time' => $finished->count() - $late,
+            'late' => $late,
+            'completed' => $reached(InquiryStatus::Completed),
+            'delayed' => $reached(InquiryStatus::Delayed),
+        ];
+    }
+
+    /**
+     * The inquiries Delayed today, whatever the dates of the report, the
+     * longest delayed first.
+     *
+     * @return Collection<int, array{inquiry: Inquiry, since: CarbonImmutable, reason: string}>
+     */
+    public static function delayed(): Collection
+    {
+        return Inquiry::query()
+            ->where('status', InquiryStatus::Delayed)
+            ->with(['client', 'projects', 'statusHistory', 'staff.user'])
+            ->get()
+            ->map(function (Inquiry $inquiry): array {
+                $row = $inquiry->statusHistory->last(fn (InquiryStatusHistory $row): bool => $row->status === InquiryStatus::Delayed);
+
+                return [
+                    'inquiry' => $inquiry,
+                    'since' => CarbonImmutable::instance($row !== null ? $row->changed_at : ($inquiry->updated_at ?? now())),
+                    'reason' => trim((string) $row?->reason),
+                ];
+            })
+            ->sortBy('since')
+            ->values();
     }
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} */

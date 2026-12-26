@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Leads, quotations, approval time and money over some months, and what clients still owe, the stock and the preorders today. */
+/** Leads, quotations, approval time, money and finished projects over some months, and what clients still owe, the stock, the preorders and the delays today. */
 class ReportController extends Controller
 {
     public function __invoke(Request $request, AccountingWork $work, SupplyWork $supply, WorkNotifier $notifier, MaterialReleaseService $release): Response
@@ -37,6 +37,7 @@ class ReportController extends Controller
         $outstanding = Reports::outstanding();
         $preorders = Reports::preorders($supply);
         $late = $preorders->filter->isLate()->sortBy('expected_at');
+        $projects = $reports->projects();
         $overdue = $work->open()
             ->filter(fn (array $row): bool => $row['ledger']->isLate())
             ->sortByDesc(fn (array $row): int => $row['ledger']->request?->daysLate() ?? 0);
@@ -84,6 +85,19 @@ class ReportController extends Controller
                     'expected' => $preorder->expected_at?->format('M j, Y'),
                     'late' => $this->many((int) $preorder->expected_at?->startOfDay()->diffInDays(today()), 'day'),
                     'url' => $notifier->inquiryUrl($request->user(), $preorder->inquiryItem->project->inquiry),
+                ])->values(),
+            ],
+            'projects' => [
+                ...$projects,
+                'percent' => $projects['finished'] === 0 ? null : (int) round($projects['on_time'] / $projects['finished'] * 100),
+                'rows' => Reports::delayed()->map(fn (array $row): array => [
+                    'reference' => $row['inquiry']->reference,
+                    'client' => $row['inquiry']->client->full_name,
+                    'title' => $row['inquiry']->title(),
+                    'since' => LocalTime::shortDay($row['since']),
+                    'days' => $this->many((int) LocalTime::from($row['since'])->startOfDay()->diffInDays(LocalTime::now()->startOfDay()), 'day'),
+                    'reason' => $row['reason'],
+                    'url' => $notifier->inquiryUrl($request->user(), $row['inquiry']),
                 ])->values(),
             ],
             'overdue' => [

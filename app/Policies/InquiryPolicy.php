@@ -29,6 +29,7 @@ class InquiryPolicy
             || ($user->can(Permission::InstallersAssign->value) && InstallerService::reached($inquiry))
             // Its stock is held from the initial payment on.
             || ($user->can(Permission::MaterialsRelease->value) && self::reachedOrderCheck($inquiry))
+            || ($user->can(Permission::SchedulesManage->value) && self::reachedSchedule($inquiry))
             || ($inquiry->lead !== null && $user->can('view', $inquiry->lead));
     }
 
@@ -36,6 +37,12 @@ class InquiryPolicy
     public static function reachedOrderCheck(Inquiry $inquiry): bool
     {
         return $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, InquiryStatus::paidAndWaiting(), true));
+    }
+
+    /** Every material was released at some point, so its schedule comes next. Reads statusHistory. */
+    public static function reachedSchedule(Inquiry $inquiry): bool
+    {
+        return $inquiry->statusHistory->contains(fn ($row): bool => $row->status === InquiryStatus::NotStarted);
     }
 
     /** The Records Coordinator approved its order at some point. Reads statusHistory. */

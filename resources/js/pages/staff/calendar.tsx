@@ -9,8 +9,8 @@ export default function Calendar({ calendar }: { calendar: CalendarData }) {
         <>
             <Head title="Calendar" />
             <PageHead title="Calendar">
-                Visits and target dates in one place. You see the inquiries and
-                leads you can open.
+                Visits, deliveries, installations and target dates in one place.
+                You see the inquiries and leads you can open.
             </PageHead>
             <VisitCalendar calendar={calendar} />
         </>

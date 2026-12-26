@@ -12,6 +12,7 @@ use App\Models\ConversationMember;
 use App\Models\Inquiry;
 use App\Models\Message;
 use App\Models\User;
+use App\Support\BusinessHours;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +21,9 @@ use Illuminate\Support\Facades\DB;
 /** Opens chats, posts in them and keeps who read what. */
 class ConversationService
 {
+    /** The words of the away message, as Regray has them. */
+    public const string AWAY = "Thank you for reaching out to Regray Design Group. Our team will get back to you during our business hours, every day from 10:00 AM to 6:00 PM.\n\nThis is an automatic reply.";
+
     public function __construct(
         private readonly PrivateFiles $files,
         private readonly AuditLogger $audit,
@@ -111,12 +115,44 @@ class ConversationService
             return $message;
         });
 
+        $this->replyIfAway($conversation, $sender, $message);
+
         // A client's first message opens their lead, for any Marketing user to claim.
         if ($conversation->type === ConversationType::Team && $conversation->client?->user_id === $sender->id) {
             app(LeadService::class)->openFor($conversation->client, LeadSource::Chat);
         }
 
         return $message;
+    }
+
+    /**
+     * The automatic reply to a client who writes outside business hours, in
+     * the team chat or a group chat, once for each closed stretch. It has no
+     * sender, so it is unread for nobody and sends no email. The chat's row is
+     * locked while checking, so two messages sent at once get one reply.
+     */
+    public function replyIfAway(Conversation $conversation, User $sender, Message $message): ?Message
+    {
+        if (! config('messaging.away_reply') || $conversation->type === ConversationType::Staff || $sender->isStaff() || BusinessHours::isOpen($message->created_at)) {
+            return null;
+        }
+
+        $since = BusinessHours::closedSince($message->created_at);
+        $reply = DB::transaction(function () use ($conversation, $since): ?Message {
+            Conversation::query()->whereKey($conversation->id)->lockForUpdate()->first();
+
+            if ($conversation->messages()->where('type', Message::AWAY)->where('created_at', '>=', $since->utc())->exists()) {
+                return null;
+            }
+
+            return $conversation->messages()->create(['type' => Message::AWAY, 'body' => self::AWAY]);
+        });
+
+        if ($reply !== null) {
+            ConversationUpdated::dispatch($conversation);
+        }
+
+        return $reply;
     }
 
     /** A message from the system itself. */

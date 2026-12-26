@@ -17,6 +17,7 @@ use App\Models\Refund;
 use App\Models\StockItem;
 use App\Models\StockLocation;
 use App\Models\User;
+use App\Policies\InquiryPolicy;
 use App\Support\StockLevels;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -378,9 +379,11 @@ class MaterialReleaseService
                 'replacement' => [null, $missing > 0 ? 'Preorder, arrives '.CarbonImmutable::parse((string) $expected)->format('M j, Y') : 'From the inventory'],
             ], $reason);
 
-            // The Project Coordinator marks it Delayed once their side is built. Before that, it waits at Sourcing.
+            // Before its schedule, it waits at Sourcing. After, the Project Coordinator marks it Delayed if a date will be missed.
             if ($missing > 0 && $inquiry->status === InquiryStatus::PreparingMaterials) {
                 $this->inquiries->changeStatus($inquiry, InquiryStatus::Sourcing, null, "Waiting for a new {$row['item']->product->name} to arrive.");
+            } elseif ($missing > 0 && InquiryPolicy::reachedSchedule($inquiry->loadMissing('statusHistory'))) {
+                $this->notifier->replacementOrdered($inquiry, $row['item']->product->name, CarbonImmutable::parse((string) $expected)->format('M j, Y'));
             }
         });
     }
@@ -598,7 +601,7 @@ class MaterialReleaseService
         }
 
         $this->inquiries->changeStatus($inquiry, InquiryStatus::NotStarted, null, 'Every material is released.');
-        // The Project Coordinator is told here once their side is built.
+        $this->notifier->materialsReleased($inquiry);
     }
 
     /** The materials list or the installer's checks changed, which may leave nothing to release. */

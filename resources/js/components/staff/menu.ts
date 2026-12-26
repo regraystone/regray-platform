@@ -6,8 +6,10 @@ import {
     ClipboardList,
     ChartColumn,
     FileText,
+    FolderKanban,
     HardHat,
     House,
+    MapPin,
     MessageCircleMore,
     PackageCheck,
     PackageOpen,
@@ -24,9 +26,11 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
+import * as draftsman from '@/routes/draftsman';
 import * as installation from '@/routes/installation';
 import * as marketing from '@/routes/marketing';
 import * as owner from '@/routes/owner';
+import * as project from '@/routes/project';
 import * as operations from '@/routes/operations';
 import * as records from '@/routes/records';
 import * as sales from '@/routes/sales';
@@ -272,6 +276,45 @@ const supplyMenu: MenuItem[] = [
     profileItem,
 ];
 
+const projectMenu: MenuItem[] = [
+    {
+        title: 'Projects',
+        href: project.projects(),
+        icon: FolderKanban,
+        pages: ['project/projects', 'project/project', 'project/schedule'],
+        count: 'projects',
+    },
+    {
+        title: 'Inquiries',
+        href: project.inquiries(),
+        icon: FileText,
+        pages: ['project/inquiries', 'project/inquiry'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
+const draftsmanMenu: MenuItem[] = [
+    {
+        title: 'Inquiries',
+        href: draftsman.inquiries(),
+        icon: FileText,
+        pages: ['draftsman/inquiries', 'draftsman/inquiry'],
+        count: 'inquiries',
+    },
+    {
+        title: 'Visits',
+        href: draftsman.visits(),
+        icon: MapPin,
+        pages: ['draftsman/visits'],
+        count: 'visits',
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 const approvalsItem: MenuItem = {
     title: 'Approvals',
     href: owner.approvals(),
@@ -328,6 +371,10 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return installationMenu;
         case 'Supply Operations':
             return supplyMenu;
+        case 'Project Coordinator':
+            return projectMenu;
+        case 'Draftsman':
+            return draftsmanMenu;
         default:
             return [
                 {
