@@ -11,7 +11,9 @@ use App\Http\Presenters\SupplyPresenter;
 use App\Models\Inquiry;
 use App\Queries\InquiryHistory;
 use App\Queries\SalesWork;
+use App\Queries\SupplyWork;
 use App\Services\MaterialReleaseService;
+use App\Services\PrivateFiles;
 use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -29,7 +31,7 @@ class InquiryController extends Controller
         InquiryStatus::Ongoing, InquiryStatus::Delayed, InquiryStatus::OnHold, InquiryStatus::ForRefund, InquiryStatus::Completed, InquiryStatus::Cancelled,
     ];
 
-    public function index(Request $request): Response
+    public function index(Request $request, SupplyWork $work): Response
     {
         $search = trim($request->string('q')->toString());
         $status = InquiryStatus::tryFrom($request->string('status')->toString());
@@ -42,19 +44,25 @@ class InquiryController extends Controller
             ->when($search !== '', fn (Builder $query) => $query->search($search));
 
         $rows = Paging::of($inquiries
-            ->with([...SalesInquiryPresenter::LISTED, 'projects'])
+            ->with([...SalesInquiryPresenter::LISTED, 'projects', 'statusHistory', 'jobOrder.file'])
             ->when($sort === 'oldest', fn (Builder $query) => $query->oldest()->oldest('id'), fn (Builder $query) => $query->latest()->latest('id')));
+
+        $onPreorder = $work->onPreorder()->whereKey($rows->getCollection()->pluck('id'))->pluck('id')->all();
 
         return Inertia::render('supply/inquiries', [
             'filters' => ['q' => $search, 'status' => $status?->value, 'sort' => $sort],
             'statuses' => array_map(fn (InquiryStatus $case): array => ['value' => $case->value, 'label' => $case->label()], self::STATUSES),
             'sorts' => InquiryPresenter::sorts(),
             'paging' => Paging::present($rows),
-            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => SalesInquiryPresenter::listed($inquiry)),
+            'inquiries' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => [
+                ...SalesInquiryPresenter::listed($inquiry),
+                'materials_url' => MaterialReleaseService::reached($inquiry) || in_array($inquiry->id, $onPreorder, true) ? route('supply.releases.show', $inquiry, absolute: false) : null,
+                'job_order_url' => $inquiry->jobOrder?->file === null ? null : PrivateFiles::present($inquiry->jobOrder->file)['url'],
+            ]),
         ]);
     }
 
-    public function show(Request $request, Inquiry $inquiry, InquiryHistory $history): Response
+    public function show(Request $request, Inquiry $inquiry, InquiryHistory $history, SupplyWork $work): Response
     {
         $inquiry->load('statusHistory');
         Gate::authorize('view', $inquiry);
@@ -70,11 +78,8 @@ class InquiryController extends Controller
             'history' => $history->of($inquiry),
             'histories' => InquiryHistory::KINDS,
             'supply' => [
-                'url' => match (true) {
-                    MaterialReleaseService::returnsWaiting($inquiry) => route('supply.returns.show', $inquiry, absolute: false),
-                    $reached => route('supply.releases.show', $inquiry, absolute: false),
-                    default => null,
-                },
+                // A preorder can arrive before the order gets there.
+                'url' => $reached || $work->onPreorder()->whereKey($inquiry->id)->exists() ? route('supply.releases.show', $inquiry, absolute: false) : null,
                 'reached' => $reached,
                 'progress' => $order['progress'],
                 'lines' => array_merge(...array_map(fn (array $project): array => array_map(fn (array $line): array => [

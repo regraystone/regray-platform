@@ -18,6 +18,7 @@ use App\Queries\OperationsWork;
 use App\Queries\ProjectWork;
 use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
+use App\Queries\SupplyWork;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\SalesStep;
@@ -33,13 +34,15 @@ use Illuminate\Database\Eloquent\Builder;
  * Accounting about a payment to ask for or a refund to pay, the Records
  * Coordinator about an order to check or an approval to record, the Operations Coordinator about a
  * job order to submit or update, and the Installation Coordinator about an
- * order still waiting for its installer, its materials list or a new check. Once for each.
+ * order still waiting for its installer, its materials list or a new check. Supply
+ * Operations hears about materials to release, returns to check and, with Sales,
+ * a preorder that is late. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
 
-    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations, private readonly InstallationWork $installation, private readonly ProjectWork $project) {}
+    public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations, private readonly InstallationWork $installation, private readonly ProjectWork $project, private readonly SupplyWork $supply) {}
 
     /** Run by the scheduler. Returns how many reminders were sent. */
     public function send(): int
@@ -124,7 +127,7 @@ class WaitingWorkReminder
                 ));
             });
 
-        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before) + $this->installers($before) + $this->schedules($before);
+        return $sent + $this->quotationSteps($before) + $this->moneySteps($before) + $this->orderChecks($before) + $this->answersToRecord($before) + $this->jobOrders($before) + $this->installers($before) + $this->schedules($before) + $this->supplies($before);
     }
 
     private function orderChecks(CarbonInterface $before): int
@@ -257,6 +260,66 @@ class WaitingWorkReminder
                 route('project.schedule', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:schedule:".($latest->version ?? 0),
             ));
+        }
+
+        return $sent;
+    }
+
+    /** Materials to release, returns to check, and preorders past their arrival date. */
+    private function supplies(CarbonInterface $before): int
+    {
+        $sent = 0;
+        $supply = $this->notifier->supply();
+        $release = $this->supply->toRelease()->where('status', InquiryStatus::PreparingMaterials)
+            ->whereRaw(SupplyWork::READY_AT.' <= ?', [$before])->with(MaterialReleaseService::LOAD)->get();
+
+        foreach ($release as $inquiry) {
+            // One that waits for a revision, the job order or the installer is not theirs to move.
+            if (MaterialReleaseService::blocker($inquiry) !== null) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($supply, new WorkNotice(
+                'reminder.release',
+                "{$inquiry->reference} still waits for its materials",
+                "{$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('supply.releases.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:release",
+            ));
+        }
+
+        foreach ($this->supply->returns()->with(['client', 'projects', 'refunds.payments'])->get() as $inquiry) {
+            $paid = $inquiry->refunds->flatMap->payments->whereNull('failed_at')->max('paid_at');
+
+            if ($paid === null || $paid->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($supply, new WorkNotice(
+                'reminder.returns',
+                "{$inquiry->reference} still has returns to check",
+                "{$inquiry->title()} for {$inquiry->client->full_name}. Its refund is paid.",
+                route('supply.releases.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:returns",
+            ));
+        }
+
+        $late = $this->supply->waitingPreorders()->whereDate('expected_at', '<', today())
+            ->with(['inquiryItem.product', 'inquiryItem.project.inquiry.client', 'inquiryItem.project.inquiry.staff.user'])->get();
+
+        foreach ($late as $preorder) {
+            $inquiry = $preorder->inquiryItem->project->inquiry;
+            $sales = $inquiry->assigned(Role::Sales);
+            $notice = fn (?string $url): WorkNotice => new WorkNotice(
+                'reminder.preorder',
+                "{$preorder->inquiryItem->product->name} for {$inquiry->reference} is late",
+                "It was expected {$preorder->expected_at?->format('M j, Y')}. Supply Operations records its arrival, or enters its new date.",
+                $url,
+                // A new date can be missed anew.
+                "preorder:{$preorder->id}:{$preorder->expected_at?->toDateString()}",
+            );
+            $sent += $this->notifier->remindOnce($supply, $notice(route('supply.releases.show', $inquiry, absolute: false)));
+            $sent += $sales === null ? 0 : $this->notifier->remindOnce([$sales], $notice($this->notifier->inquiryUrl($sales, $inquiry)));
         }
 
         return $sent;

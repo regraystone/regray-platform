@@ -21,6 +21,7 @@ use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
+use App\Models\StockItem;
 use App\Support\LocalTime;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -63,7 +64,8 @@ class AuditPresenter
             'schedule.sent', 'installer.dates', 'installer.change_requested', 'project.started', 'project.finished',
         ],
         'inventory' => [
-            'stock.received', 'stock.adjusted', 'stock.moved', 'stock.damaged', 'stock.returns_checked', 'supply.created', 'supply.updated',
+            'stock.received', 'stock.adjusted', 'stock.moved', 'stock.updated', 'stock.returned', 'stock.damaged', 'stock.returns_checked', 'supply.created', 'supply.updated',
+            'stone.created', 'stone.updated', 'furniture.updated', 'furniture.archived',
             'materials.released', 'materials.confirmed', 'supply.returned',
             'preorder.ordered', 'preorder.date_changed', 'preorder.arrived', 'preorder.reordered',
         ],
@@ -118,7 +120,7 @@ class AuditPresenter
         'installers' => 'Installers',
         'supplies' => 'Supplies',
         'quantity' => 'Quantity',
-        'codes' => 'Slabs',
+        'codes' => 'Numbers',
         'stock' => 'Stock',
         'available' => 'Available',
         'location' => 'Location',
@@ -227,7 +229,12 @@ class AuditPresenter
             'supply.removed' => ['Material removed', "{$old['supply']} for {$project}"],
             'materials.submitted' => ['Materials list submitted', $new['installers'] ?? null],
             'stock.received' => ["Stock added: {$log->subject?->getAttribute('name')}", collect([$new['quantity'] ?? null, $new['codes'] ?? null])->filter()->join(', ') ?: null],
-            'stock.adjusted' => ["Stock counted: {$old['stock']}", isset($new['available']) ? "{$old['available']} to {$new['available']}" : null],
+            'stock.adjusted' => ["Stock counted: {$old['stock']}", isset($new['counted']) ? "{$old['counted']} to {$new['counted']}" : (isset($new['available']) ? "{$old['available']} to {$new['available']}" : null)],
+            'stock.updated' => ["Details of {$old['stock']} changed", collect(['label', 'size', 'finish', 'photo', 'photos'])->filter(fn (string $key): bool => isset($new[$key]))->map(fn (string $key): string => isset($old[$key]) ? "{$old[$key]} to {$new[$key]}" : (str_starts_with($key, 'photo') ? 'New photos' : $new[$key]))->join(', ') ?: null],
+            'stone.created' => ["New stone added: {$new['name']}", 'Off the website until it is checked'],
+            'stone.updated', 'furniture.updated' => ["Details of {$log->subject?->getAttribute('name')} changed", $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
+            'furniture.archived' => ["{$log->subject?->getAttribute('name')} archived", null],
+            'stock.returned' => ["Taken back: {$new['stock']}", "{$new['quantity']} from ".($new['project'] ?? 'the project')],
             'stock.moved' => ["Stock moved: {$old['stock']}", ($old['location'] ?? 'No place').' to '.($new['location'] ?? 'no place')],
             'stock.damaged' => ['Stock marked damaged: '.($old['stock'] ?? $new['stock'] ?? ''), $new['replacement'] ?? ($new['quantity'] ?? null)],
             'stock.returns_checked' => ['Returns checked', 'Back to stock: '.($new['back'] ?? 'Nothing')],
@@ -392,6 +399,7 @@ class AuditPresenter
         return match (true) {
             $log->subject instanceof Installer => $log->subject->name,
             $log->subject instanceof Product => $log->subject->name,
+            $log->subject instanceof StockItem => $log->subject->title(),
             default => null,
         };
     }

@@ -9,8 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Stone or finished furniture a client is waiting for. A stone becomes stock
- * when it arrives; finished furniture goes straight to its project.
+ * Stone a client is waiting for. It becomes stock when it arrives.
  *
  * @property int $id
  * @property int $inquiry_item_id

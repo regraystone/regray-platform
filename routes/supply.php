@@ -3,6 +3,8 @@
 use App\Enums\Permission;
 use App\Http\Controllers\Supply\InquiryController;
 use App\Http\Controllers\Supply\InventoryController;
+use App\Http\Controllers\Supply\InventoryFurnitureController;
+use App\Http\Controllers\Supply\InventoryStoneController;
 use App\Http\Controllers\Supply\PreorderController;
 use App\Http\Controllers\Supply\ReleaseController;
 use App\Http\Controllers\Supply\ReturnController;
@@ -16,10 +18,9 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::middleware('can:'.Permission::MaterialsRelease->value)->group(function () {
             Route::get('releases', [ReleaseController::class, 'index'])->name('releases');
             Route::get('releases/{inquiry}', [ReleaseController::class, 'show'])->name('releases.show');
-            Route::post('releases/{inquiry}/slabs', [ReleaseController::class, 'slabs'])->name('releases.slabs');
-            Route::post('releases/{inquiry}/quantity', [ReleaseController::class, 'quantity'])->name('releases.quantity');
-            Route::post('releases/{inquiry}/supplies/{supply}', [ReleaseController::class, 'supply'])->name('releases.supply');
+            Route::post('releases/{inquiry}/release', [ReleaseController::class, 'release'])->name('releases.release');
             Route::post('releases/{inquiry}/supplies/{supply}/back', [ReleaseController::class, 'takeBack'])->name('releases.take-back');
+            Route::post('releases/{inquiry}/stone/back', [ReleaseController::class, 'takeBackStone'])->name('releases.take-back-stone');
             Route::post('releases/{inquiry}/damaged', [ReleaseController::class, 'damaged'])->name('releases.damaged');
             Route::post('releases/{inquiry}/confirm', [ReleaseController::class, 'confirm'])->name('releases.confirm');
 
@@ -32,16 +33,18 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
 
         Route::middleware('can:'.Permission::InventoryManage->value)->group(function () {
             Route::get('inventory', [InventoryController::class, 'index'])->name('inventory');
-            Route::post('inventory', [InventoryController::class, 'store'])->name('inventory.store');
+            Route::post('inventory/stones', [InventoryStoneController::class, 'store'])->name('inventory.stones.store');
+            Route::post('inventory/stones/{product}', [InventoryStoneController::class, 'update'])->name('inventory.stones.update');
+            Route::post('inventory/furniture', [InventoryFurnitureController::class, 'store'])->name('inventory.furniture.store');
+            Route::post('inventory/furniture/{stockItem}', [InventoryFurnitureController::class, 'update'])->name('inventory.furniture.update');
+            Route::post('inventory/furniture/{stockItem}/archive', [InventoryFurnitureController::class, 'archive'])->name('inventory.furniture.archive');
+            Route::post('inventory/materials', [InventoryController::class, 'material'])->name('inventory.materials.store');
             Route::post('inventory/{stockItem}/count', [InventoryController::class, 'count'])->name('inventory.count');
-            Route::post('inventory/{stockItem}/move', [InventoryController::class, 'move'])->name('inventory.move');
+            Route::post('inventory/{stockItem}/details', [InventoryStoneController::class, 'details'])->name('inventory.details');
             Route::post('inventory/{stockItem}/damaged', [InventoryController::class, 'damaged'])->name('inventory.damaged');
             Route::patch('supplies/{product}', [InventoryController::class, 'supply'])->name('supplies.update');
 
-            Route::get('preorders', [PreorderController::class, 'index'])->name('preorders');
-            Route::post('preorders/{preorder}/ordered', [PreorderController::class, 'ordered'])->name('preorders.ordered');
             Route::post('preorders/{preorder}/date', [PreorderController::class, 'date'])->name('preorders.date');
             Route::post('preorders/{preorder}/arrived', [PreorderController::class, 'arrived'])->name('preorders.arrived');
-            Route::post('preorders/{preorder}/reorder', [PreorderController::class, 'reorder'])->name('preorders.reorder');
         });
     });

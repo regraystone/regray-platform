@@ -15,7 +15,6 @@ use App\Models\ProjectSupply;
 use App\Models\QuotationItem;
 use App\Models\Refund;
 use App\Models\StockItem;
-use App\Models\StockLocation;
 use App\Models\User;
 use App\Policies\InquiryPolicy;
 use App\Support\StockLevels;
@@ -26,8 +25,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Supply Operations hands the order's materials to its projects: the stone
- * on the job order and the supplies on the installers' list, with finished
- * furniture and preorder stone waiting until they arrive. A partial release
+ * on the job order and the supplies on the installers' list, with preorder
+ * stone waiting until it arrives. A partial release
  * is allowed. When nothing is outstanding the order moves to Not started.
  */
 class MaterialReleaseService
@@ -35,7 +34,7 @@ class MaterialReleaseService
     public const array LOAD = [
         ...JobOrderService::LOAD,
         'statusHistory', 'client',
-        'projects.items.product.stone', 'projects.items.product.brand', 'projects.items.finish', 'projects.items.preorders',
+        'projects.items.product.furniture', 'projects.items.product.brand', 'projects.items.finish', 'projects.items.preorders',
         'projects.supplies.product',
     ];
 
@@ -56,8 +55,10 @@ class MaterialReleaseService
     }
 
     /**
-     * What each line of the order needs: its kind (slab, quantity or
-     * furniture), how much, and how much is held and released. Needs LOAD.
+     * What each line of the order needs: its kind, how much, and how much is
+     * held and released. A slab is a stone or a returned piece of furniture,
+     * a quantity is stone from when it was counted by its unit, and furniture
+     * is made by Regray, so nothing of it is released. Needs LOAD.
      *
      * @return Collection<int, array{item: InquiryItem, line: QuotationItem, project: InquiryProject, kind: string, need: float, reserved: float, released: float, waiting: Collection<int, Preorder>}>
      */
@@ -66,13 +67,14 @@ class MaterialReleaseService
         $lines = JobOrderService::lines($inquiry)->whereNotNull('inquiry_item_id')->keyBy('inquiry_item_id');
         $items = $inquiry->projects->flatMap(fn (InquiryProject $project) => $project->items->map(fn (InquiryItem $item): InquiryItem => $item->setRelation('project', $project)));
         $held = collect(StockLevels::forInquiryItems($items->pluck('id')->all()))->groupBy('inquiry_item_id');
+        $byUnit = StockLevels::countedByUnit($items->pluck('id')->all());
 
-        return Collection::make($items->filter(fn (InquiryItem $item): bool => $lines->has($item->id))->map(function (InquiryItem $item) use ($lines, $held): array {
+        return Collection::make($items->filter(fn (InquiryItem $item): bool => $lines->has($item->id))->map(function (InquiryItem $item) use ($lines, $held, $byUnit): array {
             $line = $lines[$item->id];
             $kind = match (true) {
-                $item->product->type === ProductType::Furniture => 'furniture',
-                StockItem::isSlabProduct($item->product) => 'slab',
-                default => 'quantity',
+                in_array($item->id, $byUnit, true) => 'quantity',
+                StockItem::isPieceProduct($item->product) => 'slab',
+                default => 'furniture',
             };
             $mine = $held->get($item->id, collect());
 
@@ -81,10 +83,10 @@ class MaterialReleaseService
                 'line' => $line,
                 'project' => $item->project,
                 'kind' => $kind,
-                'need' => $kind === 'furniture' ? (float) $line->quantity : StockService::need($item, $line),
+                'need' => $kind === 'furniture' ? (float) $line->quantity : StockService::need($item, $line, $kind === 'quantity'),
                 'reserved' => (float) $mine->sum('reserved'),
                 'released' => (float) $mine->sum('released'),
-                'waiting' => Collection::make($item->preorders->whereNull('arrived_at')->values()->all()),
+                'waiting' => Collection::make($item->product->type === ProductType::Stone ? $item->preorders->whereNull('arrived_at')->values()->all() : []),
             ];
         })->values()->all());
     }
@@ -113,11 +115,7 @@ class MaterialReleaseService
         foreach (self::lines($inquiry) as $row) {
             $name = $row['item']->product->name;
 
-            if ($row['kind'] === 'furniture') {
-                if ($row['waiting']->isNotEmpty()) {
-                    $left[] = "{$name} has not arrived";
-                }
-            } elseif ($row['need'] - $row['released'] > 0.001) {
+            if ($row['kind'] !== 'furniture' && $row['need'] - $row['released'] > 0.001) {
                 $left[] = $row['waiting']->isNotEmpty() ? "{$name} has not arrived" : "{$name} is not released";
             }
         }
@@ -139,6 +137,13 @@ class MaterialReleaseService
         return self::lines($inquiry)->contains(fn (array $row): bool => $row['waiting']->isNotEmpty());
     }
 
+    /** At material release with no preorder to wait for. An old preorder of furniture leaves an order at Sourcing. Needs LOAD. */
+    public static function isPreparing(Inquiry $inquiry): bool
+    {
+        return $inquiry->status === InquiryStatus::PreparingMaterials
+            || ($inquiry->status === InquiryStatus::Sourcing && ! self::isSourcing($inquiry));
+    }
+
     /** Why nothing can be released now, or null when it can. Needs LOAD. */
     public static function blocker(Inquiry $inquiry): ?string
     {
@@ -146,10 +151,20 @@ class MaterialReleaseService
             return "{$inquiry->reference} has not reached material release yet.";
         }
 
-        if (in_array($inquiry->status, self::STOPPED, true)) {
-            return "{$inquiry->reference} is at {$inquiry->status->label()}, so nothing can be released now.";
-        }
+        return self::stopped($inquiry) ?? self::changing($inquiry);
+    }
 
+    /** Why the order's materials cannot change at all, or null when they can. Needs statusHistory. */
+    public static function stopped(Inquiry $inquiry): ?string
+    {
+        return in_array($inquiry->status, self::STOPPED, true)
+            ? "{$inquiry->reference} is at {$inquiry->status->label()}, so nothing can be released now."
+            : null;
+    }
+
+    /** What has to settle before anything more goes out. Needs LOAD. */
+    private static function changing(Inquiry $inquiry): ?string
+    {
         if (JobOrderService::needsUpdate($inquiry)) {
             return "{$inquiry->jobOrder?->number} is being updated for {$inquiry->acceptedQuotation()?->name()}. Release once Operations updates it.";
         }
@@ -188,12 +203,36 @@ class MaterialReleaseService
             $inquiry = $this->lockOrder($inquiry);
             $left = self::outstanding($inquiry);
 
-            if ($inquiry->status !== InquiryStatus::PreparingMaterials || $left !== []) {
+            if (! self::isPreparing($inquiry) || $left !== []) {
                 throw new ActionBlocked($left === [] ? "{$inquiry->reference} is at {$inquiry->status->label()}." : implode('. ', $left).'.');
             }
 
             $this->audit->record($by, 'materials.confirmed', $inquiry, [], 'Nothing on the order is kept in the inventory.');
             $this->finishIfDone($inquiry);
+        });
+    }
+
+    /**
+     * Releases everything picked for an order at once, or nothing if one of it cannot go out.
+     *
+     * @param  list<array{item_id: int, slabs: list<int>}>  $slabs
+     * @param  list<array{item_id: int, stock_item_id: int, quantity: float}>  $quantities
+     * @param  list<int>  $supplies
+     */
+    public function release(Inquiry $inquiry, array $slabs, array $quantities, array $supplies, User $by): void
+    {
+        DB::transaction(function () use ($inquiry, $slabs, $quantities, $supplies, $by): void {
+            foreach ($slabs as $row) {
+                $this->releaseSlabs($inquiry, InquiryItem::query()->findOrFail($row['item_id']), $row['slabs'], $by);
+            }
+
+            foreach ($quantities as $row) {
+                $this->releaseQuantity($inquiry, InquiryItem::query()->findOrFail($row['item_id']), StockItem::query()->findOrFail($row['stock_item_id']), $row['quantity'], $by);
+            }
+
+            foreach ($supplies as $id) {
+                $this->releaseSupply($inquiry, ProjectSupply::query()->findOrFail($id), $by);
+            }
         });
     }
 
@@ -209,30 +248,31 @@ class MaterialReleaseService
             [$inquiry, $row] = $this->lockLine($inquiry, $item);
 
             if ($row['kind'] !== 'slab') {
-                throw new ActionBlocked("{$row['item']->product->name} is not kept per slab.");
+                throw new ActionBlocked("{$row['item']->product->name} is not kept piece by piece.");
             }
 
             $left = (int) round($row['need'] - $row['released']);
+            $noun = StockItem::noun($row['item']->product);
 
             if ($slabs === [] || count($slabs) > $left) {
-                throw new ActionBlocked($left === 0 ? "Every slab of {$row['item']->product->name} is already released." : "Pick up to {$left} ".str('slab')->plural($left).'.');
+                throw new ActionBlocked($left === 0 ? "Every {$noun} of {$row['item']->product->name} is already released." : "Pick up to {$left} ".str($noun)->plural($left).'.');
             }
 
-            $stock = StockItem::query()->with(['product', 'location'])->whereKey($slabs)->lockForUpdate()->get()->keyBy('id');
+            $stock = StockItem::query()->with('product')->whereKey($slabs)->lockForUpdate()->get()->keyBy('id');
             $held = collect(StockLevels::forInquiryItems(StockLevels::holdersOf($stock->keys()->all())));
             $mine = $held->where('inquiry_item_id', $row['item']->id)->keyBy('stock_item_id');
 
             foreach ($slabs as $id) {
                 $slab = $stock->get($id);
 
-                if ($slab === null || $slab->product_id !== $row['item']->product_id || ! $slab->isSlab()) {
-                    throw new ActionBlocked('Pick slabs of '.$row['item']->product->name.'.');
+                if ($slab === null || $slab->product_id !== $row['item']->product_id || ! $slab->isPiece()) {
+                    throw new ActionBlocked("Pick {$noun}s of {$row['item']->product->name}.");
                 }
 
                 $other = $held->where('stock_item_id', $slab->id)->where('inquiry_item_id', '!=', $row['item']->id)->where('reserved', '>', 0)->first();
 
                 if ($other !== null) {
-                    throw new ActionBlocked("{$slab->code} is held for another order.");
+                    throw new ActionBlocked("{$slab->title()} is held for another order.");
                 }
 
                 if (($mine->get($slab->id)['reserved'] ?? 0) < 1) {
@@ -246,7 +286,7 @@ class MaterialReleaseService
             $this->letGoExtra($row['item'], $row['need'], $by);
             $this->audit->record($by, 'materials.released', $inquiry, [
                 'stone' => [null, $row['item']->product->name],
-                'slabs' => [null, $stock->only($slabs)->pluck('code')->implode(', ')],
+                'slabs' => [null, $stock->only($slabs)->map(fn (StockItem $slab): string => $slab->title())->implode('; ')],
                 'project' => [null, $row['project']->name],
             ]);
             $this->finishIfDone($inquiry->refresh()->load(self::LOAD));
@@ -347,25 +387,70 @@ class MaterialReleaseService
     }
 
     /**
-     * Released stone that broke in production or delivery. A replacement is
-     * held from the inventory; with none, the rest becomes a preorder.
+     * Released stone the order needs no more, after a revision made it smaller
+     * or took it out, by inquiry item. Needs LOAD.
+     *
+     * @return array<int, float>
+     */
+    public static function extraStone(Inquiry $inquiry): array
+    {
+        $need = self::lines($inquiry)->mapWithKeys(fn (array $row): array => [$row['item']->id => $row['need']]);
+        $items = $inquiry->projects->flatMap->items->pluck('id')->all();
+
+        return collect(StockLevels::forInquiryItems($items))->groupBy('inquiry_item_id')
+            ->map(fn ($rows, int $id): float => round((float) $rows->sum('released') - ($need[$id] ?? 0), 2))
+            ->filter(fn (float $extra): bool => $extra > 0)->all();
+    }
+
+    /** Released stone the order needs no more comes back to the inventory. */
+    public function takeBackStone(Inquiry $inquiry, InquiryItem $item, StockItem $stock, float $quantity, User $by): void
+    {
+        DB::transaction(function () use ($inquiry, $item, $stock, $quantity, $by): void {
+            $inquiry = $this->lockOrder($inquiry, stoppedToo: true);
+            $extra = self::extraStone($inquiry)[$item->id] ?? 0;
+            $stock = StockItem::query()->with('product')->lockForUpdate()->findOrFail($stock->id);
+            $out = collect(StockLevels::forInquiryItems([$item->id]))->firstWhere('stock_item_id', $stock->id)['released'] ?? 0;
+            $quantity = $stock->isPiece() ? 1.0 : $quantity;
+            $most = min($extra, $out);
+
+            if ($quantity <= 0 || $quantity - $most > 0.001) {
+                throw ValidationException::withMessages(['quantity' => $most > 0 ? 'Up to '.$this->stock->amount($stock, $most).' can come back.' : 'The order still needs it.']);
+            }
+
+            $project = $inquiry->projects->firstWhere('id', $item->inquiry_project_id);
+            $this->stock->record($stock, StockMovementType::Returned, $quantity, $by, "Back from {$project?->name}. The order needs less.", $item);
+            $this->audit->record($by, 'stock.returned', $inquiry, [
+                'stock' => [null, $stock->title()],
+                'quantity' => [null, $this->stock->amount($stock, $quantity)],
+                'project' => [null, $project?->name],
+            ]);
+        });
+    }
+
+    /**
+     * Released stone or furniture that broke in production or delivery. A
+     * replacement is held from the inventory. With none, stone becomes a
+     * preorder, and Sales hears that a returned piece of furniture is gone.
      */
     public function damaged(Inquiry $inquiry, InquiryItem $item, StockItem $stock, float $quantity, string $reason, User $by, ?string $expected): void
     {
         DB::transaction(function () use ($inquiry, $item, $stock, $quantity, $reason, $by, $expected): void {
-            [$inquiry, $row] = $this->lockLine($inquiry, $item, stoppedToo: false);
+            // It broke whether or not a revision is open.
+            [$inquiry, $row] = $this->lockLine($inquiry, $item, changingToo: true);
             $stock = StockItem::query()->with('product')->lockForUpdate()->findOrFail($stock->id);
             $out = collect(StockLevels::forInquiryItems([$row['item']->id]))->firstWhere('stock_item_id', $stock->id)['released'] ?? 0;
-            $quantity = $stock->isSlab() ? 1.0 : $quantity;
+            $quantity = $stock->isPiece() ? 1.0 : $quantity;
 
             if ($quantity <= 0 || $quantity - $out > 0.001) {
-                throw new ActionBlocked("{$this->stock->label($stock)} was not released to this order.");
+                throw new ActionBlocked("{$stock->title()} was not released to this order.");
             }
 
             $this->stock->record($stock, StockMovementType::Damaged, $quantity, $by, $reason, $row['item']);
-            $missing = $this->stock->hold($row['item'], $quantity, $by, "Replaces {$this->stock->label($stock)}, which was damaged.");
+            $missing = $this->stock->hold($row['item'], $quantity, $by, "Replaces {$stock->title()}, which was damaged.");
 
-            if ($missing > 0) {
+            $isStone = $row['item']->product->type === ProductType::Stone;
+
+            if ($missing > 0 && $isStone) {
                 if ($expected === null) {
                     throw ValidationException::withMessages(['expected_at' => 'There is no replacement in stock. Enter when one arrives, so it becomes a preorder.']);
                 }
@@ -374,10 +459,16 @@ class MaterialReleaseService
             }
 
             $this->audit->record($by, 'stock.damaged', $inquiry, [
-                'stock' => [null, $this->stock->label($stock)],
+                'stock' => [null, $stock->title()],
                 'quantity' => [null, $this->stock->amount($stock, $quantity)],
-                'replacement' => [null, $missing > 0 ? 'Preorder, arrives '.CarbonImmutable::parse((string) $expected)->format('M j, Y') : 'From the inventory'],
+                'replacement' => [null, $missing > 0 && ! $isStone ? 'None in stock' : ($missing > 0 ? 'Preorder, arrives '.CarbonImmutable::parse((string) $expected)->format('M j, Y') : 'From the inventory')],
             ], $reason);
+
+            if ($missing > 0 && ! $isStone) {
+                $this->notifier->stockShort($inquiry, ["{$stock->title()} was damaged"], [$row['item']->product], wasReleased: true);
+
+                return;
+            }
 
             // Before its schedule, it waits at Sourcing. After, the Project Coordinator marks it Delayed if a date will be missed.
             if ($missing > 0 && $inquiry->status === InquiryStatus::PreparingMaterials) {
@@ -385,21 +476,6 @@ class MaterialReleaseService
             } elseif ($missing > 0 && InquiryPolicy::reachedSchedule($inquiry->loadMissing('statusHistory'))) {
                 $this->notifier->replacementOrdered($inquiry, $row['item']->product->name, CarbonImmutable::parse((string) $expected)->format('M j, Y'));
             }
-        });
-    }
-
-    /** Finished furniture ordered from its brand. */
-    public function ordered(Preorder $preorder, User $by): void
-    {
-        DB::transaction(function () use ($preorder, $by): void {
-            [$preorder, $inquiry] = $this->lockPreorder($preorder);
-
-            if ($preorder->ordered_at !== null) {
-                throw new ActionBlocked("{$preorder->inquiryItem->product->name} is already ordered.");
-            }
-
-            $preorder->update(['ordered_at' => now()]);
-            $this->audit->record($by, 'preorder.ordered', $inquiry, ['item' => [null, $this->preorderName($preorder)]]);
         });
     }
 
@@ -424,10 +500,9 @@ class MaterialReleaseService
     }
 
     /**
-     * The preorder arrived. A stone goes into the inventory, held for its
-     * order. Finished furniture, once checked, goes straight to its project.
+     * The preorder arrived. The stone goes into the inventory, held for its order.
      *
-     * @param  array{width?: string|null, length?: string|null, thickness?: string|null, location?: string|null}  $data
+     * @param  array{width?: string|null, length?: string|null, thickness?: string|null}  $data
      */
     public function arrived(Preorder $preorder, User $by, array $data): void
     {
@@ -436,33 +511,32 @@ class MaterialReleaseService
             $item = $preorder->inquiryItem;
             $product = $item->product;
 
-            if ($product->type === ProductType::Furniture && $preorder->ordered_at === null) {
-                throw new ActionBlocked("Mark {$product->name} as ordered first.");
+            if ($product->type !== ProductType::Stone) {
+                throw new ActionBlocked("{$product->name} is not a preorder. Only stone is.");
             }
 
-            if (StockItem::isSlabProduct($product)) {
+            if (StockLevels::countedByUnit([$item->id]) !== []) {
+                $line = $inquiry->acceptedQuotation()?->items->firstWhere('inquiry_item_id', $item->id);
+                $this->stock->addQuantity($product, $by, [
+                    'finish_id' => $item->finish_id,
+                    'unit' => $line?->unit,
+                    'quantity' => (string) $preorder->quantity,
+                ], $item);
+            } else {
                 foreach (['width', 'length', 'thickness'] as $field) {
                     if (blank($data[$field] ?? null)) {
                         throw ValidationException::withMessages([$field => 'Enter the size of the slabs that arrived.']);
                     }
                 }
 
-                $this->stock->addSlabs($product, $by, [
-                    'finish_id' => $item->finish_id,
-                    'width' => (string) $data['width'],
-                    'length' => (string) $data['length'],
-                    'thickness' => (string) $data['thickness'],
-                    'count' => max(1, (int) round((float) $preorder->quantity)),
-                    'location' => $data['location'] ?? null,
-                ], $item);
-            } elseif ($product->type === ProductType::Stone) {
-                $line = $inquiry->acceptedQuotation()?->items->firstWhere('inquiry_item_id', $item->id);
-                $this->stock->addQuantity($product, $by, [
-                    'finish_id' => $item->finish_id,
-                    'unit' => $line?->unit,
-                    'quantity' => (string) $preorder->quantity,
-                    'location' => $data['location'] ?? null,
-                ], $item);
+                for ($i = 0; $i < max(1, (int) round((float) $preorder->quantity)); $i++) {
+                    $this->stock->addPiece($product, $by, [
+                        'finish_id' => $item->finish?->is_advisory ? null : $item->finish_id,
+                        'width' => (string) $data['width'],
+                        'length' => (string) $data['length'],
+                        'thickness' => (string) $data['thickness'],
+                    ], $item);
+                }
             }
 
             $preorder->update(['arrived_at' => now()]);
@@ -472,31 +546,12 @@ class MaterialReleaseService
         });
     }
 
-    /** Finished furniture that arrived damaged, or was damaged later, is ordered again from its brand. */
-    public function reorder(Preorder $preorder, User $by, string $reason): void
-    {
-        DB::transaction(function () use ($preorder, $by, $reason): void {
-            [$preorder, $inquiry] = $this->lockPreorder($preorder, arrivedToo: true);
-
-            if ($preorder->inquiryItem->product->type !== ProductType::Furniture || $preorder->arrived_at === null) {
-                throw new ActionBlocked('Only finished furniture that arrived is ordered again. Damaged stone is marked on its order.');
-            }
-
-            $preorder->update(['arrived_at' => null, 'ordered_at' => null]);
-            $this->audit->record($by, 'preorder.reordered', $inquiry, ['item' => [null, $this->preorderName($preorder)]], $reason);
-
-            if ($inquiry->status === InquiryStatus::PreparingMaterials) {
-                $this->inquiries->changeStatus($inquiry, InquiryStatus::Sourcing, null, "Waiting for {$preorder->inquiryItem->product->name} to arrive again.");
-            }
-        });
-    }
-
     /**
      * Supply Operations decides what comes back from a cancelled order whose
      * refund is paid. What was cut or used stays with it. The order then
      * moves to Cancelled.
      *
-     * @param  array<int, array{inquiry_item_id: int, stock_item_id: int, back: float, damaged: float, location?: string|null}>  $stone
+     * @param  array<int, array{inquiry_item_id: int, stock_item_id: int, back: float, damaged: float}>  $stone
      * @param  array<int, float>  $supplies  What comes back of each supply, by its id.
      */
     public function confirmReturns(Inquiry $inquiry, User $by, array $stone, array $supplies, ?string $note): void
@@ -510,34 +565,30 @@ class MaterialReleaseService
             }
 
             $items = $inquiry->projects->flatMap->items->keyBy('id');
-            $out = collect(StockLevels::forInquiryItems($items->keys()->all()));
+            $out = collect(StockLevels::forInquiryItems($items->keys()->all()))->mapWithKeys(fn (array $row): array => ["{$row['inquiry_item_id']}:{$row['stock_item_id']}" => $row['released']])->all();
             $back = [];
             $damaged = [];
 
             foreach ($stone as $choice) {
-                $released = $out->where('inquiry_item_id', $choice['inquiry_item_id'])->where('stock_item_id', $choice['stock_item_id'])->first()['released'] ?? 0;
+                $key = $choice['inquiry_item_id'].':'.$choice['stock_item_id'];
+                $released = $out[$key] ?? null;
 
-                if ($choice['back'] < 0 || $choice['damaged'] < 0 || $choice['back'] + $choice['damaged'] - $released > 0.001) {
+                if ($released === null || $choice['back'] < 0 || $choice['damaged'] < 0 || $choice['back'] + $choice['damaged'] - $released > 0.001) {
                     throw new ActionBlocked('Only what was released to this order can come back.');
                 }
 
+                $out[$key] = $released - $choice['back'] - $choice['damaged'];
                 $item = $items[$choice['inquiry_item_id']];
                 $stock = StockItem::query()->with('product')->lockForUpdate()->findOrFail($choice['stock_item_id']);
 
                 if ($choice['back'] > 0) {
                     $this->stock->record($stock, StockMovementType::Returned, $choice['back'], $by, "Back from {$inquiry->reference}, which was cancelled.", $item);
-                    $to = $this->stock->location($choice['location'] ?? null);
-
-                    if ($to !== null) {
-                        $stock->update(['stock_location_id' => $to->id]);
-                    }
-
-                    $back[] = $this->stock->label($stock).($stock->isSlab() ? '' : ', '.$this->stock->amount($stock, $choice['back']));
+                    $back[] = $stock->title().($stock->isPiece() ? '' : ', '.$this->stock->amount($stock, $choice['back']));
                 }
 
                 if ($choice['damaged'] > 0) {
                     $this->stock->record($stock, StockMovementType::Damaged, $choice['damaged'], $by, "Damaged when it came back from {$inquiry->reference}.", $item);
-                    $damaged[] = $this->stock->label($stock);
+                    $damaged[] = $stock->title();
                 }
             }
 
@@ -583,20 +634,27 @@ class MaterialReleaseService
             && StockLevels::hasReleased($inquiry);
     }
 
-    /** "Crema Marfil, 4 slabs" or "Walk-in wardrobe, Faer Ambienti". */
+    /** "Crema Marfil, 4 slabs". */
     public function preorderName(Preorder $preorder): string
     {
-        $product = $preorder->inquiryItem->product;
+        $quantity = (float) $preorder->quantity;
 
-        return $product->type === ProductType::Furniture
-            ? $product->name.($product->brand === null ? '' : ", {$product->brand->name}")
-            : $product->name.', '.StockItem::number((float) $preorder->quantity).(StockItem::isSlabProduct($product) ? ' '.str('slab')->plural((int) ceil((float) $preorder->quantity)) : '');
+        return "{$preorder->inquiryItem->product->name}, {$this->number($quantity)}"
+            .(StockLevels::countedByUnit([$preorder->inquiry_item_id]) === [] ? ' '.str('slab')->plural((int) ceil($quantity)) : '');
     }
 
-    /** Once every material is released and everything arrived, the order moves to Not started. */
+    /** Once every material is released, the order moves to Not started. */
     private function finishIfDone(Inquiry $inquiry): void
     {
-        if ($inquiry->status !== InquiryStatus::PreparingMaterials || self::outstanding($inquiry) !== [] || InstallerService::needsCheck($inquiry)) {
+        if (! self::isPreparing($inquiry)) {
+            return;
+        }
+
+        if ($inquiry->status === InquiryStatus::Sourcing) {
+            $this->inquiries->changeStatus($inquiry, InquiryStatus::PreparingMaterials, null, 'It waits for no preorder now.');
+        }
+
+        if (self::outstanding($inquiry) !== [] || InstallerService::needsCheck($inquiry)) {
             return;
         }
 
@@ -611,6 +669,23 @@ class MaterialReleaseService
 
         if (self::blocker($inquiry) === null) {
             $this->finishIfDone($inquiry);
+        }
+    }
+
+    /** A revision or its job order changed the order, which may start or end the wait for a preorder, or leave nothing to release. */
+    public function orderChanged(Inquiry $inquiry): void
+    {
+        $inquiry = $inquiry->refresh()->load(self::LOAD);
+
+        if ($inquiry->status === InquiryStatus::Sourcing && ! self::isSourcing($inquiry)) {
+            $this->inquiries->changeStatus($inquiry, InquiryStatus::PreparingMaterials, null, 'It waits for no preorder now.');
+        } elseif ($inquiry->status === InquiryStatus::PreparingMaterials && self::isSourcing($inquiry)) {
+            $this->inquiries->changeStatus($inquiry, InquiryStatus::Sourcing, null, 'Waiting for '.$this->waitingNames($inquiry).' to arrive.');
+        }
+
+        // With nothing released yet, Supply Operations confirms that nothing needs it.
+        if (StockLevels::everReleased($inquiry)) {
+            $this->recheck($inquiry);
         }
     }
 
@@ -649,9 +724,9 @@ class MaterialReleaseService
     }
 
     /** @return array{Inquiry, array{item: InquiryItem, line: QuotationItem, project: InquiryProject, kind: string, need: float, reserved: float, released: float, waiting: Collection<int, Preorder>}} */
-    private function lockLine(Inquiry $inquiry, InquiryItem $item, bool $stoppedToo = false): array
+    private function lockLine(Inquiry $inquiry, InquiryItem $item, bool $changingToo = false): array
     {
-        $inquiry = $this->lockOrder($inquiry, $stoppedToo);
+        $inquiry = $this->lockOrder($inquiry, changingToo: $changingToo);
         $row = self::lines($inquiry)->first(fn (array $row): bool => $row['item']->id === $item->id);
 
         if ($row === null) {
@@ -661,10 +736,10 @@ class MaterialReleaseService
         return [$inquiry, $row];
     }
 
-    private function lockOrder(Inquiry $inquiry, bool $stoppedToo = false): Inquiry
+    private function lockOrder(Inquiry $inquiry, bool $stoppedToo = false, bool $changingToo = false): Inquiry
     {
         $inquiry = Inquiry::query()->lockForUpdate()->with(self::LOAD)->findOrFail($inquiry->id);
-        $blocker = self::blocker($inquiry);
+        $blocker = $changingToo && self::reached($inquiry) ? self::stopped($inquiry) : self::blocker($inquiry);
 
         if ($blocker !== null && ! ($stoppedToo && self::reached($inquiry))) {
             throw new ActionBlocked($blocker);
@@ -685,16 +760,16 @@ class MaterialReleaseService
     }
 
     /** @return array{Preorder, Inquiry} */
-    private function lockPreorder(Preorder $preorder, bool $arrivedToo = false): array
+    private function lockPreorder(Preorder $preorder): array
     {
-        $preorder = Preorder::query()->with(['inquiryItem.product.stone', 'inquiryItem.product.brand', 'inquiryItem.project'])->lockForUpdate()->findOrFail($preorder->id);
+        $preorder = Preorder::query()->with(['inquiryItem.product', 'inquiryItem.finish', 'inquiryItem.project'])->lockForUpdate()->findOrFail($preorder->id);
         $inquiry = Inquiry::query()->lockForUpdate()->with([...self::LOAD, 'staff.user'])->findOrFail($preorder->inquiryItem->project->inquiry_id);
 
         if (in_array($inquiry->status, [InquiryStatus::Cancelled, InquiryStatus::ForRefund, InquiryStatus::Completed], true)) {
             throw new ActionBlocked("{$inquiry->reference} is at {$inquiry->status->label()}, so its preorders cannot change now.");
         }
 
-        if (! $arrivedToo && $preorder->arrived_at !== null) {
+        if ($preorder->arrived_at !== null) {
             throw new ActionBlocked("{$preorder->inquiryItem->product->name} already arrived.");
         }
 
@@ -710,11 +785,5 @@ class MaterialReleaseService
     private function number(float $value): string
     {
         return StockItem::number($value);
-    }
-
-    /** @return list<string> */
-    public static function locations(): array
-    {
-        return array_values(StockLocation::query()->orderBy('name')->pluck('name')->map(fn ($name): string => (string) $name)->all());
     }
 }

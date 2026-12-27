@@ -13,6 +13,7 @@ use App\Models\Quotation;
 use App\Models\QuotationResponse;
 use App\Models\ScheduleResponse;
 use App\Models\SiteVisitResponse;
+use App\Models\StockItemPhoto;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -69,6 +70,10 @@ class FilePolicy
 
         if ($paidFor !== null) {
             return $user->can('view', $paidFor);
+        }
+
+        if (StockItemPhoto::query()->where('file_id', $file->id)->exists()) {
+            return $user->can(Permission::InventoryManage->value);
         }
 
         $message = Message::query()->whereHas('files', $has)->with('conversation')->first();

@@ -2,13 +2,31 @@ import { ChevronDown, Plus, X } from 'lucide-react';
 import { ProjectPhoto } from '@/components/staff/project-photo';
 import { Select } from '@/components/staff/select';
 import { FieldError, inputClass, StaffButton } from '@/components/staff/ui';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { amountOf, pesos } from '@/lib/quotation-totals';
 import { cn } from '@/lib/utils';
 import type { Option } from '@/types/marketing';
-import type { QuotationDetail, QuotationLine } from '@/types/quotation';
+import type {
+    QuotationDetail,
+    QuotationItemChoice,
+    QuotationLine,
+} from '@/types/quotation';
 
 /** A line of the quotation, with its place in the whole list. */
 export type PlacedLine = { line: QuotationLine & { key: string }; at: number };
+
+/** Whether a line can be a preorder. Only one linked to an item that cannot is refused. */
+export const canPreorder = (
+    items: QuotationItemChoice[],
+    line: Pick<QuotationLine, 'inquiry_item_id'>,
+) =>
+    items.find((item) => item.id === line.inquiry_item_id)?.can_preorder !==
+    false;
 
 /** The priced items of one project. */
 export function QuotationProject({
@@ -25,9 +43,20 @@ export function QuotationProject({
     units: Option[];
     errors: Record<string, string | undefined>;
     onChange: (key: string, changes: Partial<QuotationLine>) => void;
-    onAdd: () => void;
+    /** With an item the client asked for, or an empty line. */
+    onAdd: (item?: QuotationItemChoice) => void;
     onRemove: (key: string) => void;
 }) {
+    const missing = project.items.filter(
+        (item) => !lines.some(({ line }) => line.inquiry_item_id === item.id),
+    );
+    const addContent = (
+        <>
+            <Plus aria-hidden={true} className="size-4" />
+            Add item
+            <span className="sr-only"> to {project.name}</span>
+        </>
+    );
     const subtotal = lines.reduce((sum, { line }) => sum + amountOf(line), 0);
 
     return (
@@ -65,6 +94,7 @@ export function QuotationProject({
                             key={line.key}
                             line={line}
                             units={units}
+                            canPreorder={canPreorder(project.items, line)}
                             error={(name) => errors[`items.${at}.${name}`]}
                             onChange={(changes) => onChange(line.key, changes)}
                             onRemove={() => onRemove(line.key)}
@@ -72,16 +102,53 @@ export function QuotationProject({
                     ))}
                 </ul>
                 <div className="flex items-center justify-between gap-4 border-t border-neutral-200 px-4 py-3 lg:px-5">
-                    <StaffButton
-                        variant="outline"
-                        size="small"
-                        onClick={onAdd}
-                        className="max-lg:min-h-11"
-                    >
-                        <Plus aria-hidden={true} className="size-4" />
-                        Add item
-                        <span className="sr-only"> to {project.name}</span>
-                    </StaffButton>
+                    {missing.length === 0 ? (
+                        <StaffButton
+                            variant="outline"
+                            size="small"
+                            onClick={() => onAdd()}
+                            className="max-lg:min-h-11"
+                        >
+                            {addContent}
+                        </StaffButton>
+                    ) : (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <StaffButton
+                                    variant="outline"
+                                    size="small"
+                                    className="max-lg:min-h-11"
+                                >
+                                    {addContent}
+                                </StaffButton>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="start"
+                                className="max-w-80 min-w-44 border-neutral-200 bg-white text-neutral-950 scheme-light [&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:cursor-pointer [&_[role=menuitem]]:px-3"
+                            >
+                                {missing.map((item) => (
+                                    <DropdownMenuItem
+                                        key={item.id}
+                                        onSelect={() => onAdd(item)}
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block font-semibold break-words">
+                                                {item.name}
+                                            </span>
+                                            {item.details && (
+                                                <span className="block text-[13px] break-words text-quiet">
+                                                    {item.details}
+                                                </span>
+                                            )}
+                                        </span>
+                                    </DropdownMenuItem>
+                                ))}
+                                <DropdownMenuItem onSelect={() => onAdd()}>
+                                    Another item
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                     <p className="font-semibold">
                         <span className="mr-4 max-lg:sr-only">Subtotal</span>
                         {pesos(subtotal)}
@@ -95,12 +162,14 @@ export function QuotationProject({
 function Line({
     line,
     units,
+    canPreorder: mayPreorder,
     error,
     onChange,
     onRemove,
 }: {
     line: QuotationLine & { key: string };
     units: Option[];
+    canPreorder: boolean;
     error: (name: string) => string | undefined;
     onChange: (changes: Partial<QuotationLine>) => void;
     onRemove: () => void;
@@ -108,7 +177,15 @@ function Line({
     const label = line.name || 'the item';
     const messages = [
         ...new Set(
-            ['name', 'details', 'quantity', 'unit', 'unit_price', 'expected_on']
+            [
+                'name',
+                'details',
+                'quantity',
+                'unit',
+                'unit_price',
+                'is_preorder',
+                'expected_on',
+            ]
                 .map(error)
                 .filter(Boolean),
         ),
@@ -208,18 +285,21 @@ function Line({
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] max-lg:min-h-11">
-                    <input
-                        type="checkbox"
-                        checked={line.is_preorder}
-                        onChange={(event) =>
-                            onChange({ is_preorder: event.target.checked })
-                        }
-                        className="size-[18px] accent-neutral-900"
-                    />
-                    Preorder
-                </label>
-                {line.is_preorder && (
+                {mayPreorder && (
+                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] max-lg:min-h-11">
+                        <input
+                            type="checkbox"
+                            checked={line.is_preorder}
+                            onChange={(event) =>
+                                onChange({ is_preorder: event.target.checked })
+                            }
+                            aria-invalid={!!error('is_preorder')}
+                            className="size-[18px] accent-neutral-900"
+                        />
+                        Preorder
+                    </label>
+                )}
+                {mayPreorder && line.is_preorder && (
                     <label className="flex items-center gap-2 text-[13px]">
                         Expected on
                         <input

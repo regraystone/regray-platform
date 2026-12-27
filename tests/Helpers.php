@@ -10,6 +10,7 @@ use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
 use App\Models\Client;
 use App\Models\ClientContact;
+use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\Lead;
 use App\Models\Payment;
@@ -28,6 +29,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\ServiceSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role as RoleModel;
 
 /** A staff account with a role, and the roles themselves the first time. A role that needs two-factor has it on. */
@@ -209,4 +211,10 @@ function inboxChats(User $user, array $query = []): array
     $groups = test()->actingAs($user)->get(route('staff.inbox', $query))->assertOk()->inertiaProps('groups');
 
     return collect($groups)->flatten(1)->pluck('id')->all();
+}
+
+/** The Supply Operations demo data puts copies of its photos on the real public disk. */
+function clearStockPhotos(): void
+{
+    Storage::disk('public')->delete(File::query()->where('disk', 'public')->where('path', 'like', 'stock/%')->pluck('path')->all());
 }

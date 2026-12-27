@@ -4,7 +4,10 @@ import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/staff/confirm-dialog';
 import { Details } from '@/components/staff/details';
 import { PaymentSchedule } from '@/components/staff/payment-schedule';
-import { QuotationProject } from '@/components/staff/quotation-project';
+import {
+    canPreorder,
+    QuotationProject,
+} from '@/components/staff/quotation-project';
 import {
     ActionBar,
     Field,
@@ -72,11 +75,16 @@ export function QuotationForm({
         steps: data.payment_steps,
     });
 
+    const asked = quotation.projects.flatMap((project) => project.items);
+
     form.transform((values) => ({
         ...values,
         submit: submitting.current,
         items: values.items.map(
-            ({ key: _key, was: _was, project_name: _name, ...item }) => item,
+            ({ key: _key, was: _was, project_name: _name, ...item }) =>
+                canPreorder(asked, item)
+                    ? item
+                    : { ...item, is_preorder: false, expected_on: '' },
         ),
     }));
 
@@ -225,16 +233,17 @@ export function QuotationForm({
                                     units={quotation.units}
                                     errors={errors}
                                     onChange={changeLine}
-                                    onAdd={() =>
+                                    onAdd={(item) =>
                                         setData('items', [
                                             ...data.items,
                                             {
                                                 key: newKey(),
                                                 inquiry_project_id: project.id,
-                                                inquiry_item_id: null,
+                                                inquiry_item_id:
+                                                    item?.id ?? null,
                                                 project_name: project.name,
-                                                name: '',
-                                                details: '',
+                                                name: item?.name ?? '',
+                                                details: item?.details ?? '',
                                                 unit: 'pc',
                                                 quantity: '1',
                                                 unit_price: '',

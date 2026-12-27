@@ -3,6 +3,7 @@ import {
     Check,
     FileText,
     MessageCircleMore,
+    Package,
     PenLine,
     RefreshCw,
     Stamp,
@@ -19,6 +20,7 @@ export const historyIcons: Record<string, typeof Check> = {
     inquiry: PenLine,
     file: FileText,
     chat: MessageCircleMore,
+    inventory: Package,
 };
 
 /** What an edit changed, from what to what. */

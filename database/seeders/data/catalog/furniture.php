@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Furniture, kept from Regray. Made by Regray from stone, so none is finished (bought ready-made). The first image is the cover. `specs` are the details its page lists.
+ * Furniture, kept from Regray. Made by Regray from stone, so none is finished (a returned piece, ready to sell again). The first image is the cover. `specs` are the details its page lists.
  */
 
 return [

@@ -6,8 +6,8 @@ This system takes a stone project from first inquiry to completed installation, 
 
 ## Scope
 
-- **Included:** leads, chat, showroom booking, saved products and addresses, inquiries for stone and furniture, preorders for stone and finished furniture, quotations, payments, refunds, job orders, inventory, installers, scheduling, loyalty points, AI drafts and analytics, email notifications, the audit log, the public website with its terms and policies, and moving the data over from Regray
-- **Not in the first version:** after-sales, including Regray’s backlog and back jobs, refunds for preorders cancelled after payment, and a login for installers
+- **Included:** leads, chat, showroom booking, saved products and addresses, inquiries for stone and furniture, preorders for stone, quotations, payments, refunds, job orders, inventory, installers, scheduling, loyalty points, AI drafts and analytics, email notifications, the audit log, the public website with its terms and policies, and moving the data over from Regray
+- **Not in the first version:** after-sales, including Regray’s backlog and back jobs, refunds for preorders cancelled after payment, custom slab sizes, and a login for installers
 
 ## End-to-end flow
 
@@ -34,7 +34,7 @@ The "sales accounting manager" is named **Records Coordinator** here. This role 
 | Records Coordinator      | Checks the quotation and payments, adds a note for operations if needed, approves the order, records approvals a client gives outside the app                                        | Operations Coordinator                                              |
 | Operations Coordinator   | Creates and uploads the job order                                                                                                                                                    | Installation Coordinator                                            |
 | Installation Coordinator | Manages the installer list, checks installer schedules, assigns one installer to the inquiry, lists the materials they need                                                          | Supply Operations                                                   |
-| Supply Operations        | Manages inventory and preorders, releases the project's materials                                                                                                                    | Project Coordinator                                                 |
+| Supply Operations        | Manages the inventory, records preorders that arrive, releases the project's materials                                                                                               | Project Coordinator                                                 |
 | Project Coordinator      | Schedules the delivery and target dates, updates project progress to completion                                                                                                      | Accounting                                                          |
 | Administrator            | Has full control: can open, change and approve everything. Also manages staff accounts, roles, catalog, holidays and settings, moves claimed leads, links client records to accounts | None                                                                |
 
@@ -133,7 +133,7 @@ These are carried over from Regray as they are. A stone-row question is answered
 
 - Every service with stones offers **Backlit?** for a stone whose type can be backlit.
 - An application is asked under Slab Supply and Installation or Installation Only, never offered as a service of its own. Its questions and stone types are asked in place of the service’s, and each stone row still asks what the service asks.
-- The furniture services do not ask residential or commercial. They have a lead time of 5 days, and this delivery line: “Ready-made pieces are delivered within 5 to 7 days. Custom designs take longer; we will confirm the timeline in your quotation.”
+- The furniture services do not ask residential or commercial. They have a lead time of 5 days, and this delivery line: “Pieces that are ready are delivered within 5 to 7 days. Custom designs take longer; we will confirm the timeline in your quotation.”
 - Every question listed is required unless marked optional.
 
 #### The questions and their answers
@@ -167,15 +167,15 @@ An item becomes a preorder when the stone is not available in the quantity reque
 There are two kinds of furniture:
 
 - **Made by Regray:** made for the project from stone. It is never a preorder itself, but its stone can be.
-- **Finished:** bought ready-made from a brand. It is always a preorder, because Regray keeps none in stock.
+- **Returned:** a finished piece that came back from an order and can be sold again. It is sold from stock and is never a preorder. Regray does not buy ready-made furniture to resell.
 
 How a preorder works:
 
-1. The form shows the availability of each stone and offers **Preorder** when stock is short. Finished furniture always shows **Preorder**.
+1. The form shows the availability of each stone and marks it **Available to order** when stock is short. Staff call this a preorder.
 2. One inquiry can mix in-stock and preorder items.
 3. Sales confirms the expected arrival and price in the quotation.
-4. The inquiry waits at material release until the item arrives. If the arrival date changes, Supply Operations enters the new date and the reason, and the system notifies Sales and the client.
-5. When a stone arrives, Supply Operations adds it to the inventory, reserved for that inquiry. It is then released like any other stock. When finished furniture arrives, Supply Operations checks it and marks it as arrived. It goes straight to its project and never enters the inventory.
+4. The inquiry waits at material release until the item arrives. Ordering the item from its supplier happens outside the system, and nothing about that order is entered here. If the arrival date changes, Supply Operations enters the new date and the reason, and the system notifies Sales and the client.
+5. When the item arrives, Supply Operations records it on the order in Material release. There is no separate page for preorders. When a stone arrives, Supply Operations adds it to the inventory, reserved for that inquiry. It is then released like any other stock.
 
 ### Clients without an account
 
@@ -201,7 +201,7 @@ Marketing decides this for each inquiry. A client keeps one lead and one lead ow
 - Sales and the client negotiate there. The draftsman chats with the client there, and answers drawing, measurement and technical questions. They attach nothing to the quotation and approve nothing.
 - The owner can read every group chat. The lead owner can read the chats of their own leads.
 - Messages support text, images, files and read receipts.
-- Staff join the chat when their part of the inquiry starts, and can send messages. The Accounting user who sends the first billing statement joins then. After the initial payment, the Records Coordinator who approves the order check joins. The Operations Coordinator who saves or submits the job order joins then. The Installation Coordinator who assigns the installer or submits the materials list joins then. Later roles join the same way, when their own step starts. The system posts who joined.
+- Staff join the chat when their part of the inquiry starts, and can send messages. The Accounting user who sends the first billing statement joins then. After the initial payment, the Records Coordinator who approves the order check joins. The Operations Coordinator who saves or submits the job order joins then. The Installation Coordinator who assigns the installer or submits the materials list joins then. The Project Coordinator joins the same way, when their own step starts. Supply Operations never joins, because releasing materials needs nothing from the client. They message their team in the staff chat instead. The system posts who joined.
 - The system posts cards for site visits, quotations, billing statements, payment reminders, receipts, schedules and status changes.
 - A card never shows a quotation the owner has not approved.
 - A client with no account has no group chat. Sales logs the negotiation as notes on the inquiry.
@@ -262,7 +262,7 @@ _Diagram: Only an approved quotation crosses to the client (quotation approval �
 - While a revision waits for the owner, the client still sees the last approved version.
 - The client can approve only the latest approved version.
 - The client approves with a button in the quotation. The system stores who approved, when and which revision.
-- The system checks the stock again when the client approves. If a stone is no longer available, the approval stops and Sales sends a revision with that item as a preorder.
+- The system checks the stock again when the client approves. If a stone is no longer available, the approval stops and Sales sends a revision with that item as a preorder. If a returned piece of furniture is no longer available, the approval stops too and Sales is told, but it cannot become a preorder.
 - Until they approve, the client can cancel the inquiry themselves. A client with no account cannot sign in, so Sales cancels for them, with a reason, at any time before payment. A quotation waiting for the owner is withdrawn first.
 - For a client with no account, the Records Coordinator records the approval and attaches the signed quotation.
 - After client approval, the quotation and the inquiry are locked.
@@ -293,7 +293,7 @@ Only Sales can open a revision after that, and only when something must be corre
 1. Sales gives the reason for the revision. Work on the affected items waits.
 2. The owner approves the revision, then the client.
 3. The system compares the new total with what the client has already paid, and the difference is handled as shown below.
-4. Supply Operations and the Operations Coordinator update the reserved stock and the job order if they already exist. If the job order is still a draft and the revision changed what to prepare, the system takes its file off, so an old file cannot be submitted, and tells the Operations Coordinator what changed.
+4. The system updates the reserved stock, and the quantity and arrival date of a preorder that has not arrived. Stone that already arrived for the order stays held for it. The Operations Coordinator updates the job order if it already exists, and Supply Operations is told once it is updated, if the order reached them. If the job order is still a draft and the revision changed what to prepare, the system takes its file off, so an old file cannot be submitted, and tells the Operations Coordinator what changed.
 
 A paid inquiry keeps its current status while the revision is being approved. The earlier approved version stays in force until then.
 
@@ -402,17 +402,17 @@ Delivery-only and pickup orders need no installer, so they go from For job order
 ### Material release (Supply Operations)
 
 1. Reviews the job order and the materials list from the installer.
-2. Picks the stock for each stone and supply. Orders finished furniture from its brand, and updates the arrival date if it differs from the one in the quotation. For a preorder stone, adds it to the inventory when it arrives. The inquiry shows **Sourcing** until every preorder item arrives. If a supply is short, Supply Operations buys it and adds it to the inventory first.
-3. Releases the reserved stone and the supplies to the project. The system deducts the stock and records who released what and when.
-4. When every stone and supply is released and all finished furniture has arrived, the inquiry moves to **Not started** and the Project Coordinator is notified.
+2. Picks the stock for each stone, returned piece of furniture and supply. Preorder stones are ordered outside the system. Supply Operations records them here when they arrive, and updates the arrival date if it differs from the one in the quotation. A stone that arrives is added to the inventory, held for its order. The inquiry shows **Sourcing** until every preorder item arrives. If a supply is short, Supply Operations buys it and adds it to the inventory first.
+3. Releases the reserved stone and furniture, and the supplies, to the project. The system deducts the stock and records who released what and when.
+4. When every stone, returned piece of furniture and supply is released, the inquiry moves to **Not started** and the Project Coordinator is notified.
 
 A partial release is allowed. The inquiry stays at this step until nothing is outstanding.
 
-If the installer needs more supplies after that, or different ones, the Installation Coordinator changes the materials list with a reason. Supply Operations releases what was added and returns what was removed to the inventory. The inquiry’s status does not change.
+If the installer needs more supplies after that, or different ones, the Installation Coordinator changes the materials list with a reason. Supply Operations releases what was added and returns what was removed to the inventory. Released stone that a revision no longer needs is taken back the same way. The inquiry’s status does not change.
 
 Released does not mean the stone has left the warehouse. It means the stock now belongs to the project and can be cut, built into furniture or delivered as it is, depending on what the project needs.
 
-If a stone breaks during production or delivery, Supply Operations marks it damaged and releases a replacement. If there is none, the item becomes a preorder and the Project Coordinator marks the inquiry **Delayed**. Finished furniture that arrives damaged, or is damaged later, is ordered again from the brand, and the inquiry is marked Delayed the same way.
+If a stone breaks during production or delivery, Supply Operations marks it damaged and releases a replacement. If there is none, the item becomes a preorder and the Project Coordinator marks the inquiry **Delayed**. Damage can be recorded while a revision is still being decided. A returned piece of furniture that is damaged cannot be ordered again, so it never becomes a preorder.
 
 ### Schedule and progress (Project Coordinator)
 
@@ -445,8 +445,16 @@ A client can cancel the inquiry themselves until they approve the quotation. Bet
 2. Sales proposes the refund amount, based on how far the work has gone: materials bought or cut, and delivery or installation already done.
 3. The owner approves or declines the amount. If declined, the inquiry returns to the status it had before.
 4. Accounting pays the refund and attaches the proof. Online payments go back to the same card or e-wallet through PayMongo. Other payments are refunded by bank transfer, check or cash. A cash refund needs a receipt the client signs, attached as the proof.
-5. Supply Operations decides which stock goes back to the inventory. Materials already cut or used cannot be returned.
+5. Supply Operations decides which stock goes back to the inventory. Materials already cut or used cannot be returned. A finished piece of furniture that comes back and can be sold again is added to the inventory as returned furniture.
 6. The inquiry moves to **Cancelled**, its installer is freed and the points it earned are removed.
+
+### To be added later: custom slab sizes
+
+For now, orders are only for the slab sizes in the system. A custom size, or a stone cut to a client’s own size, is not supported in stock. This needs to be added later:
+
+- How a custom size is matched to a slab, and what happens to the piece that is left over
+- How many slabs a line needs when Sales prices it by area. Until then, the system uses the number of pieces on the inquiry, also when a revision changes the area. A line priced by piece uses its own quantity.
+- How Sales changes the size of a stone after the client approves
 
 ### To be added later: refunds for preorders
 
@@ -454,7 +462,7 @@ The first version has no rule for a client who cancels a preorder after paying. 
 
 - How much the client gets back
 - What happens when the supplier keeps part of the payment
-- What happens to the stone or finished furniture if it still arrives
+- What happens to the stone if it still arrives
 
 ## Showroom booking
 
@@ -541,7 +549,7 @@ The status covers every project in the inquiry. It moves forward when the last p
 | For job order        | System                       | The Records Coordinator approves the order                                                                        | Order confirmed          |
 | Assigning installers | System                       | The job order is uploaded and the order needs installation                                                        | Order confirmed          |
 | Preparing materials  | System                       | An installer is assigned and their materials list is submitted, or no installer is needed                         | Preparing materials      |
-| Sourcing             | System                       | The order has a preorder stone or finished furniture that has not arrived yet                                     | Sourcing                 |
+| Sourcing             | System                       | The order has a preorder stone that has not arrived yet                                                           | Sourcing                 |
 | Not started          | System                       | All materials are released. Waiting for the client to approve the schedule                                        | Not started              |
 | Production           | Project Coordinator          | The client has approved the schedule, and the stone is being cut, finished or built into furniture                | Production               |
 | For delivery         | Project Coordinator          | The order is ready and waiting for its delivery or pickup date                                                    | For delivery             |
@@ -595,7 +603,7 @@ Anyone can browse the website without signing in. It carries over Regray’s cur
 
 - A visitor signs in or registers to chat, send an inquiry, preorder, book a visit or save a product.
 - Signed-in clients can save products into folders and keep their addresses for the next inquiry.
-- Stone pages show whether the stone is in stock or available as a preorder. Finished furniture shows as a preorder. Furniture made by Regray shows no stock label. Prices are not shown, because they come with the quotation.
+- Stone pages show whether the stone is in stock or **Available to order**, which staff call a preorder. Returned furniture is never offered as a preorder. Furniture made by Regray shows no stock label. Prices are not shown, because they come with the quotation.
 - The Administrator manages the brands, products, services and finished projects that appear on the website.
 
 ### Catalog administration
@@ -681,10 +689,11 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 **Changes from Regray:**
 
 - **Price list** is a new page. A product price is set for a product size row and a unit, and a service price for a service and a unit, each from an effective date. A new price adds a row, so quotations keep the price they were made with. The AI quotation draft reads it.
-- **Furniture** has a **Finished** switch for a piece bought ready-made from a brand. Finished furniture is always a preorder and needs no stones.
+- **Returned furniture** is not added on these pages. Supply Operations adds it on the Inventory page. It needs no stones.
 - Each stone size row has a **low-stock level**, which sends the low-stock alert to Supply Operations.
 - The website’s stock label comes from the inventory, not from these pages.
 - **Supplies** are not on these pages. Supply Operations adds them on the Inventory page.
+- A new stone can also be added by Supply Operations on the Inventory page. It stays off the website and the inquiry form until the Administrator checks it.
 - Regray’s brands, products, services and showcases permissions become the one `catalog.manage` permission.
 
 ### Saved items and folders
@@ -695,7 +704,7 @@ Clients save the stones and furniture they like and sort them into folders, the 
 2. A **Save to** list opens with their folders. They pick one or more, or create a new folder.
 3. The Saved page shows every saved product, and every folder with its name, count and a cover made from its latest photos.
 4. Inside a folder, the client can take a product out, rename the folder or delete it.
-5. **Request a quote** on a folder opens a new inquiry already filled in. Each piece of furniture becomes its own project, with the stones that fit it. Finished furniture needs no stones. If the folder has more than five pieces of furniture, the client picks which five to include.
+5. **Request a quote** on a folder opens a new inquiry already filled in. Each piece of furniture becomes its own project, with the stones that fit it. Returned furniture needs no stones. If the folder has more than five pieces of furniture, the client picks which five to include.
 
 - A product can be in several folders. Tapping the heart again removes it from all of them.
 - Deleting a folder keeps its products saved.
@@ -793,16 +802,31 @@ Regray Stone & Furnitures Corp is responsible for the personal data, under the D
 
 ### Inventory
 
-- The inventory holds only stone and installation supplies. Furniture is not in it. Regray makes it from the released stone, or buys it finished for one order.
-- Natural stone is tracked per slab, with its size, thickness, finish, location and photo. Other stone is tracked by quantity.
-- Installation supplies, such as adhesive, grout, cement and tools, are tracked by quantity too. Supply Operations adds them. They never appear on the website or in a quotation.
+- One table holds stones, returned furniture and installation supplies, and can show all of them or one kind. There is one warehouse, so no location is kept.
+- No two stones have the same pattern, so every stone is added one at a time, with its own label, number, photos and history. The label starts as the stone’s name and the next number, such as Calacatta II, and can be changed. Supply Operations can correct a stone’s details later.
+- A stone is either already finished, with its finish, or not finished yet. One that is not finished yet can fill an order for any finish.
+- Stones of the same kind, size, thickness and finish show as one row with their count. Opening the row shows each stone.
+- Furniture in the inventory is only pieces returned from an order that can be sold again. Each has its own photos, size and condition, and is reserved, released, returned and marked damaged like a stone. Regray never buys or reorders ready-made furniture. Furniture made by Regray is built from the released stone and is not stocked.
+- Stones and returned furniture have 1 to 12 photos, one of them the main photo.
+- A new kind of stone, or a returned piece of furniture, added by Supply Operations stays off the website and the inquiry form until the Administrator checks it. Supply Operations can edit it until then, and can keep adding stones of that kind.
+- An order is matched to stones of the same kind, finish and thickness that are at least the size asked for, either way round. If no size was asked for, any size fits. The system picks a stone with the exact finish first, then the smallest that fits, then the oldest.
+- Installation supplies, such as adhesive, grout, cement and tools, are tracked by quantity and have no photos. Supply Operations adds them. They never appear on the website or in a quotation.
 - Stock states are available, reserved, released and damaged.
 - Reserved means held for a paid inquiry. Released means handed to one of its projects for cutting, building, delivery or installation. Supplies are released without being reserved first.
-- Every change is a movement with a reason: received, reserved, released, returned, adjusted or damaged.
+- Every change is kept with its reason: received, reserved, released, returned, adjusted or damaged. It shows in the history of the stone, piece or supply, together with edits to its details. There is no separate page for these changes.
+- A count covers everything in the warehouse: what is available and what is held for orders. If a held stone is missing or damaged, the system holds another one that fits the order. If there is none, Sales and Supply Operations are told.
+- When an order is completed or cancelled, stone and furniture still held for it become available again.
 - Tools and unused supplies go back to the inventory as returned.
-- Stock can never go below zero, and the same slab cannot be released to two projects.
+- Stock can never go below zero, and the same stone or piece of furniture cannot be released to two projects.
 - Low-stock alerts go to Supply Operations.
-- Preorders show the stone or finished furniture, the quantity, the expected arrival and the inquiry waiting for it. A preorder stone becomes stock only when it arrives. Finished furniture never becomes stock.
+- Preorders have no page of their own. The order in Material release shows the stone, the quantity and the expected arrival, and its arrival is recorded there. A preorder stone becomes stock only when it arrives.
+
+Coming next, decided but not built yet:
+
+- Clients will choose the exact piece, such as Calacatta II, on the brand page, the stone page and in the inquiry. On the brand page, each available piece will be its own card.
+- Clients will see only available pieces. A stone that is reserved, sold or damaged will be hidden from the website and the inquiry, because each one is unique.
+- A stone with no available pieces will still show as the general stone, marked **Available to order**. A client can ask for it without choosing a piece.
+- The Administrator will have a page for checking new stones and returned furniture. Until it is built, they stay off the website.
 
 ### Scheduling
 
@@ -864,60 +888,60 @@ The tiers and rates are the same as in Regray. Once a client has at least 1,000 
 
 Permissions are granted to roles with Spatie, never to a user directly. Code checks the permission, so a role can be renamed without changing code.
 
-| Action                                                                                                                   | Permission                  | Roles                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Claim a lead                                                                                                             | `leads.claim`               | Marketing                                                                                                     |
-| Move a claimed lead to another Marketing user                                                                            | `leads.reassign`            | Administrator                                                                                                 |
-| Link a client record to a new account                                                                                    | `clients.link`              | Administrator                                                                                                 |
-| Record a client who has no account                                                                                       | `clients.create`            | Marketing                                                                                                     |
-| Add notes to a lead, and mark it qualified or lost                                                                       | `leads.update`              | Marketing                                                                                                     |
-| Open every inquiry                                                                                                       | `inquiries.view-all`        | Owner                                                                                                         |
-| Create an inquiry                                                                                                        | `inquiries.create`          | Client, Marketing                                                                                             |
-| Save products and manage folders                                                                                         | `saved.manage`              | Client                                                                                                        |
-| Manage saved addresses                                                                                                   | `addresses.manage`          | Client                                                                                                        |
-| Assign sales and draftsman, and create the group chat                                                                    | `inquiries.assign-staff`    | Marketing                                                                                                     |
-| Replace the assigned sales person or draftsman                                                                           | `inquiries.replace-staff`   | Administrator                                                                                                 |
-| Edit inquiry details until the client approves the quotation                                                             | `inquiries.edit`            | Client, Marketing, Sales                                                                                      |
-| Cancel an unpaid inquiry                                                                                                 | `inquiries.cancel`          | Client until they approve the quotation, Sales after that, and Sales at any time for a client with no account |
-| Update the status during negotiation, including On hold                                                                  | `inquiries.status.sales`    | Sales                                                                                                         |
-| Log the negotiation as notes for a client with no account                                                                | `inquiries.add-notes`       | Sales                                                                                                         |
-| Create, submit, revise or withdraw a quotation                                                                           | `quotations.submit`         | Sales                                                                                                         |
-| Approve or return a quotation                                                                                            | `quotations.decide`         | Owner, or their named backup                                                                                  |
-| Name a backup approver                                                                                                   | `approvals.name-backup`     | Administrator                                                                                                 |
-| Accept, decline or ask to revise a quotation                                                                             | `quotations.respond`        | Client                                                                                                        |
-| Send billing statements, record payments with their invoices, pay approved refunds                                       | `payments.manage`           | Accounting                                                                                                    |
-| Pay online                                                                                                               | `payments.pay`              | Client                                                                                                        |
-| Request a refund for a client and propose the amount                                                                     | `refunds.request`           | Sales                                                                                                         |
-| Approve or decline a refund                                                                                              | `refunds.decide`            | Owner, or their named backup                                                                                  |
-| Verify an order and add a note                                                                                           | `orders.verify`             | Records Coordinator                                                                                           |
-| Record a quotation, site visit or schedule approval a client gave outside the app                                        | `approvals.record`          | Records Coordinator                                                                                           |
-| Create a job order, and update it after a revision                                                                       | `job-orders.create`         | Operations Coordinator                                                                                        |
-| Manage the installer list and see installer schedules                                                                    | `installers.manage`         | Installation Coordinator                                                                                      |
-| Assign or replace the installer of an inquiry                                                                            | `installers.assign`         | Installation Coordinator                                                                                      |
-| List the materials the installer needs, and change them later                                                            | `materials.request`         | Installation Coordinator                                                                                      |
-| Manage stone, supplies and preorders: add, adjust, return or mark damaged, order finished furniture, and record arrivals | `inventory.manage`          | Supply Operations                                                                                             |
-| Release materials                                                                                                        | `materials.release`         | Supply Operations                                                                                             |
-| Ask for an installer to be reassigned                                                                                    | `installers.request-change` | Project Coordinator                                                                                           |
-| Book a showroom visit                                                                                                    | `bookings.create`           | Client, Marketing                                                                                             |
-| Change or cancel a booking                                                                                               | `bookings.update`           | Client, Marketing                                                                                             |
-| Assign a booking to Sales                                                                                                | `bookings.assign`           | Marketing, lead owner only                                                                                    |
-| Approve or decline a booking                                                                                             | `bookings.confirm`          | Sales                                                                                                         |
-| Mark a booking attended or not attended                                                                                  | `bookings.attend`           | Sales                                                                                                         |
-| Book or change a site visit                                                                                              | `site-visits.manage`        | Sales                                                                                                         |
-| Confirm a site visit or ask for another date                                                                             | `site-visits.respond`       | Client                                                                                                        |
-| Set the delivery date, and the dates of each project and the installer                                                   | `schedules.manage`          | Project Coordinator                                                                                           |
-| Approve a schedule or ask for another date                                                                               | `schedules.respond`         | Client                                                                                                        |
-| Update project progress, mark projects finished with photos, and mark an inquiry Completed                               | `inquiries.status.project`  | Project Coordinator                                                                                           |
-| See the calendar                                                                                                         | `calendar.view`             | All staff, only for inquiries and bookings they can open                                                      |
-| Send messages, and edit or delete their own, in chats they belong to                                                     | `chats.send`                | Client and all staff. The lead owner only reads the group chat                                                |
-| Start a direct chat with another staff member                                                                            | `chats.direct`              | All staff                                                                                                     |
-| Read every group chat                                                                                                    | `chats.read-all`            | Owner                                                                                                         |
-| Draft a quotation with AI                                                                                                | `ai.quotations`             | Sales                                                                                                         |
-| Ask AI for analytics                                                                                                     | `ai.analytics`              | Owner, Sales, Accounting                                                                                      |
-| View reports                                                                                                             | `reports.view`              | Owner, Accounting                                                                                             |
-| View and export the audit log for the whole system                                                                       | `audit.view`                | Owner, Administrator                                                                                          |
-| Manage brands, products, services, website projects, the price list and holidays                                         | `catalog.manage`            | Administrator                                                                                                 |
-| Manage accounts, roles, settings and the legal pages                                                                     | `accounts.manage`           | Administrator                                                                                                 |
+| Action                                                                                      | Permission                  | Roles                                                                                                         |
+| ------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Claim a lead                                                                                | `leads.claim`               | Marketing                                                                                                     |
+| Move a claimed lead to another Marketing user                                               | `leads.reassign`            | Administrator                                                                                                 |
+| Link a client record to a new account                                                       | `clients.link`              | Administrator                                                                                                 |
+| Record a client who has no account                                                          | `clients.create`            | Marketing                                                                                                     |
+| Add notes to a lead, and mark it qualified or lost                                          | `leads.update`              | Marketing                                                                                                     |
+| Open every inquiry                                                                          | `inquiries.view-all`        | Owner                                                                                                         |
+| Create an inquiry                                                                           | `inquiries.create`          | Client, Marketing                                                                                             |
+| Save products and manage folders                                                            | `saved.manage`              | Client                                                                                                        |
+| Manage saved addresses                                                                      | `addresses.manage`          | Client                                                                                                        |
+| Assign sales and draftsman, and create the group chat                                       | `inquiries.assign-staff`    | Marketing                                                                                                     |
+| Replace the assigned sales person or draftsman                                              | `inquiries.replace-staff`   | Administrator                                                                                                 |
+| Edit inquiry details until the client approves the quotation                                | `inquiries.edit`            | Client, Marketing, Sales                                                                                      |
+| Cancel an unpaid inquiry                                                                    | `inquiries.cancel`          | Client until they approve the quotation, Sales after that, and Sales at any time for a client with no account |
+| Update the status during negotiation, including On hold                                     | `inquiries.status.sales`    | Sales                                                                                                         |
+| Log the negotiation as notes for a client with no account                                   | `inquiries.add-notes`       | Sales                                                                                                         |
+| Create, submit, revise or withdraw a quotation                                              | `quotations.submit`         | Sales                                                                                                         |
+| Approve or return a quotation                                                               | `quotations.decide`         | Owner, or their named backup                                                                                  |
+| Name a backup approver                                                                      | `approvals.name-backup`     | Administrator                                                                                                 |
+| Accept, decline or ask to revise a quotation                                                | `quotations.respond`        | Client                                                                                                        |
+| Send billing statements, record payments with their invoices, pay approved refunds          | `payments.manage`           | Accounting                                                                                                    |
+| Pay online                                                                                  | `payments.pay`              | Client                                                                                                        |
+| Request a refund for a client and propose the amount                                        | `refunds.request`           | Sales                                                                                                         |
+| Approve or decline a refund                                                                 | `refunds.decide`            | Owner, or their named backup                                                                                  |
+| Verify an order and add a note                                                              | `orders.verify`             | Records Coordinator                                                                                           |
+| Record a quotation, site visit or schedule approval a client gave outside the app           | `approvals.record`          | Records Coordinator                                                                                           |
+| Create a job order, and update it after a revision                                          | `job-orders.create`         | Operations Coordinator                                                                                        |
+| Manage the installer list and see installer schedules                                       | `installers.manage`         | Installation Coordinator                                                                                      |
+| Assign or replace the installer of an inquiry                                               | `installers.assign`         | Installation Coordinator                                                                                      |
+| List the materials the installer needs, and change them later                               | `materials.request`         | Installation Coordinator                                                                                      |
+| Manage the inventory: add, adjust, return or mark damaged, and record preorders that arrive | `inventory.manage`          | Supply Operations                                                                                             |
+| Release materials                                                                           | `materials.release`         | Supply Operations                                                                                             |
+| Ask for an installer to be reassigned                                                       | `installers.request-change` | Project Coordinator                                                                                           |
+| Book a showroom visit                                                                       | `bookings.create`           | Client, Marketing                                                                                             |
+| Change or cancel a booking                                                                  | `bookings.update`           | Client, Marketing                                                                                             |
+| Assign a booking to Sales                                                                   | `bookings.assign`           | Marketing, lead owner only                                                                                    |
+| Approve or decline a booking                                                                | `bookings.confirm`          | Sales                                                                                                         |
+| Mark a booking attended or not attended                                                     | `bookings.attend`           | Sales                                                                                                         |
+| Book or change a site visit                                                                 | `site-visits.manage`        | Sales                                                                                                         |
+| Confirm a site visit or ask for another date                                                | `site-visits.respond`       | Client                                                                                                        |
+| Set the delivery date, and the dates of each project and the installer                      | `schedules.manage`          | Project Coordinator                                                                                           |
+| Approve a schedule or ask for another date                                                  | `schedules.respond`         | Client                                                                                                        |
+| Update project progress, mark projects finished with photos, and mark an inquiry Completed  | `inquiries.status.project`  | Project Coordinator                                                                                           |
+| See the calendar                                                                            | `calendar.view`             | All staff, only for inquiries and bookings they can open                                                      |
+| Send messages, and edit or delete their own, in chats they belong to                        | `chats.send`                | Client and all staff. The lead owner only reads the group chat                                                |
+| Start a direct chat with another staff member                                               | `chats.direct`              | All staff                                                                                                     |
+| Read every group chat                                                                       | `chats.read-all`            | Owner                                                                                                         |
+| Draft a quotation with AI                                                                   | `ai.quotations`             | Sales                                                                                                         |
+| Ask AI for analytics                                                                        | `ai.analytics`              | Owner, Sales, Accounting                                                                                      |
+| View reports                                                                                | `reports.view`              | Owner, Accounting                                                                                             |
+| View and export the audit log for the whole system                                          | `audit.view`                | Owner, Administrator                                                                                          |
+| Manage brands, products, services, website projects, the price list and holidays            | `catalog.manage`            | Administrator                                                                                                 |
+| Manage accounts, roles, settings and the legal pages                                        | `accounts.manage`           | Administrator                                                                                                 |
 
 Every action in the system needs a permission in this table. If a new feature has an action that is not listed, add it here before building it. Only these need none: browsing the public website, and managing one’s own account, such as the profile, password, two-factor, email switch and agreement to the Terms.
 
@@ -996,19 +1020,19 @@ Laravel’s default tables, including `users`, sessions, jobs and notifications,
 
 ### Products and stock
 
-| Table              | Main columns                                                                                              | What it holds                                                                                                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `products`         | brand\_id, type (stone, furniture, supply), name, slug, description, is\_active                           | Everything that can be saved, quoted or stocked. Furniture is never stocked. A supply can only be stocked, and has no brand                 |
-| `stones`           | product\_id, stone\_type\_id, origin, size\_note                                                          | Details only a stone has                                                                                                                    |
-| `furniture`        | product\_id, furniture\_type\_id, is\_finished, table\_shape\_option\_id, table\_base\_design\_option\_id | Details only furniture has. Finished means bought ready-made from a brand. The shape and base design are options of its service’s questions |
-| `product_images`   | product\_id, file\_id, position                                                                           | Product photos                                                                                                                              |
-| `product_variants` | product\_id, size\_id, thickness\_id, low\_stock\_level                                                   | The sizes a product is sold in, and when to send a low-stock alert                                                                          |
-| `product_prices`   | product\_variant\_id, unit, price, effective\_from                                                        | Price list for products                                                                                                                     |
-| `service_prices`   | service\_id, unit, price, effective\_from                                                                 | Price list for services                                                                                                                     |
-| `stock_locations`  | name                                                                                                      | Where stock is kept                                                                                                                         |
-| `stock_items`      | product\_id, finish\_id, width, length, thickness, code, stock\_location\_id, photo\_file\_id             | One row per natural stone slab, or one per kind of other stone or supply. Never furniture                                                   |
-| `stock_movements`  | stock\_item\_id, inquiry\_item\_id, project\_supply\_id, type, quantity, reason, user\_id, moved\_at      | Every stock change: received, reserved, released, returned, adjusted or damaged                                                             |
-| `preorders`        | inquiry\_item\_id, quantity, ordered\_at, expected\_at, arrived\_at                                       | Stone or finished furniture a client is waiting for                                                                                         |
+| Table               | Main columns                                                                                                              | What it holds                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `products`          | brand\_id, type (stone, furniture, supply), name, slug, description, is\_active, needs\_check                             | Everything that can be saved, quoted or stocked. A supply can only be stocked, and has no brand. needs\_check is on until the Administrator checks it |
+| `stones`            | product\_id, stone\_type\_id, origin, size\_note                                                                          | Details only a stone has                                                                                                                              |
+| `furniture`         | product\_id, furniture\_type\_id, is\_finished, table\_shape\_option\_id, table\_base\_design\_option\_id                 | Details only furniture has. Finished means a returned piece, ready to sell. The shape and base design are options of its service’s questions          |
+| `product_images`    | product\_id, file\_id, position                                                                                           | Product photos                                                                                                                                        |
+| `product_variants`  | product\_id, size\_id, thickness\_id, low\_stock\_level                                                                   | The sizes a product is sold in, and when to send a low-stock alert                                                                                    |
+| `product_prices`    | product\_variant\_id, unit, price, effective\_from                                                                        | Price list for products                                                                                                                               |
+| `service_prices`    | service\_id, unit, price, effective\_from                                                                                 | Price list for services                                                                                                                               |
+| `stock_items`       | product\_id, finish\_id, label, width, length, height, thickness, code, condition, condition\_note, returned\_inquiry\_id | One row per stone or returned piece of furniture, or one per kind of supply. An empty finish on a stone means not finished yet                        |
+| `stock_item_photos` | stock\_item\_id, file\_id, position                                                                                       | Photos of a stone or returned piece. The first is the main photo                                                                                      |
+| `stock_movements`   | stock\_item\_id, inquiry\_item\_id, project\_supply\_id, type, quantity, reason, user\_id, moved\_at                      | Every stock change: received, reserved, released, returned, adjusted or damaged                                                                       |
+| `preorders`         | inquiry\_item\_id, quantity, ordered\_at, expected\_at, arrived\_at                                                       | Stone a client is waiting for                                                                                                                         |
 
 ### Catalog and services
 
@@ -1197,7 +1221,7 @@ Each handoff notifies the next role, and every change in the system is logged pe
 
 All of these appear in the app. Some also go by email, as listed under Email notifications.
 
-When a step waits for 24 hours, the system reminds the person or role it is waiting for.
+When a step waits for 24 hours, the system reminds the person or role it is waiting for. Supply Operations is reminded about materials to release and returns to check. A preorder that is past its arrival date reminds Supply Operations and Sales once, and again if a new date is missed.
 
 | Event                                                    | Who is notified                                                                                                                                            |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1213,12 +1237,14 @@ When a step waits for 24 hours, the system reminds the person or role it is wait
 | Payment confirmed                                        | Client, Sales, and the Records Coordinator for an initial payment                                                                                          |
 | Order verified                                           | Operations Coordinator                                                                                                                                     |
 | Job order uploaded                                       | Installation Coordinator, or Supply Operations if there is no installation                                                                                 |
-| Job order updated after a revision                       | Installation Coordinator, if the order reached them                                                                                                        |
+| Job order updated after a revision                       | Installation Coordinator and Supply Operations, if the order reached them                                                                                  |
 | Installer assigned and materials list submitted          | Supply Operations                                                                                                                                          |
 | Supplies added, changed or removed after the release     | Supply Operations                                                                                                                                          |
 | Preorder arrival date changed                            | Client, Sales                                                                                                                                              |
 | A saved stone is back in stock                           | Every client who saved it                                                                                                                                  |
 | Preorder item arrived                                    | Operations Coordinator, Sales                                                                                                                              |
+| Held piece damaged or missing, with none to replace it   | Sales, Supply Operations                                                                                                                                   |
+| Preorder past its arrival date                           | Supply Operations, Sales                                                                                                                                   |
 | Materials released                                       | Project Coordinator                                                                                                                                        |
 | Schedule set or changed                                  | Client, Installation Coordinator, Sales                                                                                                                    |
 | Schedule approved, or another date requested             | Project Coordinator, Installation Coordinator, Sales                                                                                                       |
@@ -1380,7 +1406,7 @@ Each step can be tested on its own before the next one starts. After step 6, the
 | Step                                | What to build                                                                                                                                     | Ready when                                                       |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | 1. Foundation                       | Project setup with Laravel Sail and the AI skills, accounts, sign-in, Terms, roles and permissions, files, notifications, email and the audit log | Each role signs in and opens only what it is allowed to          |
-| 2. Products and stock               | Brands, products, services, price list, inventory and the public website                                                                          | A stone shows as in stock or available as a preorder             |
+| 2. Products and stock               | Brands, products, services, price list, inventory and the public website                                                                          | A stone shows as in stock or Available to order                  |
 | 3. Leads and inquiries              | Saved items and addresses, chat, claiming, inquiries, showroom bookings and site visits                                                           | An inquiry is claimed and qualified, and has its group chat      |
 | 4. Quotations                       | AI draft, upload, quotation letter, owner approval, client approval and revisions                                                                 | The client sees only what the owner approved, and can approve it |
 | 5. Payments                         | Billing statements, PayMongo, in-person payments, refunds and order verification                                                                  | A paid order reaches For job order                               |

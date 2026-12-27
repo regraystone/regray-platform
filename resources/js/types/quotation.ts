@@ -18,6 +18,15 @@ export type QuotationLine = {
     was: string | null;
 };
 
+/** A stone or piece of furniture the client asked for. */
+export type QuotationItemChoice = {
+    id: number;
+    name: string;
+    details: string;
+    /** Left out means it can. */
+    can_preorder?: boolean;
+};
+
 export type QuotationDetail = QuotationSummary & {
     editable: boolean;
     replaces: string | null;
@@ -29,7 +38,7 @@ export type QuotationDetail = QuotationSummary & {
         name: string;
         service: string;
         photo: string | null;
-        items: { id: number; name: string; details: string }[];
+        items: QuotationItemChoice[];
     }[];
     items: QuotationLine[];
     discount: string;

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\InquiryStatus;
 use App\Enums\PaymentStepType;
+use App\Enums\ProductType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationResponseDecision;
@@ -54,6 +55,7 @@ class QuotationService
         private readonly RefundService $refunds,
         private readonly JobOrderService $jobOrders,
         private readonly StockService $stock,
+        private readonly MaterialReleaseService $release,
     ) {}
 
     /**
@@ -263,13 +265,13 @@ class QuotationService
      */
     public function respond(Quotation $quotation, User $by, QuotationResponseDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null): void
     {
-        // The stock is checked again: a stone another order took stops the approval.
+        // The stock is checked again: a stone or piece another order took stops the approval.
         $gone = $decision === QuotationResponseDecision::Approved ? StockService::approvalBlocker($quotation) : null;
 
         if ($gone !== null) {
-            $this->notifier->stockShort($quotation->inquiry, ["{$quotation->inquiry->client->full_name} could not approve {$quotation->name()}: {$gone} is no longer in stock"]);
+            $this->notifier->stockShort($quotation->inquiry, ["{$quotation->inquiry->client->full_name} could not approve {$quotation->name()}: {$gone->name} is no longer in stock"], [$gone]);
 
-            throw new ActionBlocked("{$gone} is no longer in stock for this order. Sales will send a revision with it as a preorder.");
+            throw new ActionBlocked("{$gone->name} is no longer in stock for this order. Sales will send a revision ".($gone->type === ProductType::Furniture ? 'without it.' : 'with it as a preorder.'));
         }
 
         DB::transaction(function () use ($quotation, $by, $decision, $reason, $proof, $at): void {
@@ -340,6 +342,7 @@ class QuotationService
 
         if ($ledger->net() > 0 && $ledger->net() >= $ledger->initial) {
             $this->stock->holdFor($inquiry, null);
+            $this->release->orderChanged($inquiry);
         }
     }
 
@@ -365,8 +368,14 @@ class QuotationService
             $lines = $old->where('inquiry_project_id', $project->id);
 
             foreach ($lines as $line) {
+                $item = $project->items->firstWhere('id', $line->inquiry_item_id);
+                $isPreorder = $line->is_preorder && $item?->product->type !== ProductType::Furniture;
+
                 $quotation->items()->create([
-                    ...$line->only(['inquiry_project_id', 'inquiry_item_id', 'name', 'details', 'unit', 'quantity', 'unit_price', 'is_preorder', 'expected_on']),
+                    ...$line->only(['inquiry_project_id', 'inquiry_item_id', 'name', 'details', 'unit', 'quantity', 'unit_price']),
+                    'is_preorder' => $isPreorder,
+                    // Supply Operations may have changed the date since.
+                    'expected_on' => $isPreorder ? ($item?->preorders()->whereNull('arrived_at')->oldest('id')->first()->expected_at ?? $line->expected_on) : null,
                     'project_name' => $project->name,
                     'position' => ++$position,
                 ]);

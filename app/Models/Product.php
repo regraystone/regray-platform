@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 /**
  * Everything that can be saved, quoted or stocked: a stone, a piece of
@@ -22,17 +23,18 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $slug
  * @property string|null $description
  * @property bool $is_active
+ * @property bool $needs_check Added by Supply Operations, and off the website until it is checked.
  * @property int $sort_order
  * @property-read Brand|null $brand
  * @property-read Stone|null $stone
  * @property-read Furniture|null $furniture
  */
-#[Fillable(['brand_id', 'type', 'name', 'slug', 'description', 'is_active', 'sort_order'])]
+#[Fillable(['brand_id', 'type', 'name', 'slug', 'description', 'is_active', 'needs_check', 'sort_order'])]
 class Product extends Model
 {
     protected function casts(): array
     {
-        return ['type' => ProductType::class, 'is_active' => 'boolean'];
+        return ['type' => ProductType::class, 'is_active' => 'boolean', 'needs_check' => 'boolean'];
     }
 
     /**
@@ -46,6 +48,19 @@ class Product extends Model
             ->whereIn('type', [ProductType::Stone, ProductType::Furniture])
             ->orderBy('sort_order')
             ->orderBy('name');
+    }
+
+    /** An address for a new product that no other has: "aurora-gold", or "aurora-gold-2". */
+    public static function freeSlug(string $name): string
+    {
+        $base = Str::limit(Str::slug($name), 140, '') ?: 'product';
+        $slug = $base;
+
+        for ($i = 2; self::query()->where('slug', $slug)->exists(); $i++) {
+            $slug = "{$base}-{$i}";
+        }
+
+        return $slug;
     }
 
     /** @return BelongsTo<Brand, $this> */

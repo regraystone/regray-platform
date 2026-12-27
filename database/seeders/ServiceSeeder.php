@@ -16,7 +16,7 @@ use Illuminate\Database\Seeder;
 class ServiceSeeder extends Seeder
 {
     /** How long a delivery takes, shown once Delivery is picked. */
-    private const string DELIVERY_NOTE = 'Ready-made pieces are delivered within 5 to 7 days. Custom designs take longer; we will confirm the timeline in your quotation.';
+    private const string DELIVERY_NOTE = 'Pieces that are ready are delivered within 5 to 7 days. Custom designs take longer; we will confirm the timeline in your quotation.';
 
     private const array FURNITURE = [
         'fulfillment' => Fulfillment::DeliveryOrPickup,

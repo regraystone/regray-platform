@@ -113,7 +113,7 @@ export default function FurnitureShow({
                                 <QuoteActions />
                                 <p className="text-[0.8125rem] leading-relaxed text-secondary-foreground">
                                     {furniture.is_finished
-                                        ? 'Ready to deliver. Prefer to see it first?'
+                                        ? 'A returned piece, ready to deliver. Prefer to see it first?'
                                         : 'Made to order. Prefer to see the slabs first?'}{' '}
                                     <Link
                                         href={showroom()}
