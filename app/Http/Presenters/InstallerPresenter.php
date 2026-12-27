@@ -4,10 +4,12 @@ namespace App\Http\Presenters;
 
 use App\Enums\InquiryStatus;
 use App\Models\AuditLog;
+use App\Models\Holiday;
 use App\Models\Inquiry;
 use App\Models\Installer;
 use App\Models\InstallerAssignment;
 use App\Services\PrivateFiles;
+use App\Services\ScheduleService;
 use App\Support\LocalTime;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
@@ -20,10 +22,8 @@ class InstallerPresenter
     private const array WORK = [
         'assignedBy', 'inquiry.client', 'inquiry.address.barangay.city', 'inquiry.projects.items.product.images.file',
         'inquiry.quotations.response', 'inquiry.quotations.letters', 'inquiry.installerAssignments.installer',
+        'inquiry.projects.service', 'inquiry.schedules.response', 'inquiry.schedules.projects.extraDays',
     ];
-
-    /** The days its schedule shows: six weeks, from a Monday. */
-    private const int DAYS = 42;
 
     /** How many of the latest changes the page shows. */
     private const int CHANGES = 6;
@@ -60,12 +60,12 @@ class InstallerPresenter
     }
 
     /**
-     * One installer: their schedule from the week of a day, or from this week,
+     * One installer: their schedule in a month ("2026-12") or in this one,
      * their work and what changed.
      *
      * @return array<string, mixed>
      */
-    public static function of(Installer $installer, ?string $week = null): array
+    public static function of(Installer $installer, ?string $month = null): array
     {
         $assignments = Collection::make($installer->assignments()->with(self::WORK)->orderByRaw('starts_on asc nulls last')->orderBy('id')->get()->all());
         $open = $assignments->filter(fn (InstallerAssignment $one): bool => $one->removed_at === null && in_array($one->inquiry->status, InquiryStatus::open(), true))->values();
@@ -95,7 +95,7 @@ class InstallerPresenter
                 ['label' => 'Open work', 'value' => self::inquiries($open->count()), 'note' => $references->count() > 3 ? $references->take(3)->join(', ').' and more' : $references->join(', ', ' and ')],
                 ['label' => 'Finished', 'value' => self::inquiries($finished->count()), 'note' => "Since {$since}"],
             ],
-            'schedule' => self::schedule($open, $finished, $week),
+            'schedule' => self::schedule($open, $finished, $month),
             'assigned' => $open->map(fn (InstallerAssignment $one): array => [
                 'reference' => $one->inquiry->reference,
                 'title' => $one->inquiry->title(),
@@ -109,7 +109,7 @@ class InstallerPresenter
             ])->all(),
             'past' => $past->map(self::past(...))->all(),
             'details' => [
-                'added' => LocalTime::shortDay($installer->created_at),
+                'added' => LocalTime::from($installer->created_at)->format('M j, Y'),
                 'added_by' => $logs->firstWhere('event', 'installer.added')?->user?->name,
             ],
             'changes' => self::changes($assignments, $logs),
@@ -201,21 +201,50 @@ class InstallerPresenter
     }
 
     /**
-     * Six weeks: a bar for each open work, and for work finished in them,
-     * placed in percent. A phone gets all open work as a list.
+     * A month in whole weeks, with a bar for each open work and for finished
+     * work. A phone gets all open work as a list.
      *
      * @param  Collection<int, InstallerAssignment>  $open
      * @param  Collection<int, InstallerAssignment>  $finished
      * @return array<string, mixed>
      */
-    private static function schedule(Collection $open, Collection $finished, ?string $week): array
+    private static function schedule(Collection $open, Collection $finished, ?string $month): array
     {
         $today = self::today();
-        $thisWeek = $today->startOfWeek(CarbonImmutable::MONDAY);
-        $monday = $week === null ? $thisWeek : CarbonImmutable::parse($week)->startOfWeek(CarbonImmutable::MONDAY);
-        $last = $monday->addDays(self::DAYS - 1);
-        $done = $finished->filter(fn (InstallerAssignment $one): bool => $one->starts_on !== null && $one->ends_on !== null && $one->starts_on->lte($last) && $one->ends_on->gte($monday));
-        $percent = fn (float $days): float => round($days / self::DAYS * 100, 3);
+        $first = $month === null ? $today->startOfMonth() : CarbonImmutable::parse("{$month}-01");
+        $last = $first->endOfMonth()->startOfDay();
+        $from = $first->startOfWeek(CarbonImmutable::MONDAY);
+        $to = $last->endOfWeek(CarbonImmutable::SUNDAY)->startOfDay();
+        $title = $first->format('F Y');
+        $holidays = Holiday::query()->whereBetween('holiday_date', [$from->toDateString(), $to->toDateString()])->get()
+            ->mapWithKeys(fn (Holiday $holiday): array => [$holiday->holiday_date->toDateString() => $holiday->name])->all();
+        $works = array_values($open->concat($finished)->map(fn (InstallerAssignment $one): ?array => self::booked($one, $finished->contains($one)))
+            ->filter()->filter(fn (array $work): bool => $work['from']->lte($to) && $work['to']->gte($from))->sortBy('from')->all());
+        $shown = collect($works)->filter(fn (array $work): bool => $work['from']->lte($last) && $work['to']->gte($first));
+        $waiting = $shown->where('kind', 'target')->count();
+        $set = $shown->count() - $waiting;
+        $weeks = [];
+
+        for ($monday = $from; $monday->lte($to); $monday = $monday->addWeek()) {
+            $weeks[] = [
+                'days' => array_map(function (int $day) use ($monday, $first, $today, $holidays): array {
+                    $date = $monday->addDays($day);
+                    $holiday = $holidays[$date->toDateString()] ?? null;
+
+                    return [
+                        'date' => $date->toDateString(),
+                        'day' => $date->day,
+                        'label' => $date->format('l, F j, Y'),
+                        'in_month' => $date->isSameMonth($first),
+                        'today' => $date->isSameDay($today),
+                        'holiday' => $holiday,
+                        'off' => $holiday !== null || $date->isSunday(),
+                    ];
+                }, range(0, 6)),
+                'bars' => self::bars($works, $monday, $holidays),
+            ];
+        }
+
         $free = self::freeFrom($open);
         $undated = $open->filter(fn (InstallerAssignment $one): bool => $one->ends_on === null);
         $target = $free === null ? null : $undated->map(fn (InstallerAssignment $one) => $one->inquiry->target_date)->filter()->filter(fn ($day): bool => $day->gt($free))->min();
@@ -231,30 +260,15 @@ class InstallerPresenter
         $until = $target?->copy()->subDay();
 
         return [
-            'weeks' => array_map(fn (int $week): string => $monday->addWeeks($week)->format('M j'), range(0, 5)),
-            'title' => $monday->format($monday->year === $last->year ? 'M j' : 'M j, Y').' to '.$last->format('M j, Y'),
-            'previous' => $monday->subWeek()->toDateString(),
-            'this_week' => $thisWeek->toDateString(),
-            'next' => $monday->addWeek()->toDateString(),
-            'today' => $today->betweenIncluded($monday, $last) ? $percent($monday->diffInDays($today) + 0.5) : null,
-            'rows' => $done->concat($open)->map(function (InstallerAssignment $one) use ($monday, $percent, $done): array {
-                $from = $one->starts_on ?? $one->inquiry->target_date;
-                $isSet = $one->starts_on !== null && $one->ends_on !== null;
-                $start = $from === null ? null : $monday->diffInDays($from);
-                // One with no dates takes a week around its target date.
-                $end = $start === null ? null : ($isSet ? $monday->diffInDays($one->ends_on) + 1 : $start + 7);
-                $isShown = $start !== null && $end > 0 && $start < self::DAYS;
-
-                return [
-                    'reference' => $one->inquiry->reference,
-                    'title' => $one->inquiry->title(),
-                    'label' => self::dates($one) ?? ($one->inquiry->target_date === null ? 'No dates yet' : 'Target '.$one->inquiry->target_date->format('M j')),
-                    'set' => $isSet,
-                    'done' => $done->contains($one),
-                    'left' => $isShown ? $percent(max(0, $start)) : null,
-                    'width' => $isShown ? $percent(min(self::DAYS, $end) - max(0, $start)) : null,
-                ];
-            })->values()->all(),
+            'title' => $title,
+            'note' => collect([
+                $set === 0 ? null : self::inquiries($set).' with dates set',
+                $waiting === 0 ? null : ($set === 0 ? self::inquiries($waiting) : $waiting).' waiting for dates',
+            ])->filter()->join(', ') ?: "Nothing is booked in {$title}.",
+            'previous' => $first->subMonth()->format('Y-m'),
+            'this_month' => $today->format('Y-m'),
+            'next' => $first->addMonth()->format('Y-m'),
+            'weeks' => $weeks,
             'list' => [
                 ...$open->filter(fn (InstallerAssignment $one): bool => $one->ends_on !== null)->map($item)->values()->all(),
                 ...($free === null && $undated->isNotEmpty() ? [] : [[
@@ -269,6 +283,89 @@ class InstallerPresenter
                 ...$undated->map($item)->values()->all(),
             ],
         ];
+    }
+
+    /**
+     * The days one work takes. One with no dates takes a week from its target date, or none.
+     *
+     * @return array{reference: string, title: string, label: string, kind: string, from: CarbonImmutable, to: CarbonImmutable, extra: list<string>}|null
+     */
+    private static function booked(InstallerAssignment $one, bool $isDone): ?array
+    {
+        $isSet = $one->starts_on !== null && $one->ends_on !== null;
+        $from = $isSet ? $one->starts_on : $one->inquiry->target_date;
+
+        if ($from === null || ($isDone && ! $isSet)) {
+            return null;
+        }
+
+        $from = CarbonImmutable::parse($from->toDateString());
+
+        return [
+            'reference' => $one->inquiry->reference,
+            'title' => $one->inquiry->title(),
+            'label' => self::dates($one) ?? 'Target '.$from->format('M j'),
+            'kind' => $isDone ? 'done' : ($isSet ? 'set' : 'target'),
+            'from' => $from,
+            'to' => $isSet ? CarbonImmutable::parse($one->ends_on->toDateString()) : $from->addDays(6),
+            'extra' => $isSet ? ScheduleService::workedDaysOff($one->inquiry) : [],
+        ];
+    }
+
+    /**
+     * The part of each work that falls in one week.
+     *
+     * @param  list<array{reference: string, title: string, label: string, kind: string, from: CarbonImmutable, to: CarbonImmutable, extra: list<string>}>  $works  The earliest first.
+     * @param  array<string, string>  $holidays  Names by "Y-m-d".
+     * @return list<array<string, mixed>>
+     */
+    private static function bars(array $works, CarbonImmutable $monday, array $holidays): array
+    {
+        $bars = [];
+        // The last day taken in each lane.
+        $lanes = [];
+
+        foreach ($works as $work) {
+            $start = max(0, (int) $monday->diffInDays($work['from']));
+            $end = min(6, (int) $monday->diffInDays($work['to']));
+
+            if ($start > 6 || $end < 0) {
+                continue;
+            }
+
+            $lane = 0;
+
+            while (($lanes[$lane] ?? -1) >= $start) {
+                $lane++;
+            }
+
+            $lanes[$lane] = $end;
+            $off = [];
+
+            foreach (range($start, $end) as $day) {
+                $date = $monday->addDays($day);
+                $isHoliday = isset($holidays[$date->toDateString()]);
+
+                if (($isHoliday || $date->isSunday()) && ! in_array($date->toDateString(), $work['extra'], true)) {
+                    $off[] = ['at' => $day - $start, 'label' => $isHoliday ? 'Holiday' : 'Day off'];
+                }
+            }
+
+            $bars[] = [
+                'reference' => $work['reference'],
+                'title' => $work['title'],
+                'label' => $work['label'],
+                'kind' => $work['kind'],
+                'start' => $start,
+                'days' => $end - $start + 1,
+                'lane' => $lane,
+                'starts' => $work['from']->gte($monday),
+                'ends' => $work['to']->lte($monday->addDays(6)),
+                'off' => $off,
+            ];
+        }
+
+        return $bars;
     }
 
     /** @return array{name: string, url: string|null}|null */
@@ -310,7 +407,7 @@ class InstallerPresenter
     }
 
     /**
-     * What happened last: their assignments, and changes to their details.
+     * What happened last: their assignments, their dates, and changes to their details.
      *
      * @param  Collection<int, InstallerAssignment>  $assignments
      * @param  Collection<int, AuditLog>  $logs
@@ -328,10 +425,21 @@ class InstallerPresenter
             }
         }
 
+        // Dates are kept on the inquiry, so they are theirs while they were on it.
+        $dates = AuditLog::query()->where('event', 'installer.dates')->where('subject_type', (new Inquiry)->getMorphClass())
+            ->whereIn('subject_id', $assignments->pluck('inquiry_id')->unique())->with(['user', 'values'])->latest('id')->get()
+            ->map(function (AuditLog $log) use ($assignments): ?array {
+                $one = $assignments->first(fn (InstallerAssignment $one): bool => $one->inquiry_id === $log->subject_id
+                    && $one->created_at->lte($log->created_at) && ($one->removed_at === null || $one->removed_at->gte($log->created_at)));
+                $isNew = $log->values->firstWhere('field', 'dates')?->old_value === null;
+
+                return $one === null ? null : ['Dates '.($isNew ? 'set' : 'changed')." on {$one->inquiry->reference}", $log->created_at, $log->user?->name];
+            })->filter();
         $people = $assignments->pluck('assignedBy.name', 'assigned_by');
 
         return array_values($changes
             ->map(fn (array $change): array => [$change[0], $change[1], $change[2] === null ? null : $people->get($change[2])])
+            ->concat($dates)
             ->concat($logs->map(fn (AuditLog $log): array => [self::change($log), $log->created_at, $log->user?->name]))
             ->sortByDesc(fn (array $change): int => $change[1]->getTimestamp())
             ->take(self::CHANGES)

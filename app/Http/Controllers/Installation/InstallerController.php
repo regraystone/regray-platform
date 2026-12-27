@@ -39,9 +39,9 @@ class InstallerController extends Controller
 
     public function show(Request $request, Installer $installer): Response
     {
-        $week = $request->validate(['week' => ['nullable', 'date_format:Y-m-d']])['week'] ?? null;
+        $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? null;
 
-        return Inertia::render('installation/installer', ['installer' => InstallerPresenter::of($installer, $week)]);
+        return Inertia::render('installation/installer', ['installer' => InstallerPresenter::of($installer, $month)]);
     }
 
     public function store(Request $request, InstallerService $installers): RedirectResponse

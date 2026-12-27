@@ -94,31 +94,54 @@ export type InstallerRow = {
     work: { reference: string; title: string; when: string }[];
 };
 
+export type ScheduleDay = {
+    /** "2026-12-21". */
+    date: string;
+    day: number;
+    /** "Monday, December 21, 2026". */
+    label: string;
+    in_month: boolean;
+    today: boolean;
+    holiday: string | null;
+    /** A Sunday or a holiday. */
+    off: boolean;
+};
+
+/** The days of one inquiry within one week. */
+export type ScheduleBar = {
+    reference: string;
+    title: string;
+    /** "Dec 21 to Jan 6", or "Target Jan 25". */
+    label: string;
+    /** Dates set, only a target date, or its inquiry is completed. */
+    kind: 'set' | 'target' | 'done';
+    /** The weekday it starts on, where Monday is 0, and how many days it takes. */
+    start: number;
+    days: number;
+    /** Its row under the dates, from 0. Bars on the same days get their own. */
+    lane: number;
+    /** Whether it starts or ends in this week, or runs on past it. */
+    starts: boolean;
+    ends: boolean;
+    /** Sundays and holidays not worked, counted from the start of the bar. */
+    off: { at: number; label: 'Holiday' | 'Day off' }[];
+};
+
 export type InstallerPage = InstallerRow & {
     since: string;
     facts: { label: string; value: string; note: string }[];
     schedule: {
-        weeks: string[];
-        /** "Dec 21, 2026 to Jan 31, 2027". */
+        /** "December 2026". */
         title: string;
-        /** The Mondays the buttons go to. */
+        /** "1 inquiry with dates set", or that nothing is booked. */
+        note: string;
+        /** The months the buttons go to, as "2026-12". */
         previous: string;
-        this_week: string;
+        this_month: string;
         next: string;
-        /** How far today is, in percent. Null when it is not in these weeks. */
-        today: number | null;
-        rows: {
-            reference: string;
-            title: string;
-            label: string;
-            /** The Project Coordinator set its dates. */
-            set: boolean;
-            /** Its inquiry is completed. */
-            done: boolean;
-            /** In percent. Null when it is not in these weeks. */
-            left: number | null;
-            width: number | null;
-        }[];
+        /** Whole weeks from a Monday, so the first and last can hold days of the months beside it. */
+        weeks: { days: ScheduleDay[]; bars: ScheduleBar[] }[];
+        /** All open work and when they are free, for a phone. */
         list: { when: string; title: string; badge: StatusBadge }[];
     };
     assigned: {

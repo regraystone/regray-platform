@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Enums\ScheduleDecision;
+use App\Http\Presenters\InstallerPresenter;
 use App\Models\AuditLog;
 use App\Models\Holiday;
 use App\Models\Inquiry;
@@ -229,6 +230,22 @@ test('an installer booked elsewhere on the same days blocks the schedule, and th
 
     app(InstallerService::class)->assign($this->inquiry->refresh(), $this->rico, $this->joy, 'Ramon is booked that week.');
     expect(InstallerChangeRequest::query()->open()->count())->toBe(0);
+});
+
+test('the page of an installer shows a Sunday they work, and when their dates were set', function () {
+    ($this->released)();
+    ($this->send)([
+        'projects' => [['id' => $this->project->id, 'starts_on' => '2027-03-04', 'days' => '4', 'extra' => ['2027-03-07']]],
+        'installer' => ['starts_on' => '2027-03-04', 'days' => '4'],
+    ])->assertSessionHasNoErrors();
+
+    $page = InstallerPresenter::of($this->ramon, '2027-03');
+    $bar = $page['schedule']['weeks'][0]['bars'][0];
+
+    // Thursday to Sunday, with no day off in it.
+    expect([$bar['start'], $bar['days'], $bar['off']])->toBe([3, 4, []])
+        ->and(array_column($page['changes'], 'title'))->toContain("Dates set on {$this->inquiry->reference}")
+        ->and(array_column(InstallerPresenter::of($this->rico)['changes'], 'title'))->toBe([]);
 });
 
 test('the one installer covers every project installed on site, with the Sundays worked on them', function () {

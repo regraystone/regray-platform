@@ -211,9 +211,7 @@ class VisitCalendar
                 continue;
             }
 
-            $extra = $latest === null ? [] : array_values($latest->projects->whereIn('inquiry_project_id', $installed->pluck('id'))->flatMap(self::extra(...))->all());
-
-            foreach ($this->workDays($installer->starts_on, $installer->ends_on, $from, $to, $days, $extra) as $day) {
+            foreach ($this->workDays($installer->starts_on, $installer->ends_on, $from, $to, $days, ScheduleService::workedDaysOff($inquiry)) as $day) {
                 $entries[] = [
                     'day' => $day->format('Y-m-d'),
                     'start' => 0,

@@ -10,6 +10,8 @@ use App\Models\Inquiry;
 use App\Models\InstallerAssignment;
 use App\Models\InstallerChangeRequest;
 use App\Models\Schedule;
+use App\Models\ScheduleExtraDay;
+use App\Models\ScheduleProject;
 use App\Models\User;
 use App\Policies\InquiryPolicy;
 use App\Support\DateRange;
@@ -17,6 +19,7 @@ use App\Support\LocalTime;
 use App\Support\WorkingDays;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -68,6 +71,21 @@ class ScheduleService
     public static function installer(Inquiry $inquiry): ?InstallerAssignment
     {
         return InstallerService::projects($inquiry)->isEmpty() ? null : InstallerService::current($inquiry);
+    }
+
+    /**
+     * The Sundays and holidays its installer works, from the dates sent last.
+     * Needs projects.service, schedules.response and schedules.projects.extraDays.
+     *
+     * @return list<string> As "Y-m-d".
+     */
+    public static function workedDaysOff(Inquiry $inquiry): array
+    {
+        $rows = (self::waiting($inquiry) ?? $inquiry->approvedSchedule())->projects ?? collect();
+
+        return array_values($rows->whereIn('inquiry_project_id', InstallerService::projects($inquiry)->pluck('id'))
+            ->flatMap(fn (ScheduleProject $row): Collection => $row->extraDays->toBase()->map(fn (ScheduleExtraDay $day): string => $day->work_date->format('Y-m-d')))
+            ->unique()->all());
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Exceptions\ActionBlocked;
 use App\Http\Presenters\InstallationPresenter;
 use App\Http\Presenters\InstallerPresenter;
 use App\Models\AuditLog;
+use App\Models\Holiday;
 use App\Models\Inquiry;
 use App\Models\Installer;
 use App\Models\InstallerAssignment;
@@ -643,11 +644,8 @@ test('the page of an installer shows their schedule, work, past work and changes
         ->where('installer.availability.label', 'Working')
         ->where('installer.next_free', 'Jan 7, 2027')
         ->where('installer.facts.0.value', "On {$reference}")
-        ->where('installer.schedule.weeks.0', 'Dec 21')
-        ->where('installer.schedule.rows.0.label', 'Dec 21 to Jan 6')
-        ->where('installer.schedule.rows.0.left', 0)
-        // Seventeen of the forty-two days.
-        ->where('installer.schedule.rows.0.width', 40.476)
+        ->where('installer.schedule.title', 'December 2026')
+        ->where('installer.schedule.weeks.3.bars.0.label', 'Dec 21 to Jan 6')
         ->where('installer.schedule.list.1.when', 'From Jan 7')
         ->where('installer.assigned.0.quotation.name', 'Quotation R1')
         ->where('installer.changes.0.title', "Assigned to {$reference}"));
@@ -662,36 +660,71 @@ test('the page of an installer shows their schedule, work, past work and changes
         ->where('installer.past.0.text', 'Replaced on Dec 23 by Rico Manalo. Sick this week.'));
 });
 
-test('the schedule of an installer moves a week at a time and shows finished work', function () {
+test('the schedule of an installer moves a month at a time and shows finished work', function () {
     $this->travelTo('2026-12-23 04:00:00');
     ($this->ready)();
     app(InstallerService::class)->assign($this->inquiry, $this->ramon, $this->joy);
     ($this->assigned)($this->ramon)->update(['starts_on' => '2027-02-03', 'ends_on' => '2027-02-09']);
-    $page = fn (?string $week = null) => $this->actingAs($this->joy)->get(route('installation.installers.show', array_filter(['installer' => $this->ramon->id, 'week' => $week])));
+    $page = fn (?string $month = null) => $this->actingAs($this->joy)->get(route('installation.installers.show', array_filter(['installer' => $this->ramon->id, 'month' => $month])));
 
     $page()->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('installer.schedule.title', 'Dec 21, 2026 to Jan 31, 2027')
-        ->where('installer.schedule.previous', '2026-12-14')
-        ->where('installer.schedule.next', '2026-12-28')
-        ->where('installer.schedule.rows.0.left', null));
+        ->where('installer.schedule.title', 'December 2026')
+        ->where('installer.schedule.note', 'Nothing is booked in December 2026.')
+        ->where('installer.schedule.previous', '2026-11')
+        ->where('installer.schedule.next', '2027-01')
+        // From Monday, Nov 30 to Sunday, Jan 3.
+        ->has('installer.schedule.weeks', 5)
+        ->where('installer.schedule.weeks.0.days.0.date', '2026-11-30')
+        ->where('installer.schedule.weeks.0.days.0.in_month', false)
+        ->where('installer.schedule.weeks.3.days.2.today', true)
+        ->where('installer.schedule.weeks.3.bars', []));
 
-    // Any day opens its week. What is above the schedule stays about today.
-    $page('2026-12-30')->assertInertia(fn (Assert $page) => $page
-        ->where('installer.schedule.weeks.0', 'Dec 28')
-        ->where('installer.schedule.this_week', '2026-12-21')
-        ->where('installer.schedule.today', null)
-        ->where('installer.schedule.rows.0.left', 88.095)
-        ->where('installer.schedule.rows.0.width', 11.905)
+    // Wednesday to Tuesday, with a Sunday between. What is above the schedule stays about today.
+    $page('2027-02')->assertInertia(fn (Assert $page) => $page
+        ->where('installer.schedule.this_month', '2026-12')
+        ->where('installer.schedule.note', '1 inquiry with dates set')
+        ->has('installer.schedule.weeks', 4)
+        ->where('installer.schedule.weeks.0.bars.0', fn ($bar) => collect($bar)->except('reference', 'title')->all() === [
+            'label' => 'Feb 3 to 9', 'kind' => 'set', 'start' => 2, 'days' => 5, 'lane' => 0, 'starts' => true, 'ends' => false,
+            'off' => [['at' => 4, 'label' => 'Day off']],
+        ])
+        ->where('installer.schedule.weeks.1.bars.0.start', 0)
+        ->where('installer.schedule.weeks.1.bars.0.days', 2)
+        ->where('installer.schedule.weeks.1.bars.0.ends', true)
+        ->where('installer.schedule.weeks.2.bars', [])
         ->where('installer.next_free', 'Feb 10, 2027'));
 
     $this->inquiry->update(['status' => InquiryStatus::Completed]);
-    $page()->assertInertia(fn (Assert $page) => $page->has('installer.schedule.rows', 0));
-    $page('2027-02-01')->assertInertia(fn (Assert $page) => $page
-        ->has('installer.schedule.rows', 1)
-        ->where('installer.schedule.rows.0.done', true)
+    $page('2027-02')->assertInertia(fn (Assert $page) => $page
+        ->where('installer.schedule.weeks.0.bars.0.kind', 'done')
         ->has('installer.schedule.list', 1));
 
-    $page('soon')->assertSessionHasErrors('week');
+    $page('soon')->assertSessionHasErrors('month');
+});
+
+test('the schedule of an installer names holidays and gives work on the same days its own row', function () {
+    $this->travelTo('2026-12-23 04:00:00');
+    Holiday::query()->firstOrCreate(['holiday_date' => '2026-12-25'], ['name' => 'Christmas Day']);
+    ($this->ready)();
+    app(InstallerService::class)->assign($this->inquiry, $this->ramon, $this->joy);
+    ($this->assigned)($this->ramon)->update(['starts_on' => '2026-12-21', 'ends_on' => '2026-12-26']);
+    // Another order with only a target date.
+    $other = qualifiedFor($this->paolo, 'Miguel Torres');
+    $other->update(['status' => InquiryStatus::AssigningInstallers, 'target_date' => '2026-12-24']);
+    InstallerAssignment::create(['inquiry_id' => $other->id, 'installer_id' => $this->ramon->id, 'assigned_by' => $this->joy->id]);
+
+    $this->actingAs($this->joy)->get(route('installation.installers.show', $this->ramon))->assertInertia(fn (Assert $page) => $page
+        ->where('installer.schedule.note', '1 inquiry with dates set, 1 waiting for dates')
+        ->where('installer.schedule.weeks.3.days.4.holiday', 'Christmas Day')
+        ->where('installer.schedule.weeks.3.days.4.off', true)
+        ->where('installer.schedule.weeks.3.bars.0.off', fn ($off) => collect($off)->contains(['at' => 4, 'label' => 'Holiday']))
+        ->where('installer.schedule.weeks.3.bars.0.lane', 0)
+        ->where('installer.schedule.weeks.3.bars.1.kind', 'target')
+        ->where('installer.schedule.weeks.3.bars.1.label', 'Target Dec 24')
+        ->where('installer.schedule.weeks.3.bars.1.lane', 1)
+        // A week from its target date.
+        ->where('installer.schedule.weeks.4.bars.0.days', 3)
+        ->where('installer.schedule.weeks.4.bars.0.ends', true));
 });
 
 test('a cancelled inquiry frees its installer', function () {
