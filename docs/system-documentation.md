@@ -63,6 +63,13 @@ An inquiry starts with the client or with Marketing, and Marketing claims the le
 4. Only the Administrator can move a claimed lead to another Marketing user, with a reason. Its inquiries, bookings and chats move with it.
 5. Marketing can create the inquiry from the chat, or ask the client to send the form.
 
+### The Leads page
+
+- **Needs action** is at the top. It shows the user's own showroom visits that need a sales person, the soonest first, then the unclaimed leads. The section hides when nothing waits.
+- A new lead who booked a showroom visit is claimed first. Its card then changes to a visit that needs a sales person. If a sales person declined, the card shows who and why.
+- **Claimed by you** lists the user's own leads, with the inquiry, the date they claimed it and the lead status. They can search, filter by status, and sort by the newest or oldest claim.
+- The number beside Leads in the menu counts the unclaimed leads and the user's own visits that need a sales person.
+
 ### What an inquiry contains
 
 One inquiry holds one to five projects at the same site, such as a kitchen counter, a lobby wall and a dining table. The client enters the site details once, then adds each project.
@@ -499,7 +506,7 @@ _Diagram: Only the Marketing user who claimed the lead assigns Sales (showroom b
 ### Rules
 
 - When a client with no claimed lead books, every Marketing user sees the booking. The first to claim the lead becomes the lead owner and can then assign Sales.
-- If the lead is already claimed, the booking goes straight to its lead owner. Only that Marketing user can assign Sales.
+- If the lead is already claimed, the booking goes straight to its lead owner. Only that Marketing user can assign Sales, from the Leads page or the Showroom visits page.
 - Visits are open every day except holidays, from 10:00 AM to 6:00 PM, in 30-minute steps. Nobody can book a date on the Administrator’s holiday list. Clients book from the next day onward, and Marketing can book for the same day.
 - If a holiday is added on a date that already has bookings, the system notifies the lead owner of each one, or all Marketing if the lead is unclaimed. They move the visit to another day with the client.
 - Marketing can book for a client whose lead they own, with or without an account. Booking for a new client makes them the lead owner.
