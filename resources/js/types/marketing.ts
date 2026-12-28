@@ -106,6 +106,14 @@ export type VisitRow = {
     since: string | null;
 };
 
+/** A visit of the user's own lead that needs a sales person. */
+export type VisitToAssign = VisitRow & {
+    hours: string;
+    /** Who turned down this time last. */
+    declined: { name: string; reason: string | null } | null;
+    people: VisitPerson[];
+};
+
 /** A visit in the tables, with what its view window shows. */
 export type ListedVisit = VisitRow & {
     client_id: number;

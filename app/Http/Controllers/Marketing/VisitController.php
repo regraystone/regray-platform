@@ -139,7 +139,8 @@ class VisitController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$sales->name} has been asked to take the visit."]);
 
-        return to_route('marketing.visits');
+        // The Leads page keeps its search and filters.
+        return url()->previousPath() === route('marketing.leads', absolute: false) ? back() : to_route('marketing.visits');
     }
 
     /** Asks the sales person again about a visit they have not answered. */

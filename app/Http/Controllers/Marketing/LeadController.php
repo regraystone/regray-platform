@@ -6,6 +6,7 @@ use App\Enums\BookingStatus;
 use App\Enums\InquiryDecisionType;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Presenters\InquiryPresenter;
 use App\Http\Presenters\LeadPresenter;
 use App\Http\Presenters\VisitPresenter;
 use App\Models\Inquiry;
@@ -15,6 +16,7 @@ use App\Models\User;
 use App\Queries\MarketingWork;
 use App\Queries\StaffPicker;
 use App\Services\LeadService;
+use App\Support\LocalTime;
 use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +32,7 @@ class LeadController extends Controller
         $user = $request->user();
         $status = in_array($request->query('status'), ['qualified', 'lost'], true) ? (string) $request->query('status') : 'mine';
         $search = trim($request->string('q')->toString());
+        $sort = InquiryPresenter::sort($request->string('sort')->toString());
 
         $leads = $this->tab($user, $status)
             ->when($search !== '', fn (Builder $query) => $query->search($search));
@@ -46,22 +49,18 @@ class LeadController extends Controller
                 'latestInquiry.decision',
                 'bookings' => fn ($booking) => $booking->whereIn('status', BookingStatus::upcoming())->with(['lead', 'sales', 'responses'])->orderBy('starts_at'),
             ])
-            ->latest('claimed_at')
-            ->latest('id'));
+            ->when($sort === 'oldest', fn (Builder $query) => $query->oldest('claimed_at')->oldest('id'), fn (Builder $query) => $query->latest('claimed_at')->latest('id')));
 
-        $visits = ShowroomBooking::query()
-            ->whereHas('lead', fn ($lead) => $lead->where('owner_id', $user->id))
-            ->where('status', BookingStatus::Pending)
-            ->where('starts_at', '>', now())
+        $visits = $work->visitsToAssign($user)
             ->with(['lead.client', 'lead.inquiries.staff.user', 'sales', 'responses.sales'])
-            ->orderBy('starts_at')
             ->get();
 
         $qualify = $this->toQualify($user, $request->query('inquiry'));
 
         return Inertia::render('marketing/leads', [
             'unclaimed' => $work->unclaimedLeads()->map(fn (Lead $lead): array => LeadPresenter::unclaimed($lead)),
-            'filters' => ['q' => $search, 'status' => $status],
+            'filters' => ['q' => $search, 'status' => $status, 'sort' => $sort],
+            'sorts' => InquiryPresenter::sorts(),
             'paging' => Paging::present($rows),
             'leads' => $rows->getCollection()->map(fn (Lead $lead): array => [...LeadPresenter::row($lead), 'view' => LeadPresenter::view($lead)]),
             'qualify' => $qualify === null ? null : [
@@ -76,6 +75,8 @@ class LeadController extends Controller
             'draftsmen' => $staff->withOpenInquiries(Role::Draftsman),
             'visitsToAssign' => $visits->map(fn (ShowroomBooking $visit): array => [
                 ...VisitPresenter::row($visit),
+                'hours' => LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).' to '.LocalTime::clock($visit->ends_at),
+                'declined' => ($refusal = VisitPresenter::declined($visit)) === null ? null : ['name' => $refusal->sales->name, 'reason' => $refusal->reason],
                 'people' => $staff->forVisit($visit),
             ]),
         ]);

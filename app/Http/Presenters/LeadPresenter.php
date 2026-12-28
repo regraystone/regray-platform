@@ -36,7 +36,7 @@ class LeadPresenter
         $detail = match (true) {
             $lead->source === LeadSource::Chat => self::firstMessage($lead),
             $inquiry !== null => self::inquirySummary($inquiry),
-            $visit !== null => 'Wants to visit on '.LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at).'.',
+            $visit !== null => 'Wants to visit on '.LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at).'. Claim the lead, then assign Sales.',
             default => null,
         };
 
@@ -62,7 +62,7 @@ class LeadPresenter
         return [
             'id' => $lead->id,
             'name' => $lead->client->full_name,
-            'claimed' => $lead->claimed_at === null ? null : 'Claimed '.LocalTime::since($lead->claimed_at),
+            'claimed' => $lead->claimed_at === null ? null : LocalTime::from($lead->claimed_at)->format('M j, Y'),
             'inquiry' => $inquiry === null ? null : ['reference' => $inquiry->reference, 'title' => $inquiry->title()],
             'source' => $lead->source->label(),
             'status' => $lead->status()->value,
