@@ -1,7 +1,7 @@
 import { router, usePage, usePoll } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
 import { useEffect, useRef } from 'react';
-import type { StaffShared } from '@/types/marketing';
+import { useMine } from '@/hooks/use-mine';
 
 /** Forms only need the menu's counts, so their own lists are not loaded again. */
 const forms = [
@@ -25,13 +25,13 @@ function headers(): Record<string, string> {
 }
 
 /**
- * Keeps an open staff page up to date: at once when the server says something
+ * Keeps an open staff or client page up to date: at once when the server says something
  * changed, and once a minute in case that message never comes.
  */
 export function useLiveWork(): void {
     const { props, component } = usePage();
     const userId = props.auth.user.id;
-    const role = (props.staff as StaffShared | null)?.role;
+    const role = useMine()?.role;
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const only = forms.includes(component) ? ['staff'] : undefined;
     const isStill = useRef(still.includes(component));

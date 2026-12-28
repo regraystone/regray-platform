@@ -104,21 +104,22 @@ test('the inquiry shows where its dates and each project stand', function () {
         ->where('schedule.projects.0.dates', 'Finished Mar 1'));
 });
 
-test('a delivery over several days is one bar on each day, Sundays and days before the shown week included', function () {
+test('a delivery over several days is one bar on each day, Sundays and days before the shown month included', function () {
     // Ten days, from Wednesday March 3 to Saturday March 13.
     $schedule = ($this->sent)('2027-03-03', '09:00', 240);
 
-    $month = ($this->deliveries)(['day' => '2027-03-03', 'view' => 'month']);
+    $month = ($this->deliveries)(['day' => '2027-03-03']);
     expect($month->pluck('day')->all())->toBe(array_map(fn (int $day): string => sprintf('2027-03-%02d', $day), range(3, 13)))
         ->and($month->pluck('bar')->unique()->all())->toBe(["delivery-{$schedule->id}"])
         ->and($month->pluck('key')->unique()->count())->toBe(11)
         ->and($month->pluck('minutes')->unique()->all())->toBe([0])
-        ->and($month->first()['note'])->toBe("Delivery, {$this->inquiry->reference}, Mar 3, 9:00 AM to Mar 13, 9:00 AM");
+        ->and($month->first()['name'])->toBe('Delivery')
+        ->and($this->get(route('staff.calendar', ['day' => '2027-03-03']))->inertiaProps("calendar.windows.delivery-{$schedule->id}.when"))->toBe('Wed, Mar 3, 9:00 AM to Sat, Mar 13, 9:00 AM');
 
-    // It left the week before.
-    expect(($this->deliveries)(['day' => '2027-03-10'])->pluck('day')->first())->toBe('2027-03-08')
-        ->and(($this->deliveries)(['day' => '2027-03-07', 'view' => 'day'])->pluck('day')->all())->toBe(['2027-03-07'])
-        ->and(($this->deliveries)(['day' => '2027-03-15']))->toBeEmpty();
+    // It left on March 26, before the first week that April shows.
+    $schedule->update(['delivery_starts_at' => $schedule->delivery_starts_at->addDays(23), 'delivery_ends_at' => $schedule->delivery_ends_at->addDays(23)]);
+    expect(($this->deliveries)(['day' => '2027-04-10'])->pluck('day')->first())->toBe('2027-03-29')
+        ->and(($this->deliveries)(['day' => '2027-05-15']))->toBeEmpty();
 });
 
 test('a delivery that ends by midnight keeps its time in its own day', function (int $hours) {

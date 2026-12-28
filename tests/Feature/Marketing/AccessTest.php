@@ -34,5 +34,5 @@ test('the menu counts what is waiting, and clients get no staff details', functi
         ->has('unclaimed', 1)
         ->missing('auth.user.roles'));
 
-    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('staff', null));
+    $this->actingAs(User::factory()->create())->get(route('client.calendar'))->assertInertia(fn (Assert $page) => $page->where('staff', null));
 });

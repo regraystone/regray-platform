@@ -68,11 +68,14 @@ export function DatesDialog({
     order,
     onAsk,
     onClose,
+    canWait = false,
 }: {
     order: ProjectOrder;
     /** Opens the window that asks for another installer. */
     onAsk: (booking: Booking) => void;
     onClose: () => void;
+    /** It opened by itself because the order is delayed, so they can also do it later. */
+    canWait?: boolean;
 }) {
     const { schedule, progress, stage, note } = order;
     const { reference, client, installer, today, max_hours, max_days } =
@@ -224,10 +227,13 @@ export function DatesDialog({
                           ? `${note.title}: ${note.text}`
                           : `${client} asked for another date.`
                       : schedule.needs_reason
-                        ? `The approved dates stay in force until ${client} accepts the new ones.`
+                        ? `The approved dates stay in force until ${client} accepts the new ones.${canWait ? ' If you do not know the new dates yet, choose Later.' : ''}`
                         : `${client} is still checking the last dates. New ones take their place.`
             }
-            confirm={onlyInstaller ? 'Save installer days' : 'Send to client'}
+            cancel={canWait ? 'Later' : undefined}
+            confirm={
+                onlyInstaller ? 'Save installation days' : 'Send to client'
+            }
             disabled={form.processing || blocker !== null}
             onConfirm={() => {
                 form.transform((typed) => ({
@@ -676,7 +682,7 @@ export function DatesDialog({
                     )}
                 >
                     {blocker ??
-                        'Only the installer’s days change, so the client is not asked again.'}
+                        'Only the installation days change, so the client is not asked again.'}
                 </p>
             )}
         </ActionDialog>

@@ -1,4 +1,4 @@
-import { Head, Link, setLayoutProps } from '@inertiajs/react';
+import { Head, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { FileText, MapPin, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -140,6 +140,8 @@ export default function Projects({
 /** The window that is open. */
 type Opened =
     | 'dates'
+    /** By itself, after the order was marked Delayed. */
+    | 'new_dates'
     | 'status'
     | 'complete'
     | { start: ProgressProject }
@@ -156,11 +158,31 @@ function Order({
 }) {
     const { stage, schedule, progress, timeline } = order;
     const { reference, installer, site } = schedule;
-    const [opened, setOpened] = useState<Opened | null>(null);
+    const canChange = schedule.locked === null && stage !== 'closed';
+    // Nothing is left to move once every project is finished.
+    const canMove =
+        canChange &&
+        schedule.projects.some((project) => project.settled === null);
+    // The calendar links to an overdue order with this window open.
+    const page = usePage().url;
+    const isLinked = new URLSearchParams(page.split('?')[1]).has('dates');
+    const [opened, setOpened] = useState<Opened | null>(
+        isLinked && canMove ? 'dates' : null,
+    );
     // Opens over the window with the dates, which keeps what was typed.
     const [asking, setAsking] = useState<Booking | null>(null);
-    const close = () => setOpened(null);
-    const canChange = schedule.locked === null && stage !== 'closed';
+    const close = () => {
+        setOpened(null);
+
+        // Or the window opens again when the page is loaded again.
+        if (isLinked) {
+            router.replace({
+                url: page.split('?')[0],
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }
+    };
     const count = progress.projects.length;
     const finished = count - progress.left;
     const plan = planOf(schedule, schedule.form);
@@ -352,6 +374,7 @@ function Order({
                 <NextStep
                     order={order}
                     canChange={canChange}
+                    canMove={canMove}
                     onOpen={setOpened}
                 />
                 <Panel
@@ -393,11 +416,27 @@ function Order({
                 </Panel>
             </div>
 
-            {opened === 'dates' && (
-                <DatesDialog order={order} onAsk={setAsking} onClose={close} />
+            {(opened === 'dates' || opened === 'new_dates') && (
+                <DatesDialog
+                    order={order}
+                    onAsk={setAsking}
+                    onClose={close}
+                    canWait={opened === 'new_dates'}
+                />
             )}
             {opened === 'status' && (
-                <StatusDialog progress={progress} onClose={close} />
+                <StatusDialog
+                    progress={progress}
+                    onSaved={(status) =>
+                        status === 'delayed' &&
+                        stage === 'work' &&
+                        canMove &&
+                        !order.sent
+                            ? setOpened('new_dates')
+                            : close()
+                    }
+                    onClose={close}
+                />
             )}
             {opened === 'complete' && (
                 <CompleteDialog progress={progress} onClose={close} />
@@ -462,13 +501,15 @@ function plannedDays({ schedule, progress }: ProjectOrder, id: number) {
 function NextStep({
     order,
     canChange,
+    canMove,
     onOpen,
 }: {
     order: ProjectOrder;
     canChange: boolean;
+    canMove: boolean;
     onOpen: (opened: Opened) => void;
 }) {
-    const { stage, schedule, progress, timeline, planned_finish } = order;
+    const { stage, schedule, progress, timeline, planned_finish, late } = order;
     const count = progress.projects.length;
     const finished = count - progress.left;
     const { client } = schedule;
@@ -499,11 +540,20 @@ function NextStep({
             // The client asked for another date, or the dates passed first.
             small: order.note?.title ?? `${client} asked for another date`,
         },
-        work: {
-            title: 'Your update',
-            big: `${finished} of ${count}`,
-            small: count === 1 ? 'Project finished' : 'Projects finished',
-        },
+        work: late
+            ? {
+                  title: 'Your update',
+                  big: late === 'overdue' ? 'Overdue' : 'New dates',
+                  small:
+                      late === 'overdue'
+                          ? `It was to be finished ${order.due}. ${order.sent ? 'New dates wait for the client' : 'Mark it Delayed, or change the dates'}`
+                          : 'It is delayed and needs a new completion date',
+              }
+            : {
+                  title: 'Your update',
+                  big: `${finished} of ${count}`,
+                  small: count === 1 ? 'Project finished' : 'Projects finished',
+              },
         closed: {
             title: 'Nothing to do',
             big: schedule.status.label,
@@ -543,10 +593,6 @@ function NextStep({
         ['Goes next to', isReady ? 'Accounting' : null],
     ];
 
-    // Nothing is left to move once every project is finished.
-    const canMove =
-        canChange &&
-        schedule.projects.some((project) => project.settled === null);
     const dates = (variant: 'solid' | 'outline', label: string) => (
         <StaffButton
             size="bar"
@@ -570,7 +616,11 @@ function NextStep({
     const statusButton = hasChoices && (
         <StaffButton
             size="bar"
-            variant={stage === 'work' && !isReady ? 'solid' : 'outline'}
+            variant={
+                stage === 'work' && !isReady && late !== 'needs_date'
+                    ? 'solid'
+                    : 'outline'
+            }
             onClick={() => onOpen('status')}
         >
             Update the status
@@ -588,8 +638,11 @@ function NextStep({
     ) : isReady || hasChoices || canMove ? (
         <>
             {isReady && completeButton}
+            {late === 'needs_date' && dates('solid', 'Change the dates')}
             {statusButton}
-            {canMove && dates('outline', 'Change the dates')}
+            {canMove &&
+                late !== 'needs_date' &&
+                dates('outline', 'Change the dates')}
         </>
     ) : null;
 

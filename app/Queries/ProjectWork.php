@@ -43,14 +43,29 @@ class ProjectWork
 
     /**
      * Those that wait for dates: none sent yet, the client asked for another
-     * date, or the dates passed before they answered.
+     * date, the dates passed before they answered, or the order is Delayed and
+     * still has its old ones.
      *
      * @return Builder<Inquiry>
      */
     public function toSchedule(): Builder
     {
         return $this->open()
-            ->where(fn (Builder $query) => $query->whereDoesntHave('schedules')->orWhereRaw(self::LATEST_ANSWER.' = ?', [ScheduleDecision::AnotherDate->value])->orWhereIn('inquiries.id', $this->lapsed()));
+            ->where(fn (Builder $query) => $query->whereDoesntHave('schedules')->orWhereRaw(self::LATEST_ANSWER.' = ?', [ScheduleDecision::AnotherDate->value])->orWhereIn('inquiries.id', $this->lapsed())->orWhereIn('inquiries.id', $this->toDelay()));
+    }
+
+    /**
+     * Those that are Delayed and need a new completion date, by the same rule as the lists.
+     *
+     * @return list<int>
+     */
+    private function toDelay(): array
+    {
+        return array_values($this->open()->where('status', InquiryStatus::Delayed)
+            ->with(['projects', 'statusHistory', 'schedules.projects', 'schedules.response'])
+            ->get()
+            ->filter(fn (Inquiry $inquiry): bool => ScheduleService::needsNewCompletion($inquiry))
+            ->map(fn (Inquiry $inquiry): int => $inquiry->id)->all());
     }
 
     /**
@@ -78,7 +93,8 @@ class ProjectWork
      * Those that wait for the coordinator, and those whose first dates the
      * client is checking. One with an approved version stays with the
      * coordinator, since its work goes on. Orders to set dates for come first,
-     * then the delayed, those on hold, and the longest waiting.
+     * then the overdue and those that need a new completion date, the other
+     * delayed, those on hold, and the longest waiting.
      *
      * @return array{waiting: Collection<int, Inquiry>, with_client: Collection<int, Inquiry>}
      */
@@ -102,6 +118,8 @@ class ProjectWork
         return match (true) {
             ScheduleService::needsDates($inquiry) => $latest?->response->responded_at ?? ($latest === null ? null : ScheduleService::lapses($inquiry, $latest)) ?? $inquiry->statusHistory->where('status', InquiryStatus::NotStarted)->min('changed_at'),
             $inquiry->approvedSchedule() === null => $latest?->sent_at,
+            ScheduleService::needsNewCompletion($inquiry) => ScheduleService::delayedSince($inquiry),
+            ScheduleService::overdue($inquiry) => LocalTime::parse((string) $inquiry->approvedSchedule()->endsOn()?->format('Y-m-d'))->addDay(),
             // Work under way: since it has this status.
             default => $inquiry->statusHistory->sortByDesc('id')->first()?->changed_at,
         };
@@ -111,9 +129,10 @@ class ProjectWork
     {
         return match (true) {
             ScheduleService::needsDates($inquiry) => 0,
-            $inquiry->status === InquiryStatus::Delayed => 1,
-            $inquiry->status === InquiryStatus::OnHold => 2,
-            default => 3,
+            ScheduleService::needsNewCompletion($inquiry), ScheduleService::overdue($inquiry) => 1,
+            $inquiry->status === InquiryStatus::Delayed => 2,
+            $inquiry->status === InquiryStatus::OnHold => 3,
+            default => 4,
         };
     }
 

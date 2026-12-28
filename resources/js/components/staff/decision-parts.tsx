@@ -207,11 +207,13 @@ export const sheetClass =
 /** Cancel and the action: side by side, or stacked with the action first on a phone. */
 export function DialogButtons({
     confirm,
+    cancel = 'Cancel',
     disabled,
     onConfirm,
     onCancel,
 }: {
     confirm: string;
+    cancel?: string;
     disabled: boolean;
     onConfirm: () => void;
     onCancel: () => void;
@@ -223,7 +225,7 @@ export function DialogButtons({
                 onClick={onCancel}
                 className="max-sm:min-h-12"
             >
-                Cancel
+                {cancel}
             </StaffButton>
             <StaffButton
                 disabled={disabled}

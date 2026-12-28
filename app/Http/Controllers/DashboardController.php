@@ -2,12 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\InquiryStatus;
 use App\Enums\Permission;
 use App\Enums\Role;
-use App\Models\Inquiry;
-use App\Models\User;
-use App\Services\ScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -31,18 +27,9 @@ class DashboardController extends Controller
             $user->can(Permission::MaterialsRelease->value) => to_route('supply.releases'),
             $user->can(Permission::SchedulesManage->value) => to_route('project.projects'),
             $user->hasRole(Role::Draftsman->value) => to_route('draftsman.inquiries'),
-            default => $this->client($user),
+            // A staff role whose own pages are not built yet.
+            $user->isStaff() => Inertia::render('dashboard'),
+            default => to_route('client.calendar'),
         };
-    }
-
-    /** A client first answers the dates that wait for them. */
-    private function client(User $user): Response|RedirectResponse
-    {
-        $inquiry = $user->client?->inquiries()->with('schedules.response')
-            ->whereIn('status', InquiryStatus::open())->where('status', '!=', InquiryStatus::ForRefund)
-            ->has('schedules')->orderBy('id')->get()
-            ->first(fn (Inquiry $inquiry): bool => ScheduleService::waiting($inquiry) !== null && ! ScheduleService::lapsed($inquiry));
-
-        return $inquiry === null ? Inertia::render('dashboard') : to_route('client.schedules.show', $inquiry);
     }
 }

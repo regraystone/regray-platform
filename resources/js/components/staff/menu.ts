@@ -25,6 +25,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
+import * as client from '@/routes/client';
 import * as draftsman from '@/routes/draftsman';
 import * as installation from '@/routes/installation';
 import * as marketing from '@/routes/marketing';
@@ -287,6 +288,15 @@ const projectMenu: MenuItem[] = [
     profileItem,
 ];
 
+/** The only page clients have here so far. */
+const clientMenu: MenuItem[] = [
+    {
+        ...calendarItem,
+        href: client.calendar(),
+        pages: ['client/calendar'],
+    },
+];
+
 const draftsmanMenu: MenuItem[] = [
     {
         title: 'Inquiries',
@@ -367,6 +377,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return projectMenu;
         case 'Draftsman':
             return draftsmanMenu;
+        case 'Client':
+            return clientMenu;
         default:
             return [
                 {

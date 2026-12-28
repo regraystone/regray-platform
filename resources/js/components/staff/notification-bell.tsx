@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
 import {
     DropdownMenu,
@@ -6,19 +6,20 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useMine } from '@/hooks/use-mine';
 import { cn } from '@/lib/utils';
 import { open, read } from '@/routes/notifications';
 import { notifications } from '@/routes/staff';
-import type { StaffShared } from '@/types/marketing';
 
 export function NotificationBell() {
-    const staff = usePage().props.staff as StaffShared | null;
+    const mine = useMine();
 
-    if (!staff) {
+    if (!mine) {
         return null;
     }
 
-    const unread = staff.unread_notices;
+    const unread = mine.unread_notices;
+    const isClient = mine.role === 'Client';
 
     return (
         <DropdownMenu>
@@ -63,12 +64,14 @@ export function NotificationBell() {
                     )}
                 </div>
                 <div className="max-h-[min(420px,60vh)] overflow-y-auto">
-                    {staff.notices.length === 0 && (
+                    {mine.notices.length === 0 && (
                         <p className="px-4 py-6 text-sm text-quiet">
-                            Nothing yet. Work handed to you will show here.
+                            {isClient
+                                ? 'Nothing yet. News about your project will show here.'
+                                : 'Nothing yet. Work handed to you will show here.'}
                         </p>
                     )}
-                    {staff.notices.map((notice) => (
+                    {mine.notices.map((notice) => (
                         <DropdownMenuItem
                             key={notice.id}
                             onSelect={() => router.visit(open(notice.id))}
@@ -101,7 +104,8 @@ export function NotificationBell() {
                         </DropdownMenuItem>
                     ))}
                 </div>
-                {staff.notices.length > 0 && (
+                {/* The page with all of them is for staff. */}
+                {!isClient && mine.notices.length > 0 && (
                     <DropdownMenuItem asChild>
                         <Link
                             href={notifications()}

@@ -12,12 +12,14 @@ export function SiteVisitTimeFields({
     durations,
     errors,
     onChange,
+    dateLabel,
 }: {
     values: Values;
     times: Option[];
     durations: Option[];
     errors: Partial<Record<keyof Values, string>>;
     onChange: (changes: Partial<Values>) => void;
+    dateLabel?: string;
 }) {
     return (
         <>
@@ -27,6 +29,8 @@ export function SiteVisitTimeFields({
                 times={times}
                 errors={errors}
                 onChange={onChange}
+                dateLabel={dateLabel}
+                timeLabel="Start time"
             />
             <Field
                 id="visit-minutes"

@@ -72,7 +72,7 @@ class DraftsmanPresenter
                 SiteVisitState::Visited => 'Done',
                 SiteVisitState::Cancelled => 'Cancelled',
             },
-            'reason' => $visit->response?->reason,
+            'reason' => $visit->response?->said(),
             'sales' => $inquiry->assigned(Role::Sales)?->name,
             'address' => $address?->line(),
             'map' => match (true) {

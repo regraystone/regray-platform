@@ -22,7 +22,6 @@ void createInertiaApp({
             case name === 'public/not-found':
                 return null;
             case name.startsWith('public/'):
-            case name.startsWith('client/'):
                 return PublicLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;
@@ -37,6 +36,7 @@ void createInertiaApp({
             case name.startsWith('project/'):
             case name.startsWith('draftsman/'):
             case name.startsWith('staff/'):
+            case name.startsWith('client/'):
                 return StaffLayout;
             case name.startsWith('settings/'):
                 return AccountLayout;

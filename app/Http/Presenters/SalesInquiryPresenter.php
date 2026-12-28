@@ -231,7 +231,7 @@ class SalesInquiryPresenter
 
         $aboutVisit = $visit === null ? null : match ($visit->state()) {
             SiteVisitState::Waiting => $make("{$step->text}.", self::when($visit).'.', button: 'Open the visit'),
-            SiteVisitState::AnotherDate => $make("{$step->text}.", (string) $visit->response?->reason, button: 'Change date'),
+            SiteVisitState::AnotherDate => $make("{$step->text}.", (string) $visit->response?->said(), button: 'Change date'),
             SiteVisitState::Passed => $make("{$step->text}.", 'The client did not confirm it in time.', button: 'Change date'),
             SiteVisitState::Confirmed => $visit->canBeMarkedVisited()
                 ? $make("{$step->text}.", 'It started '.LocalTime::since($visit->starts_at).' at '.LocalTime::clock($visit->starts_at).'.', button: 'Mark the visit')
@@ -481,7 +481,9 @@ class SalesInquiryPresenter
     /** @return array<string, mixed> */
     public static function visit(SiteVisit $visit): array
     {
-        $local = LocalTime::from($visit->starts_at);
+        $preferred = $visit->response?->preferred_at;
+        // Changing it starts from the moment the client prefers.
+        $local = LocalTime::from($preferred?->isFuture() === true ? $preferred : $visit->starts_at);
         $state = $visit->state();
 
         return [
@@ -491,6 +493,7 @@ class SalesInquiryPresenter
             'address' => $visit->inquiry->address?->line(),
             'when' => LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).' to '.LocalTime::clock($visit->ends_at),
             'status' => ['label' => $state->label(), 'tone' => $state->tone()],
+            'prefers' => $visit->response?->prefers(),
             'reason' => $visit->response?->reason,
             'draftsman' => $visit->inquiry->assigned(Role::Draftsman)?->name,
             'date' => $local->format('Y-m-d'),
