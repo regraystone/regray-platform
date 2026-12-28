@@ -324,7 +324,7 @@ class PaymentService
         $isPaid = in_array($inquiry->status, [InquiryStatus::PartiallyPaid, InquiryStatus::FullyPaid], true);
 
         // They can still pay the quotation in force while a revision is worked on.
-        $isWaiting = in_array($inquiry->status, [InquiryStatus::AwaitingPayment, ...InquiryStatus::beforeApproval()], true);
+        $isWaiting = in_array($inquiry->status, [InquiryStatus::AwaitingPayment, ...InquiryStatus::beforeApproval()], true) && ! $inquiry->isHeldWork();
 
         $status = match (true) {
             $hasInitial && ($isWaiting || $isPaid) => $ledger->balance() === 0 ? InquiryStatus::FullyPaid : InquiryStatus::PartiallyPaid,

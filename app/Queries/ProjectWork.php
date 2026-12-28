@@ -7,6 +7,7 @@ use App\Enums\ScheduleDecision;
 use App\Models\Inquiry;
 use App\Models\User;
 use App\Services\ScheduleService;
+use App\Support\LocalTime;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -41,14 +42,36 @@ class ProjectWork
     }
 
     /**
-     * Those that wait for dates: none sent yet, or the client asked for another date.
+     * Those that wait for dates: none sent yet, the client asked for another
+     * date, or the dates passed before they answered.
      *
      * @return Builder<Inquiry>
      */
     public function toSchedule(): Builder
     {
         return $this->open()
-            ->where(fn (Builder $query) => $query->whereDoesntHave('schedules')->orWhereRaw(self::LATEST_ANSWER.' = ?', [ScheduleDecision::AnotherDate->value]));
+            ->where(fn (Builder $query) => $query->whereDoesntHave('schedules')->orWhereRaw(self::LATEST_ANSWER.' = ?', [ScheduleDecision::AnotherDate->value])->orWhereIn('inquiries.id', $this->lapsed()));
+    }
+
+    /**
+     * Those whose dates passed before the client answered, by the same rule as
+     * the lists. Only orders with an unanswered version that has a past date
+     * are read for it.
+     *
+     * @return list<int>
+     */
+    private function lapsed(): array
+    {
+        $today = LocalTime::now()->startOfDay();
+
+        return array_values($this->open()
+            ->whereHas('schedules', fn (Builder $schedule) => $schedule->whereDoesntHave('response')->where(fn (Builder $dates) => $dates
+                ->where('delivery_starts_at', '<', $today->utc())
+                ->orWhereHas('projects', fn (Builder $project) => $project->where('starts_on', '<', $today->format('Y-m-d')))))
+            ->with(['projects', 'schedules.projects', 'schedules.response'])
+            ->get()
+            ->filter(fn (Inquiry $inquiry): bool => ScheduleService::lapsed($inquiry))
+            ->map(fn (Inquiry $inquiry): int => $inquiry->id)->all());
     }
 
     /**
@@ -61,23 +84,23 @@ class ProjectWork
      */
     public function lists(): array
     {
-        [$client, $waiting] = $this->open()->with(['client', 'projects', 'statusHistory', 'schedules.response'])->orderBy('id')->get()
+        [$client, $waiting] = $this->open()->with(['client', 'projects', 'statusHistory', 'schedules.projects', 'schedules.response'])->orderBy('id')->get()
             ->sortBy([
                 fn (Inquiry $a, Inquiry $b): int => self::rank($a) <=> self::rank($b),
                 fn (Inquiry $a, Inquiry $b): int => self::since($a) <=> self::since($b),
             ])
-            ->partition(fn (Inquiry $inquiry): bool => ScheduleService::waiting($inquiry) !== null && $inquiry->approvedSchedule() === null);
+            ->partition(fn (Inquiry $inquiry): bool => ! ScheduleService::needsDates($inquiry) && $inquiry->approvedSchedule() === null);
 
         return ['waiting' => $waiting->values(), 'with_client' => $client->values()];
     }
 
-    /** Since when it waits as it is now. Reads statusHistory and schedules.response. */
+    /** Since when it waits as it is now. Reads projects, statusHistory, schedules.projects and schedules.response. */
     public static function since(Inquiry $inquiry): ?CarbonInterface
     {
         $latest = $inquiry->latestSchedule();
 
         return match (true) {
-            ScheduleService::needsDates($inquiry) => $latest?->response->responded_at ?? $inquiry->statusHistory->where('status', InquiryStatus::NotStarted)->min('changed_at'),
+            ScheduleService::needsDates($inquiry) => $latest?->response->responded_at ?? ($latest === null ? null : ScheduleService::lapses($inquiry, $latest)) ?? $inquiry->statusHistory->where('status', InquiryStatus::NotStarted)->min('changed_at'),
             $inquiry->approvedSchedule() === null => $latest?->sent_at,
             // Work under way: since it has this status.
             default => $inquiry->statusHistory->sortByDesc('id')->first()?->changed_at,
@@ -94,11 +117,37 @@ class ProjectWork
         };
     }
 
+    /**
+     * Those whose projects are all finished, which only have to be completed.
+     *
+     * @return Builder<Inquiry>
+     */
+    public function toComplete(): Builder
+    {
+        return $this->open()->where('status', '!=', InquiryStatus::OnHold)
+            ->whereHas('projects')
+            ->whereDoesntHave('projects', fn (Builder $project) => $project->whereNull('finished_at'));
+    }
+
+    /**
+     * Those that wait for the coordinator, as lists() splits them. The others wait for the client's first yes.
+     *
+     * @return Builder<Inquiry>
+     */
+    private function waiting(): Builder
+    {
+        return $this->open()->where(fn (Builder $query) => $query
+            ->whereDoesntHave('schedules')
+            ->orWhereRaw(self::LATEST_ANSWER.' is not null')
+            ->orWhereIn('inquiries.id', $this->lapsed())
+            ->orWhereHas('schedules.response', fn (Builder $answer) => $answer->where('decision', ScheduleDecision::Approved)));
+    }
+
     /** @return array{projects: int, inbox: int} */
     public function counts(User $user): array
     {
         return [
-            'projects' => $this->open()->count(),
+            'projects' => $this->waiting()->count(),
             'inbox' => $this->unread->total($user),
         ];
     }

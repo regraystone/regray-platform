@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int $version
  * @property Carbon $delivery_starts_at
  * @property Carbon $delivery_ends_at
+ * @property Carbon|null $installer_starts_on The installer's new days, kept here until the client approves this version. Null when they did not have to wait
+ * @property Carbon|null $installer_ends_on
  * @property string|null $reason Why the dates changed from the version before
  * @property int $created_by
  * @property Carbon $sent_at
@@ -31,12 +33,12 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, ScheduleProject> $projects
  * @property-read ScheduleResponse|null $response
  */
-#[Fillable(['inquiry_id', 'version', 'delivery_starts_at', 'delivery_ends_at', 'reason', 'created_by', 'sent_at'])]
+#[Fillable(['inquiry_id', 'version', 'delivery_starts_at', 'delivery_ends_at', 'installer_starts_on', 'installer_ends_on', 'reason', 'created_by', 'sent_at'])]
 class Schedule extends Model
 {
     protected function casts(): array
     {
-        return ['delivery_starts_at' => 'datetime', 'delivery_ends_at' => 'datetime', 'sent_at' => 'datetime'];
+        return ['delivery_starts_at' => 'datetime', 'delivery_ends_at' => 'datetime', 'installer_starts_on' => 'date', 'installer_ends_on' => 'date', 'sent_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Inquiry, $this> */

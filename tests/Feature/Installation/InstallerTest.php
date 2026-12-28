@@ -711,6 +711,7 @@ test('the schedule of an installer names holidays and gives work on the same day
     // Another order with only a target date.
     $other = qualifiedFor($this->paolo, 'Miguel Torres');
     $other->update(['status' => InquiryStatus::AssigningInstallers, 'target_date' => '2026-12-24']);
+    $other->projects()->update(['service_id' => $this->project->service_id]);
     InstallerAssignment::create(['inquiry_id' => $other->id, 'installer_id' => $this->ramon->id, 'assigned_by' => $this->joy->id]);
 
     $this->actingAs($this->joy)->get(route('installation.installers.show', $this->ramon))->assertInertia(fn (Assert $page) => $page

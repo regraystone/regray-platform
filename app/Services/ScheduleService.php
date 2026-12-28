@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Enums\InquiryStatus;
 use App\Enums\ScheduleDecision;
+use App\Events\ConversationUpdated;
 use App\Exceptions\ActionBlocked;
 use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
+use App\Models\Installer;
 use App\Models\InstallerAssignment;
 use App\Models\InstallerChangeRequest;
 use App\Models\Schedule;
@@ -30,8 +32,8 @@ use Illuminate\Validation\ValidationException;
  * and the dates of the installer, who does every project. The whole inquiry has one
  * schedule, which the client approves or answers with another date. A change
  * to the dates is a new version, which the client approves again, and the
- * approved one stays in force until then. Installer dates are internal, so
- * they change without the client.
+ * approved one stays in force until then. The installer's days change with it,
+ * once it is approved. On their own they are internal, so they change at once.
  */
 class ScheduleService
 {
@@ -68,12 +70,46 @@ class ScheduleService
         return $latest !== null && $latest->response === null ? $latest : null;
     }
 
-    /** Whether it waits for dates: none went to the client yet, or they asked for others. Reads schedules.response. */
+    /** Whether it waits for dates: none went to the client yet, they asked for others, or the ones sent have passed. Reads projects, schedules.projects and schedules.response. */
     public static function needsDates(Inquiry $inquiry): bool
     {
         $latest = $inquiry->latestSchedule();
 
-        return $latest === null || $latest->response?->decision === ScheduleDecision::AnotherDate;
+        return $latest === null || $latest->response?->decision === ScheduleDecision::AnotherDate || self::lapsed($inquiry);
+    }
+
+    /** The latest version waits for the client, but its new dates have passed, so they can no longer approve it. Reads projects, schedules.projects and schedules.response. */
+    public static function lapsed(Inquiry $inquiry): bool
+    {
+        $waiting = self::waiting($inquiry);
+
+        return $waiting !== null && self::lapses($inquiry, $waiting)?->lte(LocalTime::now()) === true;
+    }
+
+    /**
+     * When it is too late to approve a version: the day after its first new
+     * date. A date the approved version also has, and one of a finished
+     * project, never passes. Null when it has no other date.
+     */
+    public static function lapses(Inquiry $inquiry, Schedule $schedule): ?CarbonImmutable
+    {
+        $approved = $inquiry->approvedSchedule();
+        $dates = [];
+        $delivery = LocalTime::from($schedule->delivery_starts_at)->format('Y-m-d');
+
+        if ($approved === null || LocalTime::from($approved->delivery_starts_at)->format('Y-m-d') !== $delivery) {
+            $dates[] = $delivery;
+        }
+
+        foreach ($inquiry->projects->whereNull('finished_at') as $project) {
+            $starts = $schedule->of($project)?->starts_on->format('Y-m-d');
+
+            if ($starts !== null && $starts !== $approved?->of($project)?->starts_on->format('Y-m-d')) {
+                $dates[] = $starts;
+            }
+        }
+
+        return $dates === [] ? null : LocalTime::parse(min($dates))->addDay();
     }
 
     /** The version whose dates finished work keeps: the approved one, not a later one the client did not accept. Reads schedules.response. */
@@ -95,7 +131,7 @@ class ScheduleService
         return $latest === null || self::needsDates($inquiry) || ! self::sameDates($latest, self::plan($inquiry, $form));
     }
 
-    /** The version new dates start from: the last one, or the approved one when the client turned down its change. Reads schedules.response. */
+    /** The version new dates start from: the last one, or the approved one when the client turned down its change or let it pass. Reads schedules.response. */
     public static function basis(Inquiry $inquiry): ?Schedule
     {
         return self::needsDates($inquiry) ? self::inForce($inquiry) : $inquiry->latestSchedule();
@@ -133,18 +169,36 @@ class ScheduleService
     }
 
     /**
-     * The Sundays and holidays its installer works, from the dates sent last.
+     * The Sundays and holidays its installer works on their days in force. Until
+     * a version is approved, those are from the dates sent last.
      * Needs projects.service, schedules.response and schedules.projects.extraDays.
      *
      * @return list<string> As "Y-m-d".
      */
     public static function workedDaysOff(Inquiry $inquiry): array
     {
-        $rows = (self::waiting($inquiry) ?? $inquiry->approvedSchedule())->projects ?? collect();
+        $waiting = self::waiting($inquiry);
+        $rows = ($waiting === null || $waiting->installer_starts_on !== null ? $inquiry->approvedSchedule() : $waiting)->projects ?? collect();
 
         return array_values($rows->whereIn('inquiry_project_id', InstallerService::projects($inquiry)->pluck('id'))
             ->flatMap(fn (ScheduleProject $row): Collection => $row->extraDays->toBase()->map(fn (ScheduleExtraDay $day): string => $day->work_date->format('Y-m-d')))
             ->unique()->all());
+    }
+
+    /**
+     * The installer's days as a version has them: the new ones it keeps while
+     * the client checks it, or those in force.
+     *
+     * @return array{starts_on: CarbonInterface, ends_on: CarbonInterface}|null
+     */
+    public static function installerDays(Inquiry $inquiry, ?Schedule $schedule): ?array
+    {
+        $one = self::installer($inquiry);
+        [$starts, $ends] = $schedule !== null && $schedule->response === null && $schedule->installer_starts_on !== null
+            ? [$schedule->installer_starts_on, $schedule->installer_ends_on]
+            : [$one?->starts_on, $one?->ends_on];
+
+        return $one === null || $starts === null || $ends === null ? null : ['starts_on' => $starts, 'ends_on' => $ends];
     }
 
     /**
@@ -173,7 +227,7 @@ class ScheduleService
      * Works out the dates from what the Project Coordinator typed, and what is
      * wrong with them. Error keys match the form's fields. A finished project
      * and a delivery that is done keep the dates in force. Anything else
-     * keeps a date in the past only when it did not change.
+     * keeps a date in the past only when the client already approved it.
      *
      * @param  array<string, mixed>  $data  delivery_date, delivery_time, delivery_hours, projects: list of {id, starts_on, days, extra}, installer: {starts_on, days}
      * @return array{delivery: array{0: CarbonImmutable, 1: CarbonImmutable}|null, projects: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int, extra: list<string>}>, installer: array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}|null, errors: array<string, string>}
@@ -182,7 +236,7 @@ class ScheduleService
     {
         $errors = [];
         $today = LocalTime::now()->startOfDay();
-        $latest = $inquiry->latestSchedule();
+        $approved = $inquiry->approvedSchedule();
         $inForce = self::inForce($inquiry);
         $delivery = null;
 
@@ -192,7 +246,7 @@ class ScheduleService
 
             if ($inForce !== null && self::deliverySettled($inquiry)) {
                 $delivery = [LocalTime::from($inForce->delivery_starts_at), LocalTime::from($inForce->delivery_ends_at)];
-            } elseif ($starts->lt($today) && $latest?->delivery_starts_at->equalTo($starts) !== true && $inForce?->delivery_starts_at->equalTo($starts) !== true) {
+            } elseif ($starts->lt($today) && $approved?->delivery_starts_at->equalTo($starts) !== true) {
                 $errors['delivery_date'] = 'Choose a day from today on.';
             } elseif ($hours < 1 || $hours > self::MAX_HOURS) {
                 $errors['delivery_hours'] = 'Between 1 and '.self::MAX_HOURS.' hours.';
@@ -239,7 +293,7 @@ class ScheduleService
             }
 
             $date = $start->format('Y-m-d');
-            $kept = $date < $day && in_array($date, [$old?->starts_on->format('Y-m-d'), $latest?->of($project)?->starts_on->format('Y-m-d')], true);
+            $kept = $date < $day && $date === $approved?->of($project)?->starts_on->format('Y-m-d');
             $arrives = $project->started_at === null && $project->finished_at === null ? ($delivery[1] ?? null) : null;
 
             $problem = match (true) {
@@ -290,8 +344,8 @@ class ScheduleService
                 $errors['installer.starts_on'] = "Choose when {$one->installer->name} starts.";
             } elseif ($length < 1 || $length > WorkingDays::MAX) {
                 $errors['installer.days'] = 'Between 1 and '.WorkingDays::MAX.' working days.';
-            } elseif ($start->format('Y-m-d') < $day && $one->starts_on?->format('Y-m-d') !== $start->format('Y-m-d')
-                // Their days moved with the change that the client turned down, so they may move back.
+            } elseif ($start->format('Y-m-d') < $day && ! in_array($start->format('Y-m-d'), [$one->starts_on?->format('Y-m-d'), self::waiting($inquiry)?->installer_starts_on?->format('Y-m-d')], true)
+                // Before versions kept them, their days moved with a change that the client turned down, so they may move back.
                 && ! ($one->starts_on !== null && self::needsDates($inquiry) && $start->equalTo($span['starts_on']))) {
                 $errors['installer.starts_on'] = 'Choose a day from today on.';
             } else {
@@ -311,6 +365,40 @@ class ScheduleService
     }
 
     /**
+     * Where its installer is booked on other open work, the earliest first:
+     * the days in force, and new ones that wait for a client's approval, so
+     * an approval never clashes.
+     *
+     * @return Collection<int, array{reference: string, from: string, to: string}>
+     */
+    public static function bookings(Inquiry $inquiry): Collection
+    {
+        $installer = self::installer($inquiry);
+
+        if ($installer === null) {
+            return new Collection;
+        }
+
+        $rows = [];
+
+        foreach (InstallerAssignment::query()->booked()
+            ->where('installer_id', $installer->installer_id)
+            ->where('inquiry_id', '!=', $inquiry->id)
+            ->with('inquiry.schedules.response')
+            ->get() as $one) {
+            $waiting = self::waiting($one->inquiry);
+
+            foreach ([[$one->starts_on, $one->ends_on], [$waiting?->installer_starts_on, $waiting?->installer_ends_on]] as [$from, $to]) {
+                if ($from !== null && $to !== null) {
+                    $rows[] = ['reference' => $one->inquiry->reference, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')];
+                }
+            }
+        }
+
+        return Collection::make($rows)->unique()->sortBy('from')->values();
+    }
+
+    /**
      * Where its installer is already booked on other open work on the same days.
      *
      * @param  array{starts_on: CarbonInterface, ends_on: CarbonInterface}|null  $dates
@@ -324,23 +412,31 @@ class ScheduleService
             return null;
         }
 
-        $other = InstallerAssignment::query()->booked()
-            ->where('installer_id', $one->installer_id)
-            ->where('inquiry_id', '!=', $inquiry->id)
-            ->whereDate('starts_on', '<=', $dates['ends_on']->format('Y-m-d'))
-            ->whereDate('ends_on', '>=', $dates['starts_on']->format('Y-m-d'))
-            ->with('inquiry')
-            ->orderBy('starts_on')
-            ->first();
+        [$starts, $ends] = [$dates['starts_on']->format('Y-m-d'), $dates['ends_on']->format('Y-m-d')];
+        $other = self::bookings($inquiry)->first(fn (array $row): bool => $row['from'] <= $ends && $row['to'] >= $starts);
 
         if ($other === null) {
             return null;
         }
 
-        $from = max(CarbonImmutable::parse($dates['starts_on']->format('Y-m-d')), CarbonImmutable::parse($other->starts_on?->format('Y-m-d')));
-        $to = min(CarbonImmutable::parse($dates['ends_on']->format('Y-m-d')), CarbonImmutable::parse($other->ends_on?->format('Y-m-d')));
+        return [
+            'installer' => $one->installer->name,
+            'reference' => $other['reference'],
+            'days' => DateRange::days(CarbonImmutable::parse(max($starts, $other['from'])), CarbonImmutable::parse(min($ends, $other['to']))),
+        ];
+    }
 
-        return ['installer' => $one->installer->name, 'reference' => $other->inquiry->reference, 'days' => DateRange::days($from, $to)];
+    /**
+     * Where the days its installer already has clash, also the new ones that
+     * wait for the client. Only while they still have work on it. Needs LOAD.
+     *
+     * @return array{installer: string, reference: string, days: string}|null
+     */
+    public static function clash(Inquiry $inquiry): ?array
+    {
+        return InstallerService::projects($inquiry)->contains('finished_at', null)
+            ? self::conflict($inquiry, self::installerDays($inquiry, null)) ?? self::conflict($inquiry, self::installerDays($inquiry, self::waiting($inquiry)))
+            : null;
     }
 
     /**
@@ -367,24 +463,36 @@ class ScheduleService
                 throw ValidationException::withMessages($plan['errors']);
             }
 
+            // One order at a time for the same installer, or two saved together could both book them. InstallerService::assign locks in this order too.
+            Installer::query()->whereKey(self::installer($inquiry)?->installer_id)->lockForUpdate()->first();
             $conflict = self::conflict($inquiry, $plan['installer']);
 
             if ($conflict !== null) {
                 throw new ActionBlocked("{$conflict['installer']} is already booked on {$conflict['days']} for {$conflict['reference']}. Ask for another installer, or move the dates.");
             }
 
-            $this->saveInstaller($inquiry, $by, $plan['installer']);
-
             $latest = $inquiry->latestSchedule();
+            $isApproved = $inquiry->approvedSchedule() !== null;
 
             if ($latest !== null && ! self::needsDates($inquiry) && self::sameDates($latest, $plan)) {
+                $isChanged = $this->saveInstaller($inquiry, $by, $plan['installer'], self::waiting($inquiry));
+
+                if ($isChanged && $plan['installer'] !== null) {
+                    $this->notifier->installerDaysChanged($inquiry, (string) self::installer($inquiry)?->installer->name, DateRange::of($plan['installer']['starts_on'], $plan['installer']['ends_on']), $by);
+                }
+
                 return null;
             }
 
             $reason = trim((string) ($data['reason'] ?? '')) ?: null;
 
-            if ($inquiry->approvedSchedule() !== null && $reason === null) {
+            if ($isApproved && $reason === null) {
                 throw ValidationException::withMessages(['reason' => 'Say why the dates change. The client approves them again.']);
+            }
+
+            // Nothing is in force yet, so the days are booked at once. Later ones wait with the version.
+            if (! $isApproved) {
+                $this->saveInstaller($inquiry, $by, $plan['installer']);
             }
 
             /** @var array{0: CarbonImmutable, 1: CarbonImmutable} $delivery */
@@ -393,6 +501,8 @@ class ScheduleService
                 'version' => ($latest->version ?? 0) + 1,
                 'delivery_starts_at' => $delivery[0]->utc(),
                 'delivery_ends_at' => $delivery[1]->utc(),
+                'installer_starts_on' => $isApproved ? ($plan['installer']['starts_on'] ?? null)?->format('Y-m-d') : null,
+                'installer_ends_on' => $isApproved ? ($plan['installer']['ends_on'] ?? null)?->format('Y-m-d') : null,
                 'reason' => $reason,
                 'created_by' => $by->id,
                 'sent_at' => now(),
@@ -414,6 +524,11 @@ class ScheduleService
             $this->audit->record($by, 'schedule.sent', $inquiry, self::changes($inquiry, $latest, $schedule), $reason);
             $inquiry->unsetRelation('schedules');
             $this->chats->join($inquiry->conversation, $by, 'Project');
+
+            if ($inquiry->conversation !== null) {
+                $this->chats->postCard($inquiry->conversation, $latest === null ? 'Schedule to approve' : 'New schedule to approve', $schedule);
+            }
+
             $this->notifier->scheduleSent($inquiry, $schedule, $by, $latest !== null);
 
             return $schedule;
@@ -442,6 +557,17 @@ class ScheduleService
             }
 
             $schedule = $inquiry->latestSchedule() ?? $schedule;
+
+            if ($decision === ScheduleDecision::Approved && self::lapses($inquiry, $schedule)?->lte($at ?? now()) === true) {
+                throw new ActionBlocked("The dates of {$schedule->name()} have passed, so it can no longer be approved. The Project Coordinator sends new ones.");
+            }
+
+            // The new days of whoever is the installer now. Work finished meanwhile keeps its days.
+            if ($decision === ScheduleDecision::Approved && $schedule->installer_starts_on !== null && $schedule->installer_ends_on !== null
+                && InstallerService::projects($inquiry)->contains('finished_at', null)) {
+                $this->saveInstaller($inquiry, $by, ['starts_on' => $schedule->installer_starts_on, 'ends_on' => $schedule->installer_ends_on]);
+            }
+
             $schedule->response()->create([
                 'decision' => $decision,
                 'reason' => $reason,
@@ -455,6 +581,11 @@ class ScheduleService
                 ...($at === null ? [] : ['answered_at' => [null, $at->toIso8601String()]]),
             ], $reason);
             $this->notifier->scheduleAnswered($inquiry, $schedule, $decision, $reason);
+
+            // Its card shows the answer.
+            if ($inquiry->conversation !== null) {
+                ConversationUpdated::dispatch($inquiry->conversation);
+            }
         });
     }
 
@@ -508,26 +639,38 @@ class ScheduleService
         ]));
     }
 
-    /** @param  array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}|null  $new */
-    private function saveInstaller(Inquiry $inquiry, User $by, ?array $new): void
+    /**
+     * Gives the installer other days: at once, or on the version that waits
+     * for the client when it keeps its own.
+     *
+     * @param  array{starts_on: CarbonInterface, ends_on: CarbonInterface}|null  $new
+     * @return bool Whether they changed.
+     */
+    private function saveInstaller(Inquiry $inquiry, User $by, ?array $new, ?Schedule $waiting = null): bool
     {
         $one = self::installer($inquiry);
 
         if ($one === null || $new === null) {
-            return;
+            return false;
         }
 
-        $old = $one->starts_on === null || $one->ends_on === null ? null : DateRange::of($one->starts_on, $one->ends_on);
+        $was = self::installerDays($inquiry, $waiting);
+        $old = $was === null ? null : DateRange::of($was['starts_on'], $was['ends_on']);
+        [$starts, $ends] = [$new['starts_on']->format('Y-m-d'), $new['ends_on']->format('Y-m-d')];
 
-        if ($one->starts_on !== null && $one->ends_on !== null && $one->starts_on->isSameDay($new['starts_on']) && $one->ends_on->isSameDay($new['ends_on'])) {
-            return;
+        if ($was !== null && $was['starts_on']->format('Y-m-d') === $starts && $was['ends_on']->format('Y-m-d') === $ends) {
+            return false;
         }
 
-        $one->update(['starts_on' => $new['starts_on']->format('Y-m-d'), 'ends_on' => $new['ends_on']->format('Y-m-d')]);
+        $waiting?->installer_starts_on === null
+            ? $one->update(['starts_on' => $starts, 'ends_on' => $ends])
+            : $waiting->update(['installer_starts_on' => $starts, 'installer_ends_on' => $ends]);
         $this->audit->record($by, 'installer.dates', $inquiry, [
             'installer' => [null, $one->installer->name],
             'dates' => [$old, DateRange::of($new['starts_on'], $new['ends_on'])],
         ]);
+
+        return true;
     }
 
     /** @param  array{delivery: array{0: CarbonImmutable, 1: CarbonImmutable}|null, projects: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int, extra: list<string>}>}  $plan */

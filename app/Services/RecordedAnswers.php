@@ -14,7 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A yes that a client gave by phone, on paper or by email,
+ * A yes that a client gave by phone, on paper or by email, or their wish for other dates,
  * recorded by the Records Coordinator with proof. It counts as the client's
  * own answer, and the log shows who recorded it.
  */
@@ -28,20 +28,21 @@ class RecordedAnswers
         private readonly ScheduleService $schedules,
     ) {}
 
-    public function record(Quotation|SiteVisit|Schedule $subject, User $by, CarbonInterface $at, UploadedFile $proof): void
+    /** @param  string|null  $anotherDate  What they said when they asked for other dates, which only a schedule takes. */
+    public function record(Quotation|SiteVisit|Schedule $subject, User $by, CarbonInterface $at, UploadedFile $proof, ?string $anotherDate = null): void
     {
         // Before the transaction, which would take back the notice to Sales when it stops.
         if ($subject instanceof Quotation) {
             $this->quotations->checkStock($subject);
         }
 
-        DB::transaction(function () use ($subject, $by, $at, $proof): void {
+        DB::transaction(function () use ($subject, $by, $at, $proof, $anotherDate): void {
             $file = $this->files->store($proof, 'answers', $by);
 
             if ($subject instanceof Quotation) {
                 $this->quotations->respond($subject, $by, QuotationResponseDecision::Approved, proof: $file, at: $at);
             } elseif ($subject instanceof Schedule) {
-                $this->schedules->respond($subject, $by, ScheduleDecision::Approved, proof: $file, at: $at);
+                $this->schedules->respond($subject, $by, $anotherDate === null ? ScheduleDecision::Approved : ScheduleDecision::AnotherDate, $anotherDate, proof: $file, at: $at);
             } else {
                 $this->siteVisits->respond($subject, $by, SiteVisitDecision::Confirmed, proof: $file, at: $at);
             }

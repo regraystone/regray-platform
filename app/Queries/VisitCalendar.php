@@ -176,7 +176,7 @@ class VisitCalendar
                 }
             }
 
-            // The installer's own days, from the dates sent last.
+            // The installer's days in force. New ones wait with the version the client checks.
             $installed = InstallerService::projects($inquiry);
 
             if ($installer === null || $installer->starts_on === null || $installer->ends_on === null || $installed->every(fn (InquiryProject $project): bool => $project->finished_at !== null)) {
@@ -193,7 +193,7 @@ class VisitCalendar
                     'key' => "installer-{$installer->id}-{$day->format('Ymd')}",
                     'bar' => "installer-{$installer->id}",
                     'kind' => 'installer',
-                    'state' => $waiting === null ? 'confirmed' : 'waiting',
+                    'state' => $waiting === null || $waiting->installer_starts_on !== null ? 'confirmed' : 'waiting',
                     'client' => $installer->installer->name,
                     'note' => "{$inquiry->reference}, {$inquiry->title()} for {$inquiry->client->full_name}, ".DateRange::of($installer->starts_on, $installer->ends_on),
                     'with' => null,

@@ -97,6 +97,7 @@ class InquiryController extends Controller
             'state' => match (true) {
                 $approved !== null => ['label' => 'Approved', 'tone' => 'green'],
                 $latest === null => ['label' => 'Not sent', 'tone' => 'slate'],
+                ScheduleService::lapsed($inquiry) => ['label' => 'Dates passed', 'tone' => 'rose'],
                 $latest->response === null => ['label' => 'With the client', 'tone' => 'amber'],
                 default => ['label' => 'Another date asked', 'tone' => 'rose'],
             },

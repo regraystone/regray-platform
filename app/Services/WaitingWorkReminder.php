@@ -22,7 +22,6 @@ use App\Queries\SupplyWork;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\SalesStep;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -34,7 +33,9 @@ use Illuminate\Database\Eloquent\Builder;
  * Accounting about a payment to ask for or a refund to pay, the Records
  * Coordinator about an order to check or an approval to record, the Operations Coordinator about a
  * job order to submit or update, and the Installation Coordinator about an
- * order still waiting for its installer, its materials list or a new check. Supply
+ * order still waiting for its installer, its materials list, a new check or another
+ * installer. The Project Coordinator hears about dates to set and a finished order
+ * to complete. Supply
  * Operations hears about materials to release or take back, returns to check and,
  * with Sales, a preorder that is late. Once for each.
  */
@@ -231,6 +232,23 @@ class WaitingWorkReminder
             ));
         }
 
+        foreach ($this->installation->toReassign()->with(['client', 'projects', 'installerAssignments.installer', 'installerAssignments.changeRequests'])->get() as $inquiry) {
+            $current = InstallerService::current($inquiry);
+            $request = $current?->changeRequests->whereNull('resolved_at')->sortByDesc('id')->first();
+
+            if ($current === null || $request === null || $request->created_at->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->installation(), new WorkNotice(
+                'reminder.installers',
+                "{$inquiry->reference} still waits for someone in place of {$current->installer->name}",
+                "{$inquiry->title()} for {$inquiry->client->full_name}. {$request->reason}",
+                route('installation.assignments.show', $inquiry, absolute: false),
+                "installer-change:{$request->id}",
+            ));
+        }
+
         foreach ($this->installation->toCheckAgain()->with(['client', 'projects', 'installerAssignments.installer'])->get() as $inquiry) {
             $changed = $inquiry->getAttribute('changed_at');
 
@@ -250,25 +268,45 @@ class WaitingWorkReminder
         return $sent;
     }
 
-    /** An order whose materials are out and that still has no dates the client can approve. */
+    /** An order whose materials are out and that still has no dates the client can approve, also when the ones sent have passed. */
     private function schedules(CarbonInterface $before): int
     {
         $sent = 0;
 
-        foreach ($this->project->toSchedule()->with(['client', 'projects', 'schedules.response'])->get() as $inquiry) {
+        foreach ($this->project->toSchedule()->with(['client', 'projects', 'statusHistory', 'schedules.projects', 'schedules.response'])->get() as $inquiry) {
             $latest = $inquiry->latestSchedule();
-            $since = $latest?->response->responded_at ?? $inquiry->statusHistory()->where('status', InquiryStatus::NotStarted)->min('changed_at');
+            $since = ProjectWork::since($inquiry);
 
-            if ($since === null || CarbonImmutable::parse($since)->gt($before)) {
+            if ($since === null || $since->gt($before)) {
                 continue;
             }
 
             $sent += $this->notifier->remindOnce($this->notifier->projectCoordinators(), new WorkNotice(
                 'reminder.schedule',
-                $latest === null ? "{$inquiry->reference} still waits for its schedule" : "{$inquiry->client->full_name} still waits for other dates",
+                match (true) {
+                    $latest === null => "{$inquiry->reference} still waits for its schedule",
+                    $latest->response === null => "The dates of {$inquiry->reference} passed before {$inquiry->client->full_name} answered",
+                    default => "{$inquiry->client->full_name} still waits for other dates",
+                },
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('project.projects.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:schedule:".($latest->version ?? 0),
+            ));
+        }
+
+        foreach ($this->project->toComplete()->with(['client', 'projects'])->get() as $inquiry) {
+            $finished = $inquiry->projects->max('finished_at');
+
+            if ($finished === null || $finished->gt($before)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->projectCoordinators(), new WorkNotice(
+                'reminder.completion',
+                "{$inquiry->reference} still has to be completed",
+                "Every project for {$inquiry->client->full_name} is finished. Complete the inquiry, so Accounting can ask for any balance.",
+                route('project.projects.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:complete:{$finished->getTimestamp()}",
             ));
         }
 

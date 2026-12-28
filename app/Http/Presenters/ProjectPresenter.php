@@ -47,7 +47,7 @@ class ProjectPresenter
         $done = $inquiry->projects->whereNotNull('finished_at')->count();
         [$kind, $amount] = match (true) {
             $inquiry->latestSchedule() === null => ['Schedule', 'Set the dates'],
-            ScheduleService::needsDates($inquiry) => ['New dates', 'Another date asked'],
+            ScheduleService::needsDates($inquiry) => ['New dates', ScheduleService::lapsed($inquiry) ? 'The dates passed' : 'Another date asked'],
             $inquiry->approvedSchedule() === null => ['Dates sent', 'Client is checking'],
             default => [$inquiry->status->label(), "{$done} of {$inquiry->projects->count()} finished"],
         };
@@ -71,7 +71,9 @@ class ProjectPresenter
     {
         $latest = $inquiry->latestSchedule();
         $approved = $inquiry->approvedSchedule();
-        $waiting = ScheduleService::waiting($inquiry);
+        // Dates that have passed no longer wait for the client.
+        $lapsed = ScheduleService::lapsed($inquiry);
+        $waiting = $lapsed ? null : ScheduleService::waiting($inquiry);
         $shown = $waiting ?? $approved ?? $latest;
         $stage = match (true) {
             ScheduleService::locked($inquiry) !== null => 'closed',
@@ -86,7 +88,7 @@ class ProjectPresenter
             'badge' => match ($stage) {
                 'schedule' => ['label' => 'To schedule', 'tone' => 'slate'],
                 'sent' => ['label' => 'Dates sent', 'tone' => 'amber'],
-                'another' => ['label' => 'Another date asked', 'tone' => 'rose'],
+                'another' => ['label' => $lapsed ? 'Dates passed' : 'Another date asked', 'tone' => 'rose'],
                 default => InquiryPresenter::status($inquiry),
             },
             'line' => "For {$inquiry->client->full_name}".self::line($inquiry, $stage),
@@ -100,7 +102,7 @@ class ProjectPresenter
     }
 
     /**
-     * Its progress: each project, the status and completing the order. Needs LOAD.
+     * Its progress: each project, the status and completing the order. Needs LOAD and MaterialReleaseService::LOAD.
      *
      * @return array<string, mixed>
      */
@@ -112,7 +114,10 @@ class ProjectPresenter
         $choices = ProgressService::choices($inquiry);
         $left = $inquiry->projects->whereNull('finished_at')->count();
         $locked = ProgressService::locked($inquiry);
-        $before = self::held($inquiry) ? $inquiry->statusBefore($inquiry->status) : null;
+        $before = ProgressService::before($inquiry);
+        $paused = ProgressService::paused($inquiry) !== null;
+        $unpaid = ProgressService::unpaid($inquiry);
+        $blocked = $locked === null && $left === 0 ? ProgressService::unsettled($inquiry) : null;
 
         return [
             'reference' => $inquiry->reference,
@@ -126,9 +131,13 @@ class ProjectPresenter
             ], $choices),
             // After Delayed or On hold, the order goes back to where it was.
             'back_to' => in_array($before, $choices, true) ? $before->value : null,
-            'can_complete' => $locked === null && $left === 0 && $inquiry->status !== InquiryStatus::Completed,
+            // The rest of the initial payment, which holds new work after a revision raised it.
+            'unpaid' => $unpaid,
+            'can_complete' => $locked === null && $left === 0 && $blocked === null,
+            // Why it cannot be completed though every project is finished.
+            'blocked' => $blocked,
             'left' => $left,
-            'projects' => $inquiry->projects->map(function (InquiryProject $project) use ($approved, $latest, $installer, $locked): array {
+            'projects' => $inquiry->projects->map(function (InquiryProject $project) use ($approved, $latest, $installer, $locked, $paused, $unpaid): array {
                 $dates = $approved?->of($project);
                 $planned = $latest?->of($project);
 
@@ -154,8 +163,10 @@ class ProjectPresenter
                         $project->service->isInstalled() ? $installer : null,
                     ])->filter()->join('. ').'.',
                     'photos' => array_values($project->photos->map(fn ($file): array => PrivateFiles::present($file))->all()),
-                    'can_start' => $locked === null && $project->started_at === null && $project->finished_at === null,
-                    'can_finish' => $locked === null && $project->finished_at === null,
+                    'can_start' => $locked === null && ! $paused && $unpaid === null && $project->started_at === null && $project->finished_at === null,
+                    'can_finish' => $locked === null && ! $paused && ($unpaid === null || $project->started_at !== null) && $project->finished_at === null,
+                    'can_undo_start' => $locked === null && $project->started_at !== null && $project->finished_at === null,
+                    'can_undo_finish' => $locked === null && $project->finished_at !== null,
                 ];
             })->all(),
         ];
@@ -216,7 +227,7 @@ class ProjectPresenter
             'form' => $form,
             // Also those before today, for the work under way.
             'holidays' => self::holidays(ScheduleService::firstDay($inquiry), $today->addDays(WorkingDays::MAX * 2)),
-            'bookings' => self::bookings($inquiry),
+            'bookings' => ScheduleService::bookings($inquiry)->all(),
             'times' => self::times(),
             'versions' => $inquiry->schedules->sortByDesc('version')->map(fn (Schedule $schedule): array => [
                 'name' => $schedule->name(),
@@ -235,7 +246,9 @@ class ProjectPresenter
     }
 
     /**
-     * What the form starts with: the version new dates start from, or the next working day.
+     * What the form starts with: the version new dates start from, or the next
+     * working day. A date that passed before the client approved it cannot be
+     * sent again, so it starts on the next working day too.
      *
      * @return array<string, mixed>
      */
@@ -252,16 +265,22 @@ class ProjectPresenter
         $inForce = ScheduleService::inForce($inquiry);
         $basis = ScheduleService::basis($inquiry);
         $delivery = ScheduleService::deliverySettled($inquiry) ? $inForce : $basis;
+        $today = LocalTime::now()->format('Y-m-d');
+        $leaves = $delivery === null ? null : LocalTime::from($delivery->delivery_starts_at)->format('Y-m-d');
+        // No project starts before a delivery that moves.
+        $earliest = $leaves !== null && $leaves < $today ? $start->format('Y-m-d') : $today;
+        $passed = fn (string $date): bool => $date < $earliest && $inquiry->approvedSchedule() === null;
 
-        $projects = $inquiry->projects->map(function (InquiryProject $project) use ($basis, $inForce, $days, $start): array {
+        $projects = $inquiry->projects->map(function (InquiryProject $project) use ($basis, $inForce, $days, $start, $passed): array {
             $row = ($project->finished_at === null ? $basis : $inForce)?->of($project);
             $extra = $row === null ? [] : self::extra($row);
+            $isPassed = $row !== null && $passed($row->starts_on->format('Y-m-d'));
 
             return [
                 'id' => $project->id,
-                'starts_on' => $row?->starts_on->format('Y-m-d') ?? $start->format('Y-m-d'),
+                'starts_on' => $row === null || $isPassed ? $start->format('Y-m-d') : $row->starts_on->format('Y-m-d'),
                 'days' => (string) ($row === null ? 1 : max(1, $days->count($row->starts_on, $row->ends_on, $extra))),
-                'extra' => $extra,
+                'extra' => $isPassed ? [] : $extra,
             ];
         })->all();
 
@@ -271,22 +290,23 @@ class ProjectPresenter
 
             return [$row['id'] => ['starts_on' => $starts, 'ends_on' => $days->end($starts, (int) $row['days'], $row['extra']), 'extra' => $row['extra']]];
         })->all());
-        $starts = $installer->starts_on ?? $span['starts_on'] ?? null;
+        $set = ScheduleService::installerDays($inquiry, $basis);
+        $starts = $set['starts_on'] ?? $span['starts_on'] ?? null;
 
         // One who takes over work under way cannot start in the past.
-        if ($starts !== null && $installer?->starts_on === null && $starts->format('Y-m-d') < LocalTime::now()->format('Y-m-d')) {
+        if ($starts !== null && $set === null && $starts->format('Y-m-d') < LocalTime::now()->format('Y-m-d')) {
             $starts = $start;
         }
 
-        $ends = $installer->ends_on ?? $span['ends_on'] ?? null;
+        $ends = $set['ends_on'] ?? $span['ends_on'] ?? null;
 
-        // Their days moved with a change that the client turned down.
-        if ($installer?->starts_on !== null && $span !== null && ($starts->lt($span['starts_on']) || $ends->gt($span['ends_on']))) {
+        // Before versions kept them, their days moved with a change that the client turned down.
+        if ($set !== null && $span !== null && ($starts->lt($span['starts_on']) || $ends->gt($span['ends_on']))) {
             [$starts, $ends] = [$span['starts_on'], $span['ends_on']];
         }
 
         return [
-            'delivery_date' => $delivery === null ? $start->format('Y-m-d') : LocalTime::from($delivery->delivery_starts_at)->format('Y-m-d'),
+            'delivery_date' => $leaves === null || $passed($leaves) ? $start->format('Y-m-d') : $leaves,
             'delivery_time' => $delivery === null ? '09:00' : LocalTime::from($delivery->delivery_starts_at)->format('H:i'),
             'delivery_hours' => (string) ($delivery === null ? 2 : max(1, (int) round($delivery->delivery_starts_at->diffInMinutes($delivery->delivery_ends_at) / 60))),
             'projects' => $projects,
@@ -296,29 +316,6 @@ class ProjectPresenter
             ],
             'reason' => '',
         ];
-    }
-
-    /**
-     * Where this order's installer is booked on other open work, to warn of clashes.
-     *
-     * @return list<array{reference: string, from: string, to: string}>
-     */
-    private static function bookings(Inquiry $inquiry): array
-    {
-        $installer = ScheduleService::installer($inquiry);
-
-        return $installer === null ? [] : array_values(InstallerAssignment::query()->booked()
-            ->where('installer_id', $installer->installer_id)
-            ->where('inquiry_id', '!=', $inquiry->id)
-            ->whereNotNull('starts_on')->whereNotNull('ends_on')
-            ->with('inquiry')
-            ->orderBy('starts_on')
-            ->get()
-            ->map(fn (InstallerAssignment $one): array => [
-                'reference' => $one->inquiry->reference,
-                'from' => $one->starts_on?->format('Y-m-d') ?? '',
-                'to' => $one->ends_on?->format('Y-m-d') ?? '',
-            ])->all());
     }
 
     /** @return list<array{value: string, label: string}> */
@@ -345,6 +342,7 @@ class ProjectPresenter
 
         return match (true) {
             $latest === null => ['label' => 'Not sent', 'tone' => 'slate', 'text' => 'Set the dates, then send them to the client. Work starts only after they approve.'],
+            ScheduleService::lapsed($inquiry) => ['label' => 'Dates passed', 'tone' => 'rose', 'text' => "The dates of {$latest->name()} passed before the client answered. Send them new dates.".($approved === null ? '' : " Until then, {$approved->name()} stays in force.")],
             $latest->response === null => ['label' => 'With the client', 'tone' => 'amber', 'text' => $approved === null
                 ? "{$latest->name()} was sent ".LocalTime::since($latest->sent_at).'. The client is checking the dates.'
                 : "{$latest->name()} was sent ".LocalTime::since($latest->sent_at).". Until the client approves it, {$approved->name()} stays in force."],
@@ -392,7 +390,7 @@ class ProjectPresenter
             $stage === 'closed' => [$inquiry->status === InquiryStatus::ForRefund ? 'for refund since' : lcfirst($inquiry->status->label()), $history?->changed_at],
             $stage === 'schedule' => ['materials released', ProjectWork::since($inquiry)],
             $stage === 'sent' => ['sent', $latest?->sent_at],
-            $stage === 'another' => ['asked', $latest?->response?->responded_at],
+            $stage === 'another' => $latest?->response === null ? ['sent', $latest?->sent_at] : ['asked', $latest->response->responded_at],
             self::held($inquiry) => [lcfirst($inquiry->status->label()).' since', $history?->changed_at],
             default => ['client approved the dates', $inquiry->approvedSchedule()?->response?->responded_at],
         };
@@ -405,7 +403,7 @@ class ProjectPresenter
     }
 
     /**
-     * Why it is delayed or on hold, or what the client asked for.
+     * Why it is delayed or on hold, or why it needs other dates.
      *
      * @return array{title: string, text: string}|null
      */
@@ -417,14 +415,15 @@ class ProjectPresenter
         return match (true) {
             $stage === 'closed' => null,
             $stage !== 'another' && self::held($inquiry) && $reason !== null => ['title' => $inquiry->status === InquiryStatus::Delayed ? 'Why it is delayed' : 'Why it is on hold', 'text' => $reason],
-            // Also when an approved version stays in force meanwhile.
+            // These also when an approved version stays in force meanwhile.
+            ScheduleService::lapsed($inquiry) => ['title' => 'The dates have passed', 'text' => "They passed before {$inquiry->client->full_name} answered. Send new dates."],
             $answer?->decision === ScheduleDecision::AnotherDate => ['title' => "{$inquiry->client->full_name} asked for another date", 'text' => $answer->reason ?? 'No reason given.'],
             default => null,
         };
     }
 
     /**
-     * The dates of one version, with the installer's days as they are now.
+     * The dates of one version, with the installer's days in it.
      *
      * @return array<string, mixed>
      */
@@ -450,10 +449,11 @@ class ProjectPresenter
         }
 
         $delivery = ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'text' => $from->format('M j').', '.ScheduleService::takes($schedule)];
-        $person = $installer?->starts_on === null || $installer->ends_on === null ? null : [
+        $set = ScheduleService::installerDays($inquiry, $schedule);
+        $person = $installer === null || $set === null ? null : [
             'name' => $installer->installer->name,
-            'from' => $installer->starts_on->format('Y-m-d'),
-            'to' => $installer->ends_on->format('Y-m-d'),
+            'from' => $set['starts_on']->format('Y-m-d'),
+            'to' => $set['ends_on']->format('Y-m-d'),
         ];
         $drawn = collect([$delivery, $person, ...$projects])->filter();
 

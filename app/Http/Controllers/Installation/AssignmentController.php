@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\ProjectSupply;
 use App\Queries\InstallationWork;
 use App\Services\InstallerService;
+use App\Services\ScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -51,7 +52,10 @@ class AssignmentController extends Controller
 
         $installer = Installer::query()->findOrFail($request->integer('installer_id'));
         $installers->assign($inquiry, $installer, $request->user(), $data['reason'] ?? null);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$installer->name} is on {$inquiry->reference}."]);
+        $clash = ScheduleService::clash($inquiry->refresh()->load(ScheduleService::LOAD));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$installer->name} is on {$inquiry->reference}.".($clash === null
+            ? ''
+            : " They are also booked on {$clash['days']} for {$clash['reference']}, so the Project Coordinator has to move the dates.")]);
 
         return back(303);
     }

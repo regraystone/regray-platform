@@ -16,6 +16,8 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::post('projects/{inquiry}/status', [ProjectController::class, 'status'])->name('projects.status');
         Route::post('projects/{inquiry}/projects/{project}/start', [ProjectController::class, 'start'])->name('projects.start');
         Route::post('projects/{inquiry}/projects/{project}/finish', [ProjectController::class, 'finish'])->name('projects.finish');
+        Route::post('projects/{inquiry}/projects/{project}/undo-start', [ProjectController::class, 'undoStart'])->name('projects.undo-start');
+        Route::post('projects/{inquiry}/projects/{project}/undo-finish', [ProjectController::class, 'undoFinish'])->name('projects.undo-finish');
         Route::post('projects/{inquiry}/complete', [ProjectController::class, 'complete'])->name('projects.complete');
 
         Route::get('projects/{inquiry}/schedule', [ScheduleController::class, 'show'])->name('schedule');

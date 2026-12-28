@@ -17,6 +17,7 @@ import {
     FinishDialog,
     StartDialog,
     StatusDialog,
+    UndoDialog,
 } from '@/components/staff/project/action-dialogs';
 import { DatesDialog } from '@/components/staff/project/dates-dialog';
 import { planOf } from '@/components/staff/project/plan';
@@ -33,7 +34,7 @@ import {
     staffButton,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import { daysBetween, range, shortDay, toDate } from '@/lib/working-days';
+import { daysBetween, range, toDate } from '@/lib/working-days';
 import { projects as projectsPage } from '@/routes/project';
 import { show } from '@/routes/project/projects';
 import type { WaitingItem } from '@/types/marketing';
@@ -141,9 +142,9 @@ type Opened =
     | 'dates'
     | 'status'
     | 'complete'
-    | { ask: Booking }
     | { start: ProgressProject }
-    | { finish: ProgressProject };
+    | { finish: ProgressProject }
+    | { undo: ProgressProject };
 
 /** One order: its projects, dates and site, and what to do next. */
 function Order({
@@ -156,6 +157,8 @@ function Order({
     const { stage, schedule, progress, timeline } = order;
     const { reference, installer, site } = schedule;
     const [opened, setOpened] = useState<Opened | null>(null);
+    // Opens over the window with the dates, which keeps what was typed.
+    const [asking, setAsking] = useState<Booking | null>(null);
     const close = () => setOpened(null);
     const canChange = schedule.locked === null && stage !== 'closed';
     const count = progress.projects.length;
@@ -209,14 +212,25 @@ function Order({
                             {order.note.text}
                         </Note>
                     )}
-                    {canChange && schedule.outstanding.length > 0 && (
-                        <Note>
-                            Not everything is released yet:{' '}
-                            {schedule.outstanding.join(', ')}. Set the{' '}
-                            {schedule.pickup ? 'pickup' : 'delivery'} after it
-                            arrives.
-                        </Note>
+                    {canChange && progress.unpaid && (
+                        <Note>{progress.unpaid}</Note>
                     )}
+                    {/* The unpaid part can be what blocks it, and so can the materials below. */}
+                    {canChange &&
+                        progress.blocked &&
+                        progress.blocked !== progress.unpaid && (
+                            <Note>{progress.blocked}</Note>
+                        )}
+                    {canChange &&
+                        !progress.blocked &&
+                        schedule.outstanding.length > 0 && (
+                            <Note>
+                                Not everything is released yet:{' '}
+                                {schedule.outstanding.join(', ')}. Set the{' '}
+                                {schedule.pickup ? 'pickup' : 'delivery'} after
+                                it arrives.
+                            </Note>
+                        )}
                     {/* Changed dates are with the client, or came back. The note may say it already. */}
                     {stage === 'work' &&
                         progress.state.tone !== 'green' &&
@@ -248,6 +262,7 @@ function Order({
                                     onFinish={() =>
                                         setOpened({ finish: project })
                                     }
+                                    onUndo={() => setOpened({ undo: project })}
                                 />
                             ))}
                         </ul>
@@ -299,9 +314,7 @@ function Order({
                                                 size="tap"
                                                 variant="outline"
                                                 onClick={() =>
-                                                    setOpened({
-                                                        ask: plan.clashes[0],
-                                                    })
+                                                    setAsking(plan.clashes[0])
                                                 }
                                             >
                                                 Ask for another
@@ -381,11 +394,7 @@ function Order({
             </div>
 
             {opened === 'dates' && (
-                <DatesDialog
-                    order={order}
-                    onAsk={(booking) => setOpened({ ask: booking })}
-                    onClose={close}
-                />
+                <DatesDialog order={order} onAsk={setAsking} onClose={close} />
             )}
             {opened === 'status' && (
                 <StatusDialog progress={progress} onClose={close} />
@@ -393,17 +402,14 @@ function Order({
             {opened === 'complete' && (
                 <CompleteDialog progress={progress} onClose={close} />
             )}
-            {typeof opened === 'object' &&
-                opened !== null &&
-                'ask' in opened &&
-                installer && (
-                    <AskInstallerDialog
-                        reference={reference}
-                        installer={installer}
-                        booking={opened.ask}
-                        onClose={close}
-                    />
-                )}
+            {asking && installer && (
+                <AskInstallerDialog
+                    reference={reference}
+                    installer={installer}
+                    booking={asking}
+                    onClose={() => setAsking(null)}
+                />
+            )}
             {typeof opened === 'object' &&
                 opened !== null &&
                 'start' in opened && (
@@ -427,6 +433,15 @@ function Order({
                     <FinishDialog
                         progress={progress}
                         project={opened.finish}
+                        onClose={close}
+                    />
+                )}
+            {typeof opened === 'object' &&
+                opened !== null &&
+                'undo' in opened && (
+                    <UndoDialog
+                        reference={reference}
+                        project={opened.undo}
                         onClose={close}
                     />
                 )}
@@ -481,9 +496,8 @@ function NextStep({
         another: {
             title: 'Your schedule',
             big: 'New dates',
-            small: ends
-                ? `${client} turned down ${shortDay(ends)}`
-                : `${client} asked for another date`,
+            // The client asked for another date, or the dates passed first.
+            small: order.note?.title ?? `${client} asked for another date`,
         },
         work: {
             title: 'Your update',
@@ -552,26 +566,32 @@ function NextStep({
             Complete the inquiry
         </StaffButton>
     );
-    const buttons = !canChange ? null : stage === 'schedule' ? (
-        dates('solid', 'Set the dates')
-    ) : stage === 'another' ? (
-        dates('solid', 'Set new dates')
-    ) : stage === 'sent' ? (
-        dates('outline', 'Change the dates')
-    ) : (
+    const hasChoices = progress.choices.length > 0;
+    const statusButton = hasChoices && (
+        <StaffButton
+            size="bar"
+            variant={stage === 'work' && !isReady ? 'solid' : 'outline'}
+            onClick={() => onOpen('status')}
+        >
+            Update the status
+        </StaffButton>
+    );
+    const buttons = !canChange ? null : stage !== 'work' ? (
+        <>
+            {stage === 'schedule'
+                ? dates('solid', 'Set the dates')
+                : stage === 'another'
+                  ? dates('solid', 'Set new dates')
+                  : dates('outline', 'Change the dates')}
+            {statusButton}
+        </>
+    ) : isReady || hasChoices || canMove ? (
         <>
             {isReady && completeButton}
-            <StaffButton
-                size="bar"
-                variant={isReady ? 'outline' : 'solid'}
-                disabled={progress.choices.length === 0}
-                onClick={() => onOpen('status')}
-            >
-                Update the status
-            </StaffButton>
+            {statusButton}
             {canMove && dates('outline', 'Change the dates')}
         </>
-    );
+    ) : null;
 
     return (
         <>
@@ -599,7 +619,7 @@ function NextStep({
                     )}
                     className="rounded-md bg-neutral-100 px-3.5 py-2"
                 />
-                {buttons && (
+                {(buttons || (canChange && !isReady)) && (
                     <div className="flex flex-col gap-2 max-lg:hidden">
                         {buttons}
                         {stage === 'work' && !isReady && completeButton}
@@ -609,13 +629,14 @@ function NextStep({
                     <>
                         <div className="lg:hidden">{completeButton}</div>
                         <p className="-mt-1 text-[13px] text-quiet">
-                            You can complete it when{' '}
-                            {count === 1
-                                ? 'the project is'
-                                : count === 2
-                                  ? 'both projects are'
-                                  : 'every project is'}{' '}
-                            finished.
+                            {progress.blocked ??
+                                `You can complete it when ${
+                                    count === 1
+                                        ? 'the project is'
+                                        : count === 2
+                                          ? 'both projects are'
+                                          : 'every project is'
+                                } finished.`}
                         </p>
                     </>
                 )}
@@ -630,7 +651,7 @@ function NextStep({
                         stage === 'another' ||
                         isReady) && (
                         <p className="-mt-1 text-[13px] text-quiet max-lg:hidden">
-                            {isReady
+                            {isReady || hasChoices
                                 ? 'Each opens a window first.'
                                 : 'It opens a window first.'}
                         </p>
@@ -645,11 +666,15 @@ function ProjectItem({
     project,
     onStart,
     onFinish,
+    onUndo,
 }: {
     project: ProgressProject;
     onStart: () => void;
     onFinish: () => void;
+    onUndo: () => void;
 }) {
+    const canUndo = project.can_undo_start || project.can_undo_finish;
+
     return (
         <li className="flex flex-col gap-3.5 px-5 py-[18px] text-sm">
             <div className="flex items-center gap-3.5">
@@ -671,12 +696,7 @@ function ProjectItem({
                                 className="block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2"
                             >
                                 {photo.is_image ? (
-                                    <img
-                                        src={photo.url}
-                                        alt={photo.name}
-                                        loading="lazy"
-                                        className="size-[72px] rounded-md object-cover"
-                                    />
+                                    <FinishedPhoto photo={photo} />
                                 ) : (
                                     <span className="underline">
                                         {photo.name}
@@ -687,18 +707,57 @@ function ProjectItem({
                     ))}
                 </ul>
             )}
-            {(project.can_start || project.can_finish) && (
-                <StaffButton
-                    size="tap"
-                    variant="outline"
-                    onClick={project.can_start ? onStart : onFinish}
-                    className="self-start"
-                >
-                    {project.can_start ? 'Mark as started' : 'Mark as finished'}
-                    <span className="sr-only">: {project.name}</span>
-                </StaffButton>
+            {(project.can_start || project.can_finish || canUndo) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    {(project.can_start || project.can_finish) && (
+                        <StaffButton
+                            size="tap"
+                            variant="outline"
+                            onClick={project.can_start ? onStart : onFinish}
+                        >
+                            {project.can_start
+                                ? 'Mark as started'
+                                : 'Mark as finished'}
+                            <span className="sr-only">: {project.name}</span>
+                        </StaffButton>
+                    )}
+                    {canUndo && (
+                        <button
+                            type="button"
+                            onClick={onUndo}
+                            className="min-h-11 cursor-pointer rounded-sm text-[13px] text-quiet underline underline-offset-4 outline-none hover:text-neutral-950 focus-visible:ring-2 focus-visible:ring-neutral-950"
+                        >
+                            {project.can_undo_finish
+                                ? 'Undo finished'
+                                : 'Undo started'}
+                            <span className="sr-only">: {project.name}</span>
+                        </button>
+                    )}
+                </div>
             )}
         </li>
+    );
+}
+
+/** Every refresh signs a new address. The one that loaded stays, so the photo is not downloaded again. */
+function FinishedPhoto({
+    photo,
+}: {
+    photo: ProgressProject['photos'][number];
+}) {
+    const [kept, setKept] = useState<string | null>(photo.url);
+    const src = kept ?? photo.url;
+
+    return (
+        <img
+            src={src}
+            alt={photo.name}
+            loading="lazy"
+            onLoad={() => setKept(src)}
+            // It expired before it loaded, so the newest address is next.
+            onError={() => setKept(null)}
+            className="size-[72px] rounded-md object-cover"
+        />
     );
 }
 
