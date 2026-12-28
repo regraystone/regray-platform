@@ -86,6 +86,35 @@ class ScheduleService
         return $waiting !== null && self::lapses($inquiry, $waiting)?->lte(LocalTime::now()) === true;
     }
 
+    /** Its approved target completion passed with work unfinished. Not while it is On hold, or Delayed, which already says so. Reads projects, schedules.projects and schedules.response. */
+    public static function overdue(Inquiry $inquiry): bool
+    {
+        return ! in_array($inquiry->status, [...self::CLOSED, InquiryStatus::OnHold, InquiryStatus::Delayed], true)
+            && $inquiry->projects->contains('finished_at', null)
+            && ($inquiry->approvedSchedule()?->endsOn()?->format('Y-m-d') ?? '9999') < LocalTime::now()->format('Y-m-d');
+    }
+
+    /** It is Delayed, and no new dates went to the client since. Once they did, needsDates() covers their answer. Reads projects, statusHistory, schedules.projects and schedules.response. */
+    public static function needsNewCompletion(Inquiry $inquiry): bool
+    {
+        $since = self::delayedSince($inquiry);
+
+        return $since !== null
+            && $inquiry->projects->contains('finished_at', null)
+            && $inquiry->approvedSchedule() !== null
+            && self::waiting($inquiry) === null
+            && ! self::needsDates($inquiry)
+            && $inquiry->latestSchedule()?->sent_at->lt($since) === true;
+    }
+
+    /** Since when it is Delayed, or null when it is not. A hold or a refund that was declined in between does not start it again. Reads statusHistory. */
+    public static function delayedSince(Inquiry $inquiry): ?CarbonInterface
+    {
+        return $inquiry->status !== InquiryStatus::Delayed ? null : $inquiry->statusHistory->sortByDesc('id')
+            ->takeWhile(fn ($row): bool => in_array($row->status, [InquiryStatus::Delayed, InquiryStatus::OnHold, InquiryStatus::ForRefund, ...InquiryStatus::payments()], true))
+            ->where('status', InquiryStatus::Delayed)->last()?->changed_at;
+    }
+
     /**
      * When it is too late to approve a version: the day after its first new
      * date. A date the approved version also has, and one of a finished
@@ -178,7 +207,7 @@ class ScheduleService
     public static function workedDaysOff(Inquiry $inquiry): array
     {
         $waiting = self::waiting($inquiry);
-        $rows = ($waiting === null || $waiting->installer_starts_on !== null ? $inquiry->approvedSchedule() : $waiting)->projects ?? collect();
+        $rows = ($waiting === null || $waiting->installer_starts_on !== null ? self::inForce($inquiry) : $waiting)->projects ?? collect();
 
         return array_values($rows->whereIn('inquiry_project_id', InstallerService::projects($inquiry)->pluck('id'))
             ->flatMap(fn (ScheduleProject $row): Collection => $row->extraDays->toBase()->map(fn (ScheduleExtraDay $day): string => $day->work_date->format('Y-m-d')))
@@ -540,10 +569,11 @@ class ScheduleService
      * Records Coordinator records with proof.
      *
      * @param  CarbonInterface|null  $at  When a client who answered outside the app gave it.
+     * @param  CarbonInterface|null  $preferred  The delivery date they would rather have.
      */
-    public function respond(Schedule $schedule, User $by, ScheduleDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null): void
+    public function respond(Schedule $schedule, User $by, ScheduleDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null, ?CarbonInterface $preferred = null): void
     {
-        DB::transaction(function () use ($schedule, $by, $decision, $reason, $proof, $at): void {
+        DB::transaction(function () use ($schedule, $by, $decision, $reason, $proof, $at, $preferred): void {
             $inquiry = Inquiry::query()->lockForUpdate()->with(self::LOAD)->findOrFail($schedule->inquiry_id);
 
             if (in_array($inquiry->status, self::CLOSED, true) || self::waiting($inquiry)?->id !== $schedule->id) {
@@ -568,19 +598,20 @@ class ScheduleService
                 $this->saveInstaller($inquiry, $by, ['starts_on' => $schedule->installer_starts_on, 'ends_on' => $schedule->installer_ends_on]);
             }
 
-            $schedule->response()->create([
+            $response = $schedule->response()->create([
                 'decision' => $decision,
                 'reason' => $reason,
                 'recorded_by' => $by->isStaff() ? $by->id : null,
                 'responded_at' => $at === null ? now() : CarbonImmutable::instance($at)->utc(),
                 'proof_file_id' => $proof?->id,
+                'preferred_on' => $preferred?->format('Y-m-d'),
             ]);
 
             $this->audit->record($by, $decision === ScheduleDecision::Approved ? 'schedule.approved' : 'schedule.another_date', $inquiry, [
                 'schedule' => [null, $schedule->name()],
                 ...($at === null ? [] : ['answered_at' => [null, $at->toIso8601String()]]),
-            ], $reason);
-            $this->notifier->scheduleAnswered($inquiry, $schedule, $decision, $reason);
+            ], $response->said());
+            $this->notifier->scheduleAnswered($inquiry, $schedule, $decision, $response->said());
 
             // Its card shows the answer.
             if ($inquiry->conversation !== null) {

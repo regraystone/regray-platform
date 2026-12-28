@@ -95,10 +95,11 @@ class SiteVisitService
      * The client's answer: their own, or one the Records Coordinator records with proof.
      *
      * @param  CarbonInterface|null  $at  When the client gave an answer that is recorded for them.
+     * @param  CarbonInterface|null  $preferred  The moment they would rather have.
      */
-    public function respond(SiteVisit $visit, User $by, SiteVisitDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null): void
+    public function respond(SiteVisit $visit, User $by, SiteVisitDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null, ?CarbonInterface $preferred = null): void
     {
-        DB::transaction(function () use ($visit, $by, $decision, $reason, $proof, $at): void {
+        DB::transaction(function () use ($visit, $by, $decision, $reason, $proof, $at, $preferred): void {
             $this->lockedInquiry($visit->inquiry, anyStatus: true);
             $visit = $this->open($visit);
 
@@ -106,19 +107,20 @@ class SiteVisitService
                 throw new ActionBlocked('This visit is no longer waiting for an answer.');
             }
 
-            $visit->response()->create([
+            $response = $visit->response()->create([
                 'decision' => $decision,
                 'reason' => $reason,
                 'recorded_by' => $by->isStaff() ? $by->id : null,
                 'responded_at' => $at === null ? now() : CarbonImmutable::instance($at)->utc(),
                 'proof_file_id' => $proof?->id,
+                'preferred_at' => $preferred === null ? null : CarbonImmutable::instance($preferred)->utc(),
             ]);
 
             $this->audit->record($by, $decision === SiteVisitDecision::Confirmed ? 'site_visit.confirmed' : 'site_visit.another_date', $visit, [
                 'starts_at' => [null, $visit->starts_at->toIso8601String()],
                 ...($at === null ? [] : ['answered_at' => [null, $at->toIso8601String()]]),
-            ], $reason);
-            $this->notifier->siteVisitAnswered($visit, $decision, $reason);
+            ], $response->said());
+            $this->notifier->siteVisitAnswered($visit, $decision, $response->said());
         });
     }
 

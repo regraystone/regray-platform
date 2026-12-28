@@ -101,7 +101,7 @@ class WorkNotifier
         $kind = $reason === null ? 'site_visit.booked' : 'site_visit.changed';
 
         $this->tell([$inquiry->assigned(Role::Draftsman)], $inquiry, $kind, "{$title}: {$inquiry->client->full_name}", trim("{$when}. {$reason}"), $by);
-        $this->tellClient($inquiry, $by, $kind, 'Confirm your site visit', "Our team would like to visit on {$when}. Confirm it, or ask for another date.");
+        $this->tellClient($inquiry, $by, $kind, 'Confirm your site visit', "Our team would like to visit on {$when}. Confirm it, or ask for another date.", url: route('client.calendar', ['visit' => $visit->id], absolute: false));
         $this->answerToRecord($visit, 'answer.waiting', "{$inquiry->client->full_name}’s site visit needs a recorded approval");
     }
 
@@ -302,12 +302,25 @@ class WorkNotifier
         return $this->remindOnce([$client], new WorkNotice('schedule.reminder', 'Your schedule is waiting for your approval', "{$inquiry->reference}, {$inquiry->title()}. Work starts only after you approve the dates. Delivery ".ScheduleService::deliveryText($schedule).'.', route('client.schedules.show', $inquiry, absolute: false), "schedule:{$schedule->id}:{$day}", alwaysMail: true));
     }
 
+    /** The target completion passed with work unfinished. Only the Project Coordinator hears, once for each approved version. */
+    public function scheduleOverdue(Inquiry $inquiry, Schedule $schedule): int
+    {
+        return $this->remindOnce($this->projectCoordinators(), new WorkNotice(
+            'schedule.overdue',
+            "{$inquiry->reference} is overdue",
+            "{$inquiry->title()} for {$inquiry->client->full_name} was to be finished {$schedule->endsOn()?->format('D, M j')}. Mark it Delayed, or change the dates.",
+            route('project.projects.show', $inquiry, absolute: false),
+            "schedule:{$schedule->id}:overdue",
+        ));
+    }
+
     /**
      * A delivery or a project starts tomorrow.
      *
      * @param  string  $what  "The delivery" or "Lobby floor".
+     * @param  string|null  $toClient  What the client reads instead of $when, which may name the installer.
      */
-    public function dateComing(Inquiry $inquiry, string $what, string $when, string $subject): int
+    public function dateComing(Inquiry $inquiry, string $what, string $when, string $subject, ?string $toClient = null): int
     {
         $staff = [$inquiry->assigned(Role::Sales), $inquiry->assigned(Role::Draftsman), ...$this->projectCoordinators()];
         $sent = 0;
@@ -318,7 +331,7 @@ class WorkNotifier
 
         $client = $inquiry->client->user;
 
-        return $sent + ($client === null ? 0 : $this->remindOnce([$client], new WorkNotice('reminder.schedule', "{$what} is tomorrow", "{$when}. {$inquiry->reference}, {$inquiry->title()}.", subject: $subject)));
+        return $sent + ($client === null ? 0 : $this->remindOnce([$client], new WorkNotice('reminder.schedule', "{$what} is tomorrow", ($toClient ?? $when).". {$inquiry->reference}, {$inquiry->title()}.", subject: $subject)));
     }
 
     /** The Project Coordinator needs someone else in an installer's place. */

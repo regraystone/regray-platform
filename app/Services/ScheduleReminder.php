@@ -10,7 +10,8 @@ use App\Support\LocalTime;
 /**
  * Keeps reminding a client who has not answered their schedule, once a day,
  * and reminds the client and the staff the day before the delivery and the
- * start of each project.
+ * start of each project. The day after a target completion is missed, it
+ * tells the Project Coordinator.
  */
 class ScheduleReminder
 {
@@ -43,6 +44,11 @@ class ScheduleReminder
             if ($approved !== null && $inquiry->status !== InquiryStatus::OnHold) {
                 $sent += $this->coming($inquiry, $approved, $tomorrow);
             }
+
+            // Not when newer dates were sent: they wait for the client, or the coordinator already hears to send others.
+            if (ScheduleService::overdue($inquiry) && $inquiry->latestSchedule()?->is($approved)) {
+                $sent += $this->notifier->scheduleOverdue($inquiry, $approved);
+            }
         }
 
         return $sent;
@@ -66,7 +72,7 @@ class ScheduleReminder
         $installer = ScheduleService::installer($inquiry);
 
         if ($installer?->starts_on?->format('Y-m-d') === $tomorrow && $unfinished->isNotEmpty()) {
-            $sent += $this->notifier->dateComing($inquiry, 'The installer', "{$installer->installer->name} starts ".$installer->starts_on->format('D, M j'), "schedule-date:{$schedule->id}:installer:{$installer->id}");
+            $sent += $this->notifier->dateComing($inquiry, 'The installer', "{$installer->installer->name} starts ".$installer->starts_on->format('D, M j'), "schedule-date:{$schedule->id}:installer:{$installer->id}", 'The installer starts '.$installer->starts_on->format('D, M j'));
         }
 
         $ends = $schedule->endsOn();

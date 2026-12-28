@@ -4,14 +4,18 @@ import { VisitCalendar } from '@/components/staff/visit-calendar';
 import { calendar as calendarPage } from '@/routes/staff';
 import type { CalendarData } from '@/types/calendar';
 
-export default function Calendar({ calendar }: { calendar: CalendarData }) {
+export default function Calendar({
+    calendar,
+    intro,
+}: {
+    calendar: CalendarData;
+    /** Whose schedules its role sees. */
+    intro: string;
+}) {
     return (
         <>
             <Head title="Calendar" />
-            <PageHead title="Calendar">
-                Visits, deliveries, installations and target dates in one place.
-                You see the inquiries and leads you can open.
-            </PageHead>
+            <PageHead title="Calendar">{intro}</PageHead>
             <VisitCalendar calendar={calendar} />
         </>
     );

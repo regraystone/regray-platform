@@ -52,6 +52,7 @@ export function ActionDialog({
     title,
     description,
     confirm,
+    cancel,
     disabled,
     onConfirm,
     onClose,
@@ -61,6 +62,7 @@ export function ActionDialog({
     title: string;
     description: ReactNode;
     confirm: string;
+    cancel?: string;
     disabled: boolean;
     onConfirm: () => void;
     onClose: () => void;
@@ -77,6 +79,7 @@ export function ActionDialog({
                 {children}
                 <DialogButtons
                     confirm={confirm}
+                    cancel={cancel}
                     disabled={disabled}
                     onConfirm={onConfirm}
                     onCancel={onClose}
@@ -135,9 +138,11 @@ export function AskInstallerDialog({
 /** Moves the order to another status. Delayed and On hold need a reason. */
 export function StatusDialog({
     progress,
+    onSaved,
     onClose,
 }: {
     progress: ProgressData;
+    onSaved: (status: string) => void;
     onClose: () => void;
 }) {
     const { reference, choices, back_to } = progress;
@@ -158,7 +163,7 @@ export function StatusDialog({
             onConfirm={() =>
                 form.submit(status(reference), {
                     preserveScroll: true,
-                    onSuccess: unlessBlocked(onClose),
+                    onSuccess: unlessBlocked(() => onSaved(form.data.status)),
                 })
             }
             onClose={onClose}

@@ -12,11 +12,11 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useLiveWork } from '@/hooks/use-live-work';
+import { useMine } from '@/hooks/use-mine';
 import { cn } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
 import { show as profile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
-import type { StaffShared } from '@/types/marketing';
 
 function StaffWordmark({ className }: { className?: string }) {
     return (
@@ -35,14 +35,14 @@ function StaffWordmark({ className }: { className?: string }) {
 }
 
 function MenuLinks({ phone = false }: { phone?: boolean }) {
-    const { component, props } = usePage();
-    const staff = props.staff as StaffShared | null;
+    const { component } = usePage();
+    const mine = useMine();
 
     return (
         <ul className={cn('flex flex-col', phone ? 'py-2' : 'gap-1 py-5')}>
-            {menuFor(staff).map((item) => {
+            {menuFor(mine).map((item) => {
                 const active = item.pages.includes(component);
-                const count = item.count ? (staff?.counts[item.count] ?? 0) : 0;
+                const count = item.count ? (mine?.counts[item.count] ?? 0) : 0;
 
                 return (
                     <li key={item.title}>
@@ -84,7 +84,7 @@ function MenuLinks({ phone = false }: { phone?: boolean }) {
     );
 }
 
-/** The frame of the staff pages: a menu at the side, or behind a button on a phone. */
+/** The frame of the staff and client pages: a menu at the side, or behind a button on a phone. */
 export default function StaffLayout({
     breadcrumbs = [],
     flush = false,
@@ -97,7 +97,7 @@ export default function StaffLayout({
 }) {
     const { props, url } = usePage();
     const user = props.auth.user;
-    const role = (props.staff as StaffShared | null)?.role;
+    const role = useMine()?.role;
     const [menuOpen, setMenuOpen] = useState(false);
 
     useLiveWork();

@@ -1,120 +1,36 @@
 import { Link, router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { createContext, useContext, useState } from 'react';
+import type { ReactNode } from 'react';
+import {
+    kinds,
+    look,
+    standing,
+    states,
+} from '@/components/staff/calendar-looks';
+import {
+    CalendarWindowDialog,
+    ScheduleDialog,
+    windowButtons,
+} from '@/components/staff/calendar-window';
 import { StaffButton } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import type {
     CalendarData,
     CalendarDay,
-    CalendarView,
+    CalendarState,
     CalendarVisit,
 } from '@/types/calendar';
 
-const HOUR = 60;
-
-/** The hours a day or a week always shows, longer when a visit is outside them. */
-const FROM = 9;
-const TO = 18;
-
-const looks = {
-    showroom: 'border-neutral-900 bg-neutral-900 text-neutral-50',
-    site: 'border-sky-300 bg-sky-100 text-sky-900',
-    delivery: 'border-sky-700 bg-sky-700 text-white',
-    project: 'border-neutral-300 bg-neutral-200 text-neutral-900',
-    installer: 'border-violet-300 bg-violet-100 text-violet-900',
-    waiting: 'border-dashed border-neutral-900 bg-white text-neutral-950',
-    another_date: 'border-dashed border-amber-500 bg-amber-50 text-amber-800',
-    mark: 'border-amber-500 bg-amber-50 text-amber-800',
-    done: 'border-neutral-200 bg-neutral-100 text-neutral-600',
-    passed: 'border-dashed border-neutral-300 bg-neutral-50 text-neutral-600',
-    target: 'border-green-200 bg-green-50 text-green-700',
-};
-
-const look = (visit: CalendarVisit): keyof typeof looks =>
-    visit.state === 'confirmed' ? visit.kind : visit.state;
-
-const states: Record<CalendarVisit['state'], string> = {
-    waiting: 'waiting for an answer',
-    another_date: 'another date asked',
-    confirmed: 'confirmed',
-    mark: 'to mark',
-    done: 'done',
-    passed: 'not confirmed in time',
-    target: 'asked for by the client',
-    project: 'on site or in production',
-};
-
-const legend: [keyof typeof looks, string][] = [
-    ['showroom', 'Showroom visit'],
-    ['site', 'Site visit'],
-    ['delivery', 'Delivery'],
-    ['project', 'Project'],
-    ['installer', 'Installer'],
-    ['waiting', 'Waiting for an answer'],
-    ['another_date', 'Another date asked'],
-    ['mark', 'To mark'],
-    ['done', 'Done'],
-    ['passed', 'Not confirmed in time'],
-    ['target', 'Target date'],
-];
-
-const views: [CalendarView, string][] = [
-    ['day', 'Day'],
-    ['week', 'Week'],
-    ['month', 'Month'],
-];
-
-const nothing: Record<CalendarView, string> = {
-    day: 'Nothing this day.',
-    week: 'Nothing this week.',
-    month: 'Nothing this month.',
-};
+/** What its entries share: the client's words, and opening a window of a schedule or of a whole day. */
+const Shared = createContext<{
+    isClient: boolean;
+    open: (visit: CalendarVisit) => void;
+    openDay: (date: string) => void;
+}>({ isClient: false, open: () => {}, openDay: () => {} });
 
 /** Shown across the top of a day, without a time of its own. */
 const allDay = (visit: CalendarVisit) => visit.minutes === 0;
-
-/** Puts visits at the same time beside each other. */
-function columns(
-    visits: CalendarVisit[],
-): Map<string, { at: number; of: number }> {
-    const placed = new Map<string, { at: number; of: number }>();
-    let group: CalendarVisit[] = [];
-    let ends = 0;
-
-    const close = () => {
-        const lanes: number[] = [];
-
-        for (const visit of group) {
-            const free = lanes.findIndex((until) => until <= visit.start);
-            const at = free === -1 ? lanes.length : free;
-            lanes[at] = visit.start + visit.minutes;
-            placed.set(visit.key, { at, of: 0 });
-        }
-
-        for (const visit of group) {
-            const place = placed.get(visit.key);
-
-            if (place) {
-                place.of = lanes.length;
-            }
-        }
-
-        group = [];
-    };
-
-    for (const visit of visits) {
-        if (group.length > 0 && visit.start >= ends) {
-            close();
-            ends = 0;
-        }
-
-        group.push(visit);
-        ends = Math.max(ends, visit.start + visit.minutes);
-    }
-
-    close();
-
-    return placed;
-}
 
 type Run = {
     visit: CalendarVisit;
@@ -128,10 +44,7 @@ type Run = {
  * Joins the days of one bar that follow each other into one run, and stacks
  * the runs that overlap. A Sunday off breaks a run in two.
  */
-function runs(
-    days: CalendarDay[],
-    visits: CalendarVisit[],
-): { runs: Run[]; lanes: number } {
+function runs(days: CalendarDay[], visits: CalendarVisit[]): Run[] {
     const at = new Map(days.map((day, index) => [day.date, index]));
     const bars = new Map<string, { visit: CalendarVisit; at: number }[]>();
 
@@ -174,61 +87,65 @@ function runs(
     );
 
     const lanes: number[] = [];
-    const placed = found.map((run) => {
+
+    return found.map((run) => {
         const free = lanes.findIndex((until) => until < run.start);
         const lane = free === -1 ? lanes.length : free;
         lanes[lane] = run.start + run.span - 1;
 
         return { ...run, lane };
     });
-
-    return { runs: placed, lanes: lanes.length };
 }
 
-/** A day, a week or a month of visits, work and target dates. On a phone it is a list. */
+/** What a day holds: what has a time first, then the bars. */
+const onDay = (visits: CalendarVisit[], date: string) =>
+    visits
+        .filter((visit) => visit.day === date)
+        .sort((one, other) => Number(allDay(one)) - Number(allDay(other)));
+
+/** "Friday, January 15" */
+const dayName = (date: string, weekday: 'long' | undefined = 'long') =>
+    new Date(`${date}T00:00:00`).toLocaleDateString('en-US', {
+        weekday,
+        month: 'long',
+        day: 'numeric',
+    });
+
+/** A month of visits, work and target dates. On a phone each day has marks, and a tap lists what it holds. */
 export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
-    const { days, title, today, visits, view } = calendar;
-    const go = (data: Record<string, string>) =>
-        router.reload({ data, only: ['calendar'] });
+    const { days, title, today, visits, is_client: isClient } = calendar;
+    const [opened, setOpened] = useState<CalendarVisit | null>(null);
+    const [openedDay, setOpenedDay] = useState<string | null>(null);
+    const details = opened && calendar.windows[opened.bar];
+    const own = openedDay ? onDay(visits, openedDay) : [];
+    const go = (day: string) =>
+        router.reload({ data: { day }, only: ['calendar'] });
 
     return (
-        <section
-            aria-label="Calendar"
-            className="min-w-0 rounded-md border border-neutral-200"
+        <Shared.Provider
+            value={{
+                isClient,
+                open: (visit) => {
+                    setOpenedDay(null);
+                    setOpened(visit);
+                },
+                openDay: setOpenedDay,
+            }}
         >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 lg:px-5">
-                <h2 aria-live="polite" className="text-base font-semibold">
-                    {title}
-                </h2>
-                <div className="flex flex-wrap gap-2">
-                    <div
-                        role="group"
-                        aria-label="Show"
-                        className="flex rounded-md border border-neutral-300 p-0.5"
-                    >
-                        {views.map(([name, label]) => (
-                            <button
-                                key={name}
-                                type="button"
-                                aria-pressed={view === name}
-                                onClick={() => go({ view: name })}
-                                className={cn(
-                                    'min-h-10 rounded px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-neutral-950',
-                                    view === name
-                                        ? 'bg-neutral-900 text-white'
-                                        : 'hover:bg-neutral-100',
-                                )}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
+            <section
+                aria-label="Calendar"
+                className="min-w-0 rounded-md border border-neutral-200"
+            >
+                <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 lg:px-5">
+                    <h2 aria-live="polite" className="text-base font-semibold">
+                        {title}
+                    </h2>
                     <div className="flex gap-1">
                         <StaffButton
                             variant="outline"
                             size="tap"
                             aria-label="Earlier"
-                            onClick={() => go({ day: calendar.previous })}
+                            onClick={() => go(calendar.previous)}
                             className="w-11 px-0"
                         >
                             <ChevronLeft
@@ -239,7 +156,7 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                         <StaffButton
                             variant="outline"
                             size="tap"
-                            onClick={() => go({ day: today })}
+                            onClick={() => go(today)}
                         >
                             Today
                         </StaffButton>
@@ -247,7 +164,7 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                             variant="outline"
                             size="tap"
                             aria-label="Later"
-                            onClick={() => go({ day: calendar.next })}
+                            onClick={() => go(calendar.next)}
                             className="w-11 px-0"
                         >
                             <ChevronRight
@@ -257,40 +174,119 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                         </StaffButton>
                     </div>
                 </div>
-            </div>
 
-            <div className="hidden lg:block">
-                {view === 'month' ? (
-                    <MonthGrid
-                        days={days}
-                        visits={visits}
-                        open={(day) => go({ view: 'day', day })}
-                    />
-                ) : (
-                    <HourGrid days={days} visits={visits} />
-                )}
-            </div>
-            <Agenda days={days} visits={visits} empty={nothing[view]} />
+                <div className="hidden lg:block">
+                    <MonthGrid days={days} visits={visits} />
+                </div>
+                <div className="lg:hidden">
+                    {/* Another month starts again on its own day. */}
+                    <PhoneMonth key={calendar.day} calendar={calendar} />
+                    {isClient && <Coming calendar={calendar} />}
+                </div>
 
-            <ul className="flex flex-wrap gap-x-5 gap-y-2 border-t border-neutral-200 px-4 py-3.5 text-[13px] max-lg:hidden lg:px-5">
-                {legend.map(([name, label]) => (
-                    <li key={name} className="flex items-center gap-2">
+                <Legend calendar={calendar} />
+            </section>
+            {openedDay && (
+                <ScheduleDialog
+                    name="All schedules"
+                    title={dayName(openedDay)}
+                    text={`${own.length} ${own.length === 1 ? 'schedule' : 'schedules'}`}
+                    rows={[]}
+                    onClose={() => setOpenedDay(null)}
+                >
+                    <DayList visits={own} windows={calendar.windows} />
+                    <div className={windowButtons}>
+                        <StaffButton
+                            variant="outline"
+                            size="tap"
+                            onClick={() => setOpenedDay(null)}
+                        >
+                            Close
+                        </StaffButton>
+                    </div>
+                </ScheduleDialog>
+            )}
+            {opened && details && (
+                <CalendarWindowDialog
+                    visit={opened}
+                    details={details}
+                    isClient={isClient}
+                    onClose={() => setOpened(null)}
+                />
+            )}
+        </Shared.Provider>
+    );
+}
+
+/** What each colour is, and what each style says. Only the kinds its role can see. */
+function Legend({ calendar }: { calendar: CalendarData }) {
+    const isClient = calendar.is_client;
+    const row = (
+        title: string,
+        items: { label: string; className: string; icon: ReactNode }[],
+    ) => (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <h3 className="w-full font-sans font-semibold lg:w-26">{title}</h3>
+            <ul className="flex flex-[1_1_200px] flex-wrap gap-x-5 gap-y-2">
+                {items.map(({ label, className, icon }) => (
+                    <li key={label} className="flex items-center gap-2">
                         <span
                             aria-hidden={true}
                             className={cn(
-                                'size-4 rounded border',
-                                name === 'waiting' && 'border-2',
-                                looks[name],
+                                'grid size-5 shrink-0 place-items-center rounded [&_svg]:size-3',
+                                className,
                             )}
-                        />
+                        >
+                            {icon}
+                        </span>
                         {label}
                     </li>
                 ))}
             </ul>
-        </section>
+        </div>
+    );
+
+    return (
+        <div
+            role="group"
+            aria-label="Legend"
+            className="flex flex-col gap-3.5 border-t border-neutral-200 px-4 py-4 text-[13px] lg:px-5"
+        >
+            {row(
+                'What it is',
+                calendar.kinds.map((kind) => {
+                    const { icon: Icon, label } = kinds[kind];
+
+                    return {
+                        label:
+                            isClient && kind === 'target'
+                                ? 'Your target date'
+                                : label,
+                        className: look(kind, 'confirmed'),
+                        icon: <Icon />,
+                    };
+                }),
+            )}
+            {row(
+                'How it stands',
+                (Object.keys(states) as CalendarState[])
+                    // What needs attention is for the staff.
+                    .filter((state) => !isClient || state !== 'attention')
+                    .map((state) => {
+                        const { icon: Icon, label } = states[state];
+
+                        return {
+                            label,
+                            className: look('target', state),
+                            icon: Icon && <Icon strokeWidth={2.5} />,
+                        };
+                    }),
+            )}
+        </div>
     );
 }
 
+/** One schedule: it opens its window, or the page it links to. */
 function VisitLink({
     visit,
     className,
@@ -300,55 +296,193 @@ function VisitLink({
     visit: CalendarVisit;
     className: string;
     style?: React.CSSProperties;
-    children: React.ReactNode;
+    children: ReactNode;
 }) {
-    const label = `${visit.time}, ${visit.client}, ${visit.note}, ${states[visit.state]}${visit.with ? `, with ${visit.with}` : ''}`;
+    const { open } = useContext(Shared);
+    const label = [
+        times(visit),
+        visit.name,
+        visit.kind === 'project' && visit.name !== 'Project days'
+            ? 'project days'
+            : null,
+        visit.who,
+        standing(visit),
+    ]
+        .filter(Boolean)
+        .join(', ');
+    const shared = {
+        'aria-label': label,
+        title: label,
+        style,
+        className: cn(
+            'cursor-pointer text-left outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-1',
+            className,
+        ),
+    };
 
     return visit.url ? (
-        <Link
-            href={visit.url}
-            aria-label={label}
-            title={label}
-            preserveScroll
-            className={cn(
-                'outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-1',
-                className,
-            )}
-            style={style}
-        >
+        <Link href={visit.url} preserveScroll {...shared}>
             {children}
         </Link>
     ) : (
-        <div
-            role="img"
-            aria-label={label}
-            title={label}
-            className={className}
-            style={style}
-        >
+        <button type="button" onClick={() => open(visit)} {...shared}>
             {children}
-        </div>
+        </button>
     );
 }
 
-/** Bars across the days: projects, installers and long deliveries over several days, and single days. */
+/** "10:00 AM to 12:00 PM" */
+function times({ time, start, minutes }: CalendarVisit): string | null {
+    const end = (start + minutes) % 1440;
+    const hour = Math.floor(end / 60);
+
+    return (
+        time &&
+        `${time} to ${hour % 12 || 12}:${String(end % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`
+    );
+}
+
+function StateIcon({
+    state,
+    className,
+}: {
+    state: CalendarState;
+    className?: string;
+}) {
+    const Icon = states[state].icon;
+
+    return (
+        Icon && (
+            <Icon
+                aria-hidden={true}
+                strokeWidth={2.5}
+                className={cn('size-3 shrink-0', className)}
+            />
+        )
+    );
+}
+
+/** What a bar says first. One that is late or on hold says so before its name. */
+function lead({ kind, name, state, word }: CalendarVisit): string {
+    if (!word || state === 'done' || state === 'waiting') {
+        return name;
+    }
+
+    if (kind === 'completion') {
+        return state === 'delayed' ? 'Delayed completion' : word;
+    }
+
+    return `${word}: ${name}`;
+}
+
+/** An entry on two or three lines, for a client: its time and name, whose it is, and how it stands. */
+function Entry({ visit }: { visit: CalendarVisit }) {
+    return (
+        <>
+            <span className="flex min-w-0 items-center gap-1">
+                <StateIcon state={visit.state} />
+                <span className="truncate">
+                    {visit.time
+                        ? `${visit.time.replace(/ [AP]M$/, '')} ${visit.name}`
+                        : lead(visit)}
+                </span>
+            </span>
+            <strong className="block truncate font-semibold">
+                {visit.who}
+            </strong>
+            {!allDay(visit) && visit.word && (
+                <span className="block truncate font-bold">{visit.word}</span>
+            )}
+        </>
+    );
+}
+
+/** An entry on one line, for a month. Its icon says what it is, so the colour is not alone. */
+function Line({ visit }: { visit: CalendarVisit }) {
+    const Icon = kinds[visit.kind].icon;
+    const text =
+        visit.time ??
+        (visit.kind === 'project' ||
+        visit.kind === 'installer' ||
+        visit.state === 'delayed'
+            ? lead(visit)
+            : null);
+
+    return (
+        <span className="flex min-w-0 items-center gap-1">
+            <Icon aria-hidden={true} className="size-[11px] shrink-0" />
+            <StateIcon state={visit.state} className="size-[11px]" />
+            <span className="truncate">
+                {text && `${text}${visit.time ? ' ' : ', '}`}
+                <strong className="font-semibold">{visit.who}</strong>
+            </span>
+        </span>
+    );
+}
+
+/** The bars a week shows, so what has a time keeps its place under them. */
+const BARS = 3;
+
+/** The lines a day shows. The rest opens in the window of that day. */
+const LINES = 5;
+
+/** The bars of a week, then what has a time under the last bar of its own day. */
 function Lanes({
     days,
     visits,
-    className,
 }: {
     days: CalendarDay[];
     visits: CalendarVisit[];
-    className?: string;
 }) {
-    const placed = runs(days, visits);
+    const { isClient, openDay } = useContext(Shared);
+    const bars = runs(days, visits.filter(allDay));
+    const placed = bars.filter((run) => run.lane < BARS);
+    const more: { date: string; column: number; row: number; count: number }[] =
+        [];
+    let rows = Math.max(0, ...placed.map((run) => run.lane + 1));
+
+    days.forEach(({ date }, column) => {
+        const covers = (run: Run) =>
+            run.start <= column && column < run.start + run.span;
+        const under = Math.max(
+            0,
+            ...placed
+                .filter((run) => allDay(run.visit) && covers(run))
+                .map((run) => run.lane + 1),
+        );
+        const timed = visits.filter(
+            (visit) => visit.day === date && !allDay(visit),
+        );
+        const shown = timed.slice(0, LINES - under);
+        const count =
+            timed.length -
+            shown.length +
+            bars.filter((run) => run.lane >= BARS && covers(run)).length;
+        const row = under + shown.length;
+
+        shown.forEach((visit, index) =>
+            placed.push({
+                visit,
+                start: column,
+                span: 1,
+                lane: under + index,
+            }),
+        );
+
+        if (count > 0) {
+            more.push({ date, column, row, count });
+        }
+
+        rows = Math.max(rows, row + (count > 0 ? 1 : 0));
+    });
 
     return (
         <div
-            className={cn('grid gap-y-1 py-[3px]', className)}
+            className="grid min-h-[72px] gap-y-1 py-[3px]"
             style={{
                 gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${Math.max(1, placed.lanes)}, auto)`,
+                // The last row takes what is left, so a bar keeps its own height.
+                gridTemplateRows: `${'auto '.repeat(rows)}1fr`,
             }}
         >
             {days.map((day, index) => (
@@ -357,192 +491,59 @@ function Lanes({
                     aria-hidden={true}
                     className={cn(
                         'border-l border-neutral-200',
-                        day.is_today && 'bg-neutral-100',
+                        (day.is_today || !day.in_month) && 'bg-neutral-100',
                     )}
                     style={{
                         gridColumn: index + 1,
-                        gridRow: `1 / span ${Math.max(1, placed.lanes)}`,
+                        gridRow: `1 / span ${rows + 1}`,
                         margin: '-3px 0',
                     }}
                 />
             ))}
-            {placed.runs.map((run) => (
+            {placed.map((run) => (
                 <VisitLink
                     key={run.visit.key}
                     visit={run.visit}
                     className={cn(
-                        'relative mx-[3px] block min-w-0 overflow-hidden rounded border px-1.5 py-1 text-xs/[1.3]',
-                        run.visit.state === 'waiting' && 'border-2',
-                        looks[look(run.visit)],
+                        'relative mx-[3px] block min-w-0 overflow-hidden rounded px-1.5 text-xs/[1.3]',
+                        isClient ? 'py-1' : 'py-0.5',
+                        look(run.visit.kind, run.visit.state),
                     )}
                     style={{
                         gridColumn: `${run.start + 1} / span ${run.span}`,
                         gridRow: run.lane + 1,
                     }}
                 >
-                    <span className="block truncate">
-                        {allDay(run.visit)
-                            ? run.visit.time
-                            : run.visit.time.replace(/ [AP]M$/, '')}
-                    </span>
-                    <strong className="block truncate font-semibold">
-                        {run.visit.client}
-                    </strong>
+                    {isClient ? (
+                        <Entry visit={run.visit} />
+                    ) : (
+                        <Line visit={run.visit} />
+                    )}
                 </VisitLink>
+            ))}
+            {more.map(({ date, column, row, count }) => (
+                <button
+                    key={date}
+                    type="button"
+                    aria-label={`${count} more on ${dayName(date)}`}
+                    onClick={() => openDay(date)}
+                    className="relative mx-[3px] cursor-pointer rounded px-1.5 py-0.5 text-left text-xs/[1.3] font-bold underline outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-950"
+                    style={{ gridColumn: column + 1, gridRow: row + 1 }}
+                >
+                    +{count} more
+                </button>
             ))}
         </div>
     );
 }
 
-function HourGrid({
-    days,
-    visits: all,
-}: {
-    days: CalendarDay[];
-    visits: CalendarVisit[];
-}) {
-    const visits = all.filter((visit) => !allDay(visit));
-    const bars = all.filter(allDay);
-    const from = Math.min(
-        FROM,
-        ...visits.map((visit) => Math.floor(visit.start / 60)),
-    );
-    const to = Math.max(
-        TO,
-        ...visits.map((visit) => Math.ceil((visit.start + visit.minutes) / 60)),
-    );
-    const hours = Array.from({ length: to - from }, (_, index) => from + index);
-    const grid = {
-        gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))`,
-    };
-
-    return (
-        <div>
-            <div className="grid" style={grid}>
-                <span />
-                {days.map((day) => (
-                    <div
-                        key={day.date}
-                        className={cn(
-                            'border-l border-neutral-200 py-2.5 text-center',
-                            day.is_today && 'bg-neutral-100',
-                        )}
-                    >
-                        <p className="text-xs text-quiet">{day.weekday}</p>
-                        <p className="font-display text-lg font-semibold">
-                            {day.number}
-                        </p>
-                        {day.holiday && (
-                            <p
-                                title={day.holiday}
-                                className="truncate px-1 text-[11px] font-semibold text-rose-700"
-                            >
-                                {day.holiday}
-                            </p>
-                        )}
-                    </div>
-                ))}
-            </div>
-            {bars.length > 0 && (
-                <div className="grid grid-cols-[52px_1fr] border-t border-neutral-200">
-                    <span />
-                    <Lanes days={days} visits={bars} />
-                </div>
-            )}
-            <div
-                className="grid border-t-2 border-neutral-200"
-                style={{ ...grid, height: hours.length * HOUR }}
-            >
-                <div aria-hidden={true}>
-                    {hours.map((hour) => (
-                        <p
-                            key={hour}
-                            className="pt-1 pr-2 text-right text-xs whitespace-nowrap text-quiet"
-                            style={{ height: HOUR }}
-                        >
-                            {hour % 12 || 12} {hour < 12 ? 'AM' : 'PM'}
-                        </p>
-                    ))}
-                </div>
-                {days.map((day) => {
-                    const own = visits.filter(
-                        (visit) => visit.day === day.date,
-                    );
-                    const places = columns(own);
-
-                    return (
-                        <div
-                            key={day.date}
-                            className={cn(
-                                'relative border-l border-neutral-200',
-                                day.is_today && 'bg-neutral-100',
-                            )}
-                        >
-                            {hours.map((hour) => (
-                                <div
-                                    key={hour}
-                                    aria-hidden={true}
-                                    className="border-b border-neutral-200"
-                                    style={{ height: HOUR }}
-                                />
-                            ))}
-                            {own.map((visit) => {
-                                const place = places.get(visit.key) ?? {
-                                    at: 0,
-                                    of: 1,
-                                };
-                                const width = 100 / place.of;
-
-                                return (
-                                    <VisitLink
-                                        key={visit.key}
-                                        visit={visit}
-                                        className={cn(
-                                            'absolute block overflow-hidden rounded border px-1.5 py-1 text-xs/[1.3]',
-                                            visit.state === 'waiting' &&
-                                                'border-2',
-                                            looks[look(visit)],
-                                        )}
-                                        style={{
-                                            top:
-                                                ((visit.start - from * 60) *
-                                                    HOUR) /
-                                                    60 +
-                                                2,
-                                            height: Math.max(
-                                                24,
-                                                (visit.minutes * HOUR) / 60 - 4,
-                                            ),
-                                            left: `calc(${place.at * width}% + 3px)`,
-                                            width: `calc(${width}% - 6px)`,
-                                        }}
-                                    >
-                                        <span className="block">
-                                            {visit.time.replace(/ [AP]M$/, '')}
-                                        </span>
-                                        <strong className="block font-semibold">
-                                            {visit.client}
-                                        </strong>
-                                    </VisitLink>
-                                );
-                            })}
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
-    );
-}
-
-/** A month as weeks, each with its bars. A day's number opens that day. */
+/** A month as weeks, each with its bars. */
 function MonthGrid({
     days,
     visits,
-    open,
 }: {
     days: CalendarDay[];
     visits: CalendarVisit[];
-    open: (day: string) => void;
 }) {
     const weeks = Array.from({ length: Math.ceil(days.length / 7) }, (_, w) =>
         days.slice(w * 7, w * 7 + 7),
@@ -567,30 +568,35 @@ function MonthGrid({
                             <div
                                 key={day.date}
                                 className={cn(
-                                    'flex min-w-0 items-center gap-1.5 border-l border-neutral-200 px-1.5 pt-1.5',
-                                    day.is_today && 'bg-neutral-100',
+                                    'min-w-0 border-l border-neutral-200 px-1.5 pt-1.5',
+                                    (day.is_today || !day.in_month) &&
+                                        'bg-neutral-100',
                                 )}
                             >
-                                <button
-                                    type="button"
-                                    onClick={() => open(day.date)}
-                                    aria-label={`Open ${day.weekday} ${day.number}`}
-                                    className={cn(
-                                        'grid size-8 shrink-0 place-items-center rounded-full font-display text-sm font-semibold outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-950',
-                                        !day.in_month && 'text-quiet',
-                                        day.is_today &&
-                                            'bg-neutral-900 text-white hover:bg-neutral-800',
-                                    )}
-                                >
-                                    {day.number}
-                                </button>
-                                {day.holiday && (
+                                <div className="flex items-center gap-1.5">
                                     <span
+                                        className={cn(
+                                            'grid size-8 shrink-0 place-items-center rounded-full font-display text-sm font-semibold',
+                                            !day.in_month && 'text-quiet',
+                                            day.is_today &&
+                                                'bg-neutral-900 text-white',
+                                        )}
+                                    >
+                                        {day.number}
+                                    </span>
+                                    {day.is_today && (
+                                        <span className="text-xs text-quiet">
+                                            Today
+                                        </span>
+                                    )}
+                                </div>
+                                {day.holiday && (
+                                    <p
                                         title={day.holiday}
-                                        className="truncate text-[11px] font-semibold text-rose-700"
+                                        className="truncate px-1.5 text-xs text-quiet"
                                     >
                                         {day.holiday}
-                                    </span>
+                                    </p>
                                 )}
                             </div>
                         ))}
@@ -600,7 +606,6 @@ function MonthGrid({
                         visits={visits.filter((visit) =>
                             week.some((day) => day.date === visit.day),
                         )}
-                        className="min-h-[72px]"
                     />
                 </div>
             ))}
@@ -608,71 +613,235 @@ function MonthGrid({
     );
 }
 
-/** The same as a list, for a phone. */
-function Agenda({
-    days,
+/** The schedules of one day, each with its time or its last day. */
+function DayList({
     visits,
-    empty,
+    windows,
 }: {
-    days: CalendarDay[];
     visits: CalendarVisit[];
-    empty: string;
+    windows: CalendarData['windows'];
 }) {
-    const used = days.filter(
-        (day) => day.holiday || visits.some((visit) => visit.day === day.date),
-    );
+    // The window has the whole span, also past the days shown here.
+    const until = (visit: CalendarVisit) => {
+        const last = allDay(visit)
+            ? windows[visit.bar]?.when.split(' to ')[1]
+            : undefined;
 
-    if (used.length === 0) {
+        return last ? `, until ${last}` : '';
+    };
+
+    return (
+        <ul className="flex flex-col gap-2">
+            {visits.map((visit) => (
+                <li key={visit.key}>
+                    <VisitLink
+                        visit={visit}
+                        className={cn(
+                            'block w-full rounded-md px-3 py-2.5 text-[15px]/[1.35]',
+                            look(visit.kind, visit.state),
+                        )}
+                    >
+                        <span className="flex items-center gap-1.5 text-[13px]">
+                            <StateIcon
+                                state={visit.state}
+                                className="size-3.5"
+                            />
+                            <span>
+                                {visit.word && `${visit.word}: `}
+                                {[times(visit), visit.name]
+                                    .filter(Boolean)
+                                    .join(', ')}
+                                {until(visit)}
+                            </span>
+                        </span>
+                        <strong className="block font-semibold">
+                            {visit.who}
+                        </strong>
+                    </VisitLink>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** The month on a phone: a mark for each schedule of a day. A tap on a day lists them below. */
+function PhoneMonth({ calendar }: { calendar: CalendarData }) {
+    const { days, visits, windows, is_client: isClient } = calendar;
+    // A client reads what is coming instead, until they pick a day.
+    const [picked, setPicked] = useState(isClient ? null : calendar.day);
+    const day = days.find(({ date }) => date === picked);
+    const own = day ? onDay(visits, day.date) : [];
+
+    return (
+        <>
+            <div className="grid grid-cols-7">
+                {days.slice(0, 7).map(({ date, weekday }) => (
+                    <p
+                        key={date}
+                        className="py-2 text-center text-xs text-quiet"
+                    >
+                        {weekday}
+                    </p>
+                ))}
+                {days.map((day) => {
+                    const own = onDay(visits, day.date);
+                    // Two rows of two, so a busy day gives its last place to a count.
+                    const shown = own.slice(0, own.length > 4 ? 3 : 4);
+
+                    return (
+                        <button
+                            key={day.date}
+                            type="button"
+                            aria-pressed={day.date === picked}
+                            aria-label={[
+                                `${day.weekday} ${day.number}`,
+                                day.is_today && 'today',
+                                day.holiday,
+                                `${own.length || 'no'} ${own.length === 1 ? 'schedule' : 'schedules'}`,
+                            ]
+                                .filter(Boolean)
+                                .join(', ')}
+                            onClick={() => setPicked(day.date)}
+                            className={cn(
+                                'flex min-h-16 min-w-0 flex-col items-center gap-1 border-t border-neutral-200 px-0.5 pt-1 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset',
+                                !day.in_month && 'bg-neutral-50 text-quiet',
+                                day.date === picked &&
+                                    'rounded-md bg-neutral-100 shadow-[inset_0_0_0_2px_#171717]',
+                            )}
+                        >
+                            <span
+                                className={cn(
+                                    'grid size-6.5 place-items-center rounded-full font-display text-sm font-semibold',
+                                    day.is_today && 'bg-neutral-900 text-white',
+                                )}
+                            >
+                                {day.number}
+                            </span>
+                            <span
+                                aria-hidden={true}
+                                className="flex w-8 flex-wrap justify-center gap-[3px]"
+                            >
+                                {shown.map((visit) => (
+                                    <span
+                                        key={visit.key}
+                                        className={cn(
+                                            'h-2.5 w-3.5 rounded-[3px]',
+                                            look(visit.kind, visit.state),
+                                            visit.state === 'waiting' &&
+                                                'border-[1.5px]',
+                                        )}
+                                    />
+                                ))}
+                                {own.length > shown.length && (
+                                    <span className="w-3.5 text-[10px]/[10px] font-bold">
+                                        +{own.length - shown.length}
+                                    </span>
+                                )}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+            {day && (
+                <section
+                    aria-live="polite"
+                    className="border-t border-neutral-200 p-4"
+                >
+                    <h3 className="mb-2.5 text-base font-semibold">
+                        {day.is_today && 'Today, '}
+                        {dayName(day.date, day.is_today ? undefined : 'long')}
+                    </h3>
+                    {day.holiday && (
+                        <p className="mb-2 text-sm text-quiet">
+                            Closed, {day.holiday}
+                        </p>
+                    )}
+                    {own.length === 0 && (
+                        <p className="text-sm text-quiet">Nothing this day.</p>
+                    )}
+                    <DayList visits={own} windows={windows} />
+                </section>
+            )}
+        </>
+    );
+}
+
+/** A client's phone: what comes from today on, each schedule once. */
+function Coming({ calendar }: { calendar: CalendarData }) {
+    const { coming, today, windows } = calendar;
+    const day = new Date(`${today}T00:00:00`);
+    day.setDate(day.getDate() + ((7 - day.getDay()) % 7));
+    const sunday = day.toLocaleDateString('en-CA');
+    const list = coming.filter(
+        (visit, index) =>
+            coming.findIndex((one) => one.bar === visit.bar) === index,
+    );
+    const groups: [string, CalendarVisit[]][] = [
+        ['Today', list.filter((visit) => visit.day <= today)],
+        [
+            'This week',
+            list.filter((visit) => visit.day > today && visit.day <= sunday),
+        ],
+        ['Later', list.filter((visit) => visit.day > sunday)],
+    ];
+
+    if (list.length === 0) {
         return (
-            <p className="px-4 py-6 text-sm text-quiet lg:hidden">{empty}</p>
+            <p className="border-t border-neutral-200 px-4 py-6 text-sm text-quiet">
+                Nothing is coming up.
+            </p>
         );
     }
 
     return (
-        <ol className="divide-y divide-neutral-200 lg:hidden">
-            {used.map((day) => (
-                <li key={day.date} className="flex gap-4 px-4 py-3.5">
-                    <div className="w-9 shrink-0 text-center">
-                        <p className="text-[13px] text-quiet">{day.weekday}</p>
-                        <p className="font-display text-xl font-semibold">
-                            {day.number}
-                        </p>
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-2">
-                        {day.holiday && (
-                            <p className="text-[13px] font-semibold text-rose-700">
-                                Closed, {day.holiday}
-                            </p>
-                        )}
-                        {visits
-                            .filter((visit) => visit.day === day.date)
-                            .map((visit) => (
-                                <VisitLink
-                                    key={visit.key}
-                                    visit={visit}
-                                    className="flex min-h-11 items-center gap-3 rounded-md"
-                                >
-                                    <span
+        <div>
+            <h2 className="border-t border-neutral-200 px-4 py-3.5 text-base font-semibold">
+                What’s coming
+            </h2>
+            {groups
+                .filter(([, visits]) => visits.length > 0)
+                .map(([title, visits]) => (
+                    <section
+                        key={title}
+                        className="border-t border-neutral-200 p-4"
+                    >
+                        <h3 className="mb-2.5 text-base font-semibold">
+                            {title}
+                        </h3>
+                        <ul className="flex flex-col gap-2">
+                            {visits.map((visit) => (
+                                <li key={visit.bar}>
+                                    <VisitLink
+                                        visit={visit}
                                         className={cn(
-                                            'size-3.5 shrink-0 rounded border',
-                                            visit.state === 'waiting' &&
-                                                'border-2',
-                                            looks[look(visit)],
+                                            'block w-full rounded-md px-3 py-2.5 text-sm/[1.4]',
+                                            look(visit.kind, visit.state),
                                         )}
-                                    />
-                                    <span className="min-w-0">
-                                        <span className="block font-semibold">
-                                            {visit.time}, {visit.client}
+                                    >
+                                        <span className="block">
+                                            {visit.name}
                                         </span>
-                                        <span className="block text-[13px] text-quiet">
-                                            {visit.note}, {states[visit.state]}
+                                        <strong className="block text-base/[1.4] font-semibold">
+                                            {visit.who}
+                                        </strong>
+                                        <span className="block">
+                                            {windows[visit.bar]?.when}
                                         </span>
-                                    </span>
-                                </VisitLink>
+                                        {visit.word && (
+                                            <span className="mt-0.5 flex items-center gap-1.5 font-bold">
+                                                <StateIcon
+                                                    state={visit.state}
+                                                    className="size-3.5"
+                                                />
+                                                {visit.word}
+                                            </span>
+                                        )}
+                                    </VisitLink>
+                                </li>
                             ))}
-                    </div>
-                </li>
-            ))}
-        </ol>
+                        </ul>
+                    </section>
+                ))}
+        </div>
     );
 }

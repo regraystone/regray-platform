@@ -1,10 +1,17 @@
-import { Link, router } from '@inertiajs/react';
-import { CalendarDays, Check, Clock, Undo2 } from 'lucide-react';
+import { CalendarDays, Clock, Undo2 } from 'lucide-react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Badge, StaffButton, staffButton } from '@/components/staff/ui';
-import { visited } from '@/routes/sales/site-visits';
-import { attendance } from '@/routes/sales/visits';
-import type { WaitingVisit } from '@/types/sales';
+import { ShowroomAnswerDialog } from '@/components/staff/showroom-answer-dialog';
+import type { ShowroomAnswer } from '@/components/staff/showroom-answer-dialog';
+import { SiteVisitAnswerDialog } from '@/components/staff/site-visit-answer-dialog';
+import type { SiteVisitAnswer } from '@/components/staff/site-visit-answer-dialog';
+import { StaffButton } from '@/components/staff/ui';
+import type { Option } from '@/types/marketing';
+import type {
+    ShowroomVisitBrief,
+    SiteVisitRow,
+    WaitingVisit,
+} from '@/types/sales';
 
 const icons = {
     answer: CalendarDays,
@@ -16,12 +23,25 @@ const icons = {
 /** The cards above the calendar, one for each visit that waits for the user. */
 export function WaitingVisits({
     visits,
-    href,
+    times,
+    durations,
+    action,
 }: {
     visits: WaitingVisit[];
-    /** The address that opens a visit in its modal. */
-    href: (query: { visit: number } | { site: number }) => string;
+    times: Option[];
+    durations: Option[];
+    /** Beside the heading. */
+    action: ReactNode;
 }) {
+    const [answering, setAnswering] = useState<{
+        visit: ShowroomVisitBrief;
+        answer: ShowroomAnswer;
+    } | null>(null);
+    const [site, setSite] = useState<{
+        visit: SiteVisitRow;
+        answer: SiteVisitAnswer;
+    } | null>(null);
+
     if (visits.length === 0) {
         return null;
     }
@@ -29,25 +49,22 @@ export function WaitingVisits({
     return (
         <section
             aria-labelledby="waiting-for-you"
-            className="flex flex-col gap-3 lg:mb-9 lg:gap-4"
+            className="flex flex-col gap-3 lg:mb-6"
         >
-            <div className="flex min-h-7 items-center gap-2.5 max-lg:justify-between">
-                <h2
-                    id="waiting-for-you"
-                    className="text-lg font-semibold tracking-[-0.02em] lg:text-xl"
-                >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="waiting-for-you" className="text-lg font-semibold">
                     Waiting for you
                 </h2>
-                <Badge label={`${visits.length} waiting`} tone="amber" />
+                {action}
             </div>
-            <ul className="flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-4">
+            <ul className="flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-4">
                 {visits.map((visit) => {
                     const Icon = icons[visit.kind];
 
                     return (
                         <li
                             key={`${visit.kind}-${visit.id}`}
-                            className="flex flex-col gap-2.5 rounded-md border border-neutral-200 p-4 lg:gap-3 lg:px-5 lg:py-[18px]"
+                            className="flex flex-col gap-3 rounded-md border border-neutral-200 p-4"
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <h3 className="font-sans font-semibold">
@@ -58,43 +75,73 @@ export function WaitingVisits({
                                     className="size-[18px] shrink-0 text-amber-800"
                                 />
                             </div>
-                            <p className="flex-1 text-[13px] text-quiet">
+                            <p className="flex-1 text-sm text-quiet">
                                 {visit.text}
                             </p>
                             <div className="flex flex-wrap gap-2">
-                                <Actions visit={visit} href={href} />
+                                <Actions
+                                    visit={visit}
+                                    onAnswer={(visit, answer) =>
+                                        setAnswering({ visit, answer })
+                                    }
+                                    onSite={(visit, answer) =>
+                                        setSite({ visit, answer })
+                                    }
+                                />
                             </div>
                         </li>
                     );
                 })}
             </ul>
+            {answering && (
+                <ShowroomAnswerDialog
+                    {...answering}
+                    onBack={() => setAnswering(null)}
+                    onDone={() => setAnswering(null)}
+                />
+            )}
+            {site && (
+                <SiteVisitAnswerDialog
+                    {...site}
+                    times={times}
+                    durations={durations}
+                    onBack={() => setSite(null)}
+                    onDone={() => setSite(null)}
+                />
+            )}
         </section>
     );
 }
 
 function Actions({
     visit,
-    href,
+    onAnswer,
+    onSite,
 }: {
     visit: WaitingVisit;
-    href: (query: { visit: number } | { site: number }) => string;
+    onAnswer: (visit: ShowroomVisitBrief, answer: ShowroomAnswer) => void;
+    onSite: (visit: SiteVisitRow, answer: SiteVisitAnswer) => void;
 }): ReactNode {
-    const markAttendance = (came: boolean) =>
-        router.post(attendance(visit.id), { came }, { preserveScroll: true });
-
     switch (visit.kind) {
         case 'answer':
             return (
-                <Link
-                    href={href({ visit: visit.id })}
-                    preserveScroll
-                    className={staffButton({
-                        size: 'tap',
-                        className: 'flex-[1_1_auto]',
-                    })}
-                >
-                    Confirm visit
-                </Link>
+                <>
+                    <StaffButton
+                        variant="outline"
+                        size="tap"
+                        className="flex-[1_1_auto]"
+                        onClick={() => onAnswer(visit.visit, 'decline')}
+                    >
+                        Decline
+                    </StaffButton>
+                    <StaffButton
+                        size="tap"
+                        className="flex-[1_1_auto]"
+                        onClick={() => onAnswer(visit.visit, 'approve')}
+                    >
+                        Approve
+                    </StaffButton>
+                </>
             );
         case 'attendance':
             return (
@@ -103,49 +150,66 @@ function Actions({
                         variant="outline"
                         size="tap"
                         className="flex-[1_1_auto]"
-                        onClick={() => markAttendance(false)}
+                        onClick={() => onAnswer(visit.visit, 'missed')}
                     >
                         Did not come
                     </StaffButton>
                     <StaffButton
                         size="tap"
                         className="flex-[1_1_auto]"
-                        onClick={() => markAttendance(true)}
+                        onClick={() => onAnswer(visit.visit, 'attended')}
                     >
-                        <Check aria-hidden={true} className="size-4" />
                         Attended
                     </StaffButton>
                 </>
             );
         case 'visited':
             return (
-                <StaffButton
-                    size="tap"
-                    className="flex-[1_1_auto]"
-                    onClick={() =>
-                        router.post(
-                            visited(visit.id),
-                            {},
-                            { preserveScroll: true },
-                        )
-                    }
-                >
-                    <Check aria-hidden={true} className="size-4" />
-                    Site visited
-                </StaffButton>
+                <>
+                    <StaffButton
+                        size="tap"
+                        className="basis-full"
+                        onClick={() => onSite(visit.visit, 'visited')}
+                    >
+                        Site visited
+                    </StaffButton>
+                    <StaffButton
+                        variant="outline"
+                        size="tap"
+                        className="flex-[1_1_auto]"
+                        onClick={() => onSite(visit.visit, 'cancel')}
+                    >
+                        Cancel
+                    </StaffButton>
+                    <StaffButton
+                        variant="outline"
+                        size="tap"
+                        className="flex-[1_1_auto]"
+                        onClick={() => onSite(visit.visit, 'move')}
+                    >
+                        Change date
+                    </StaffButton>
+                </>
             );
         case 'move':
             return (
-                <Link
-                    href={href({ site: visit.id })}
-                    preserveScroll
-                    className={staffButton({
-                        size: 'tap',
-                        className: 'flex-[1_1_auto]',
-                    })}
-                >
-                    Change date
-                </Link>
+                <>
+                    <StaffButton
+                        variant="outline"
+                        size="tap"
+                        className="flex-[1_1_auto]"
+                        onClick={() => onSite(visit.visit, 'cancel')}
+                    >
+                        Cancel
+                    </StaffButton>
+                    <StaffButton
+                        size="tap"
+                        className="flex-[1_1_auto]"
+                        onClick={() => onSite(visit.visit, 'move')}
+                    >
+                        Change date
+                    </StaffButton>
+                </>
             );
     }
 }

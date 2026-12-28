@@ -33,7 +33,7 @@ test('a user who agreed to the terms in force goes straight in', function () {
     $user = User::factory()->create();
     agreeTo($user, publishTerms(1));
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk();
+    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('client.calendar'));
 });
 
 test('new terms are agreed to before the account is used again', function () {
@@ -59,7 +59,7 @@ test('new terms are agreed to before the account is used again', function () {
     expect($acceptance->legal_document_id)->toBe($new->id)
         ->and($acceptance->source)->toBe(TermsAcceptance::SOURCE_TERMS_UPDATE);
 
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('client.calendar'));
     $this->get(route('terms.update'))->assertRedirect(route('dashboard'));
 });
 
@@ -103,6 +103,6 @@ test('an account with a temporary password sets its own first', function () {
     expect(Hash::check('My-own-password-9', $user->password))->toBeTrue()
         ->and($user->profile->must_change_password)->toBeFalse();
 
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('client.calendar'));
     $this->get(route('password.set'))->assertRedirect(route('dashboard'));
 });

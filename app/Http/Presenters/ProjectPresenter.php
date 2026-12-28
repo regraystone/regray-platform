@@ -49,6 +49,8 @@ class ProjectPresenter
             $inquiry->latestSchedule() === null => ['Schedule', 'Set the dates'],
             ScheduleService::needsDates($inquiry) => ['New dates', ScheduleService::lapsed($inquiry) ? 'The dates passed' : 'Another date asked'],
             $inquiry->approvedSchedule() === null => ['Dates sent', 'Client is checking'],
+            ScheduleService::needsNewCompletion($inquiry) => [$inquiry->status->label(), 'Needs a new completion date'],
+            ScheduleService::overdue($inquiry) => ['Overdue', 'Was due '.$inquiry->approvedSchedule()->endsOn()?->format('M j')],
             default => [$inquiry->status->label(), "{$done} of {$inquiry->projects->count()} finished"],
         };
 
@@ -82,6 +84,11 @@ class ProjectPresenter
             $waiting !== null => 'sent',
             default => 'another',
         };
+        $late = match (true) {
+            ScheduleService::needsNewCompletion($inquiry) => 'needs_date',
+            ScheduleService::overdue($inquiry) => 'overdue',
+            default => null,
+        };
 
         return [
             'stage' => $stage,
@@ -89,8 +96,14 @@ class ProjectPresenter
                 'schedule' => ['label' => 'To schedule', 'tone' => 'slate'],
                 'sent' => ['label' => 'Dates sent', 'tone' => 'amber'],
                 'another' => ['label' => $lapsed ? 'Dates passed' : 'Another date asked', 'tone' => 'rose'],
-                default => InquiryPresenter::status($inquiry),
+                default => match ($late) {
+                    'needs_date' => ['label' => 'Needs a new completion date', 'tone' => 'rose'],
+                    'overdue' => ['label' => 'Overdue', 'tone' => 'rose'],
+                    default => InquiryPresenter::status($inquiry),
+                },
             },
+            'late' => $late,
+            'due' => $approved?->endsOn()?->format('M j'),
             'line' => "For {$inquiry->client->full_name}".self::line($inquiry, $stage),
             'note' => self::note($inquiry, $stage),
             'timeline' => $shown === null ? null : self::timeline($inquiry, $shown),
@@ -346,7 +359,7 @@ class ProjectPresenter
             $latest->response === null => ['label' => 'With the client', 'tone' => 'amber', 'text' => $approved === null
                 ? "{$latest->name()} was sent ".LocalTime::since($latest->sent_at).'. The client is checking the dates.'
                 : "{$latest->name()} was sent ".LocalTime::since($latest->sent_at).". Until the client approves it, {$approved->name()} stays in force."],
-            $latest->response->decision === ScheduleDecision::AnotherDate => ['label' => 'Another date asked', 'tone' => 'rose', 'text' => 'The client asked for another date: '.($latest->response->reason ?? 'no reason given').'. Send them new dates.'],
+            $latest->response->decision === ScheduleDecision::AnotherDate => ['label' => 'Another date asked', 'tone' => 'rose', 'text' => 'The client asked for another date: '.rtrim($latest->response->said() ?? 'no reason given', '.').'. Send them new dates.'],
             default => ['label' => 'Approved', 'tone' => 'green', 'text' => "The client approved {$latest->name()}. A change to the dates needs a reason and their approval again."],
         };
     }
@@ -363,7 +376,7 @@ class ProjectPresenter
         return [
             'label' => $response->decision->label(),
             'tone' => $response->decision === ScheduleDecision::Approved ? 'green' : 'rose',
-            'reason' => $response->reason,
+            'reason' => $response->said(),
             'when' => LocalTime::shortDay($response->responded_at),
             'by' => $response->recordedBy === null ? null : "Recorded by {$response->recordedBy->name}",
         ];
@@ -417,7 +430,7 @@ class ProjectPresenter
             $stage !== 'another' && self::held($inquiry) && $reason !== null => ['title' => $inquiry->status === InquiryStatus::Delayed ? 'Why it is delayed' : 'Why it is on hold', 'text' => $reason],
             // These also when an approved version stays in force meanwhile.
             ScheduleService::lapsed($inquiry) => ['title' => 'The dates have passed', 'text' => "They passed before {$inquiry->client->full_name} answered. Send new dates."],
-            $answer?->decision === ScheduleDecision::AnotherDate => ['title' => "{$inquiry->client->full_name} asked for another date", 'text' => $answer->reason ?? 'No reason given.'],
+            $answer?->decision === ScheduleDecision::AnotherDate => ['title' => "{$inquiry->client->full_name} asked for another date", 'text' => $answer->said() ?? 'No reason given.'],
             default => null,
         };
     }

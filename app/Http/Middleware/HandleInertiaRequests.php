@@ -20,6 +20,7 @@ use App\Queries\SupplyWork;
 use App\Queries\UnreadChats;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Collection;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -59,6 +60,10 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'staff' => fn (): ?array => $this->staff($request->user()),
+            // The same for a client, on their own pages.
+            'client' => fn (): ?array => $request->routeIs('client.*') && $request->user()?->isStaff() === false
+                ? ['role' => 'Client', 'approves' => false, 'counts' => [], ...self::bell($request->user())]
+                : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }
@@ -102,8 +107,16 @@ class HandleInertiaRequests extends Middleware
                 },
                 ...($approves ? ['approvals' => app(ApprovalWork::class)->count($user)] : []),
             ],
+            ...self::bell($user),
+        ];
+    }
+
+    /** @return array{unread_notices: int, notices: Collection<int, array{id: string, title: string, body: string, when: string, unread: bool}>} */
+    private static function bell(User $user): array
+    {
+        return [
             'unread_notices' => $user->unreadNotifications()->count(),
-            'notices' => $user->notifications()->limit(15)->get()->map(fn (DatabaseNotification $notice): array => NotificationPresenter::bell($notice)),
+            'notices' => $user->notifications()->limit(15)->get()->toBase()->map(fn (DatabaseNotification $notice): array => NotificationPresenter::bell($notice)),
         ];
     }
 }

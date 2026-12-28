@@ -135,6 +135,7 @@ test('the calendar shows each person only their own visits', function () {
 
     expect($visits($this->paolo))->toBe(['showroom', 'site'])
         ->and($visits($this->bea))->toBe(['showroom', 'site'])
+        // The draftsman has no part in a showroom visit.
         ->and($visits($this->lea))->toBe(['site'])
         ->and($visits(staff(Role::Sales)))->toBe([])
         ->and($visits(staff(Role::Marketing)))->toBe([]);
@@ -147,14 +148,15 @@ test('the calendar shows the target dates of a person’s own open inquiries', f
     $targets = function ($user, string $day = '2027-01-19'): array {
         $found = [];
         $this->actingAs($user)->get(route('staff.calendar', ['day' => $day]))->assertOk()->assertInertia(function (Assert $page) use (&$found) {
-            $found = collect($page->toArray()['props']['calendar']['visits'])->where('kind', 'target')->pluck('url', 'day')->all();
+            $calendar = $page->toArray()['props']['calendar'];
+            $found = collect($calendar['visits'])->where('kind', 'target')->mapWithKeys(fn (array $visit): array => [$visit['day'] => $calendar['windows'][$visit['bar']]['url']])->all();
         });
 
         return $found;
     };
 
     expect($targets($this->paolo))->toBe(['2027-01-20' => route('sales.inquiries.show', $inquiry, absolute: false)])
-        ->and($targets($this->paolo, '2027-01-12'))->toBe([])
+        ->and($targets($this->paolo, '2027-03-12'))->toBe([])
         ->and($targets($this->bea))->toBe(['2027-01-20' => route('marketing.inquiries.show', $inquiry, absolute: false)])
         ->and($targets($this->lea))->toBe(['2027-01-20' => route('draftsman.inquiries.show', $inquiry, absolute: false)])
         ->and($targets(staff(Role::Sales)))->toBe([])
@@ -164,19 +166,22 @@ test('the calendar shows the target dates of a person’s own open inquiries', f
     expect($targets($this->paolo))->toBe([]);
 });
 
-test('marketing sees the target dates of unclaimed leads', function () {
+test('marketing sees the target dates of the leads they claimed only', function () {
     $inquiry = inquiryOf(leadOf());
     $inquiry->update(['target_date' => '2027-01-13']);
 
-    $this->actingAs($this->bea)->get(route('staff.calendar', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($this->bea)->get(route('staff.calendar', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page->has('calendar.visits', 0));
+
+    $inquiry->lead->update(['owner_id' => $this->bea->id]);
+    $this->get(route('staff.calendar', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page
         ->has('calendar.visits', 1)
-        ->where('calendar.visits.0.note', "{$inquiry->reference}, {$inquiry->title()}"));
+        ->where("calendar.windows.target-{$inquiry->id}.text", "{$inquiry->reference}, {$inquiry->title()}"));
 
     $inquiry->lead->update(['owner_id' => staff(Role::Marketing)->id]);
     $this->get(route('staff.calendar', ['day' => '2027-01-12']))->assertInertia(fn (Assert $page) => $page->has('calendar.visits', 0));
 });
 
-test('a site visit that needs a new date stays with Sales until it is moved', function (?SiteVisitDecision $decision, string $now, string $state) {
+test('a site visit that needs a new date stays with Sales until it is moved', function (?SiteVisitDecision $decision, string $now, string $word) {
     $inquiry = ($this->inquiry)();
     $visits = app(SiteVisitService::class);
     $visit = $visits->book($inquiry, $this->paolo, LocalTime::parse('2027-01-13', '09:00'), 120);
@@ -187,10 +192,16 @@ test('a site visit that needs a new date stays with Sales until it is moved', fu
 
     $this->travelTo(LocalTime::parse($now, '12:00'));
     $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-13', 'site' => $visit->id]))->assertInertia(fn (Assert $page) => $page
-        ->where('calendar.visits.0.state', $state)
+        ->where('calendar.visits.0.state', 'attention')
+        ->where('calendar.visits.0.word', $word)
         ->has('waiting', 1)
         ->where('waiting.0.kind', 'move')
         ->where('waiting.0.id', $visit->id)
+        // The card opens its own windows, so it carries the whole visit.
+        ->where('waiting.0.visit.id', $visit->id)
+        ->where('waiting.0.visit.needs_date', true)
+        ->where('waiting.0.visit.has_account', true)
+        ->where('waiting.0.visit.reason', $decision === null ? null : 'We are away.')
         ->where('site.can_change', true)
         ->where('site.needs_date', true));
     $this->get(route('sales.home'))->assertInertia(fn (Assert $page) => $page->where('waiting.0.key', "move-{$visit->id}"));
@@ -200,8 +211,8 @@ test('a site visit that needs a new date stays with Sales until it is moved', fu
     $this->put(route('sales.site-visits.update', $visit), ($this->slot)(['date' => '2027-01-18', 'reason' => 'A new date.']))->assertSessionHasNoErrors();
     expect(app(SalesWork::class)->counts($this->paolo)['visits'])->toBe(0);
 })->with([
-    'another date asked' => [SiteVisitDecision::AnotherDate, '2027-01-12', 'another_date'],
-    'no answer in time' => [null, '2027-01-14', 'passed'],
+    'another date asked' => [SiteVisitDecision::AnotherDate, '2027-01-12', 'Another date asked'],
+    'no answer in time' => [null, '2027-01-14', 'Not confirmed in time'],
 ]);
 
 test('an unanswered visit cannot be moved once another one is booked', function () {
@@ -246,7 +257,7 @@ test('a visit that has started is still marked after its inquiry is cancelled', 
         ->and(app(SalesWork::class)->siteVisitsToMark($this->paolo)->count())->toBe(1);
 });
 
-test('a visit on the calendar keeps the week it was opened from', function () {
+test('a visit on the calendar keeps the day it was opened from', function () {
     $booking = ($this->booking)('2027-01-20');
 
     $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-18']))->assertInertia(fn (Assert $page) => $page
@@ -261,7 +272,7 @@ test('a showroom visit is not shown under the inquiry of another sales person', 
     app(LeadService::class)->qualify($newer, $this->bea, staff(Role::Sales), $this->lea);
 
     $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-12', 'visit' => $booking->id]))->assertInertia(fn (Assert $page) => $page
-        ->where('calendar.visits.0.note', "Showroom visit, {$own->reference}")
+        ->where("calendar.windows.showroom-{$booking->id}.text", "{$own->reference}, {$own->title()}")
         ->where('showroom.inquiry', $own->reference));
 });
 
@@ -271,6 +282,8 @@ test('a showroom visit waits above the calendar until it is answered, and again 
 
     $open()->assertInertia(fn (Assert $page) => $page
         ->has('waiting', 1)->where('waiting.0.kind', 'answer')->where('waiting.0.id', $booking->id)
+        ->where('waiting.0.visit.client', $booking->lead->client->full_name)->where('waiting.0.visit.owner', $booking->lead->owner->name)
+        ->where('waiting.0.visit.has_account', $booking->lead->client->user_id !== null)
         ->where('showroom.can_answer', true)->where('showroom.can_mark', false));
 
     $this->showroom->approve($booking, $this->paolo);
@@ -297,9 +310,28 @@ test('a site visit is confirmed by the client, and marked by Sales once it has s
     $visits->respond($visit, $inquiry->client->user, SiteVisitDecision::Confirmed);
     $this->travelTo(LocalTime::parse('2027-01-13', '12:00'));
     $open()->assertInertia(fn (Assert $page) => $page
-        ->has('waiting', 1)->where('waiting.0.kind', 'visited')
-        ->where('site.can_mark', true)->where('site.can_change', false)->where('site.note', null));
+        ->has('waiting', 1)->where('waiting.0.kind', 'visited')->where('waiting.0.visit.can_mark', true)->where('waiting.0.visit.moves_inquiry', true)
+        ->where('site.can_mark', true)->where('site.can_change', true)->where('site.needs_date', false)->where('site.note', null));
 });
+
+test('a confirmed visit that did not happen is cancelled or moved, with a reason', function (string $action) {
+    $inquiry = ($this->inquiry)();
+    $visits = app(SiteVisitService::class);
+    $visit = $visits->book($inquiry, $this->paolo, LocalTime::parse('2027-01-13', '09:00'), 120);
+    $visits->respond($visit, $inquiry->client->user, SiteVisitDecision::Confirmed);
+    $this->travelTo(LocalTime::parse('2027-01-13', '12:00'));
+    $send = fn (string $reason) => $action === 'move'
+        ? $this->actingAs($this->paolo)->put(route('sales.site-visits.update', $visit), ($this->slot)(['date' => '2027-01-18', 'reason' => $reason]))
+        : $this->actingAs($this->paolo)->post(route('sales.site-visits.cancel', $visit), ['reason' => $reason]);
+
+    $send('')->assertSessionHasErrors('reason');
+    $send('Nobody was at the site.')->assertSessionHasNoErrors();
+
+    expect($visit->refresh()->state())->toBe(SiteVisitState::Cancelled)
+        ->and($inquiry->siteVisits()->whereNull('cancelled_at')->count())->toBe($action === 'move' ? 1 : 0)
+        ->and($inquiry->refresh()->status)->toBe(InquiryStatus::Negotiation)
+        ->and(app(SalesWork::class)->siteVisitsToMark($this->paolo)->count())->toBe(0);
+})->with(['cancel', 'move']);
 
 test('the address opens only the sales person’s own visits', function () {
     $booking = ($this->booking)();
@@ -323,13 +355,13 @@ test('a site visit is booked on the calendar, for the sales person’s own inqui
     $open($this->paolo)->assertInertia(fn (Assert $page) => $page->where('booking.inquiries.0.blocked', 'It already has a site visit. Change its date instead.'));
 });
 
-test('the sales calendar moves one week at a time', function () {
+test('the sales calendar moves one month at a time', function () {
     $this->actingAs($this->paolo)->get(route('sales.visits', ['day' => '2027-01-12']))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('sales/visits')
-        ->has('calendar.days', 7)
-        ->where('calendar.days.0.date', '2027-01-11')
-        ->where('calendar.previous', '2027-01-05')
-        ->where('calendar.next', '2027-01-19'));
+        ->has('calendar.days', 35)
+        ->where('calendar.days.0.date', '2026-12-28')
+        ->where('calendar.previous', '2026-12-01')
+        ->where('calendar.next', '2027-02-01'));
 });
 
 test('staff are reminded on the morning of a visit and an hour before, once each', function () {

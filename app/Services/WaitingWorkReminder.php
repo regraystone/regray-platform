@@ -34,7 +34,7 @@ use Illuminate\Database\Eloquent\Builder;
  * Coordinator about an order to check or an approval to record, the Operations Coordinator about a
  * job order to submit or update, and the Installation Coordinator about an
  * order still waiting for its installer, its materials list, a new check or another
- * installer. The Project Coordinator hears about dates to set and a finished order
+ * installer. The Project Coordinator hears about dates to set, also for a delayed order, and a finished order
  * to complete. Supply
  * Operations hears about materials to release or take back, returns to check and,
  * with Sales, a preorder that is late. Once for each.
@@ -268,7 +268,7 @@ class WaitingWorkReminder
         return $sent;
     }
 
-    /** An order whose materials are out and that still has no dates the client can approve, also when the ones sent have passed. */
+    /** An order whose materials are out and that still has no dates the client can approve, also when the ones sent have passed, or a delayed one that keeps its old dates. */
     private function schedules(CarbonInterface $before): int
     {
         $sent = 0;
@@ -276,6 +276,7 @@ class WaitingWorkReminder
         foreach ($this->project->toSchedule()->with(['client', 'projects', 'statusHistory', 'schedules.projects', 'schedules.response'])->get() as $inquiry) {
             $latest = $inquiry->latestSchedule();
             $since = ProjectWork::since($inquiry);
+            $isDelayed = ScheduleService::needsNewCompletion($inquiry);
 
             if ($since === null || $since->gt($before)) {
                 continue;
@@ -284,13 +285,14 @@ class WaitingWorkReminder
             $sent += $this->notifier->remindOnce($this->notifier->projectCoordinators(), new WorkNotice(
                 'reminder.schedule',
                 match (true) {
+                    $isDelayed => "{$inquiry->reference} still needs a new completion date",
                     $latest === null => "{$inquiry->reference} still waits for its schedule",
                     $latest->response === null => "The dates of {$inquiry->reference} passed before {$inquiry->client->full_name} answered",
                     default => "{$inquiry->client->full_name} still waits for other dates",
                 },
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('project.projects.show', $inquiry, absolute: false),
-                "inquiry:{$inquiry->id}:schedule:".($latest->version ?? 0),
+                $isDelayed ? "inquiry:{$inquiry->id}:completion:{$since->getTimestamp()}" : "inquiry:{$inquiry->id}:schedule:".($latest->version ?? 0),
             ));
         }
 

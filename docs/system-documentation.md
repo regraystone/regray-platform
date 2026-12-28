@@ -232,12 +232,13 @@ A site visit is for checking and measuring the client’s site before the quotat
 Only the sales person assigned to the inquiry books it, so a visit can be booked only after Marketing qualifies the inquiry and assigns Sales, and only during the negotiation. Marketing, the draftsman and the client cannot book one.
 
 1. Sales books the date, time and duration. The site address and map pin come from the inquiry. The system posts the visit as a card in the group chat.
-2. The client confirms the visit, or asks for another date with a reason. The visit goes ahead only after the client confirms.
+2. The client confirms the visit in a window over their calendar, or asks for another date there, with the date and time they prefer and a reason. The visit goes ahead only after the client confirms.
 3. The client, Sales and the draftsman are reminded before the visit.
 4. The sales person and the draftsman assigned to the inquiry go to the site together, and the draftsman takes the measurements.
 5. After the visit, Sales moves the inquiry to **Site visited**.
 
-- If Sales changes the date or time, the client confirms again.
+- If Sales changes the date or time, the client confirms again. When the client asked for another date, the form starts on the one they prefer.
+- If a confirmed visit did not happen, Sales cancels it or changes its date, with a reason. It stays on their list until they do one of these or mark it as visited.
 - For a client with no account, the Records Coordinator records the confirmation, with proof.
 
 ## Stage 3: Quotation and approval
@@ -422,7 +423,7 @@ The Project Coordinator works from one **Projects** page. It lists the orders th
 1. Sets the delivery, then a target start date and duration for each project. The delivery takes from 1 to 2160 hours (90 days), so an international shipment fits too. Every hour counts, including nights, Sundays and holidays. A project cannot start before the day the delivery arrives. The system works out when each project and the whole inquiry will be completed.
 2. Sets the dates and duration for the installer, which cover every project in the inquiry.
 3. The system warns when an installer is already booked on those dates. The Project Coordinator then asks the Installation Coordinator to reassign. Days that wait for another client's approval count as booked too. An installer is no longer booked for an order once its projects installed on site are finished.
-4. Sends one schedule for the whole inquiry to the client, who approves it or asks for another date on their own schedule page. The email and the notice link to that page, and signing in opens it while an answer waits. Until the client approves, the inquiry stays at Not started, or goes to Delayed and back when the dates will be missed.
+4. Sends one schedule for the whole inquiry to the client, who approves it or asks for another date in a window over their calendar. Asking needs the delivery date they prefer and a reason. The email and the notice open that window, and the calendar shows a notice above it while an answer waits. Until the client approves, the inquiry stays at Not started, or goes to Delayed and back when the dates will be missed.
 5. If the client does not answer, the system keeps reminding them and the inquiry waits. Once a new date in the schedule has passed, it can no longer be approved: the reminders to the client stop, and the Project Coordinator sends new dates. The Records Coordinator can record an approval, or a wish for another date, given by phone, with proof.
 6. Updates progress: **Production**, **For delivery**, **For installation**, **Ongoing**, **Delayed** or **On hold**. Delayed and On hold need a reason, and the inquiry can go back to the status it had, also Not started. While it is On hold, no project is started or finished and the inquiry cannot be completed.
 7. Marks each project as finished and attaches photos. A start or a finish made by mistake can be undone with a reason until the inquiry is Completed. The photos stay on the project.
@@ -432,6 +433,13 @@ If a revision raises the initial payment, no project starts and the status does 
 The Project Coordinator joins the group chat when they first send dates or update the progress.
 
 A date change needs a reason and the client’s approval. The old date stays in the history. The installer's new days wait with the new dates, and count only once the client approves them. When only the installer's days change, they count at once, or join the schedule the client is still checking, and the Installation Coordinator is told. Dates can still change after part of the work is done. A delivery that is done and projects that are finished keep their dates, and only the rest can move.
+
+A late order gets a new completion date, step by step:
+
+1. When the Project Coordinator marks an inquiry **Delayed** and it has approved dates, the window to change the dates opens next. They can choose **Later** when the new date is not known yet, such as while a replacement stone is on its way.
+2. Until new dates are sent, the order shows **Needs a new completion date** and stays with the orders that wait for the Project Coordinator. The system reminds them after a day.
+3. The day after a target completion passes with the project unfinished, the order shows as **Overdue** and the Project Coordinator is told to mark it Delayed or to change the dates. The system never marks an inquiry Delayed by itself, because that tells the client. Nothing is overdue while the inquiry is On hold.
+4. New dates still need a reason and the client's approval. Approving them does not end Delayed: the Project Coordinator moves the inquiry back to the status it had.
 
 ### Completion and balance (Project Coordinator, then Accounting)
 
@@ -495,7 +503,8 @@ _Diagram: Only the Marketing user who claimed the lead assigns Sales (showroom b
 - Visits are open every day except holidays, from 10:00 AM to 6:00 PM, in 30-minute steps. Nobody can book a date on the Administrator’s holiday list. Clients book from the next day onward, and Marketing can book for the same day.
 - If a holiday is added on a date that already has bookings, the system notifies the lead owner of each one, or all Marketing if the lead is unclaimed. They move the visit to another day with the client.
 - Marketing can book for a client whose lead they own, with or without an account. Booking for a new client makes them the lead owner.
-- Only the assigned sales person can approve or decline. Declining needs a reason and sends the booking back to the lead owner.
+- Only the assigned sales person can approve or decline. Declining needs a reason and sends the booking back to the lead owner. Approving, declining, and marking that the client attended or did not come each ask to confirm in their own window first.
+- A site visit works the same way. Marking it as visited, changing its date and cancelling it each open their own window, from the card above the calendar or from the visit itself. Changing the date and cancelling need a reason.
 - The client and the lead owner can change or cancel a booking, with a reason. Sales approves again when the date or time moves, or when the client changes anything.
 - Several clients can book the same time, because different sales people can take them. The system warns Marketing when the sales person already has a visit at about the same time.
 - The client is reminded on the day and one hour before. Marketing and Sales are reminded of bookings still waiting for them.
@@ -517,7 +526,7 @@ An inquiry cannot move forward until the approval for its current step is record
 | Finished work                                  | Project Coordinator | Completed status                                 |
 | Refund                                         | Owner               | Paying the refund                                |
 
-- The client can approve the schedule or ask for another date, with a reason. The Project Coordinator then sends a new schedule.
+- The client can approve the schedule or ask for another date, with the delivery date they prefer and a reason. The Project Coordinator then plans around that date and sends a new schedule.
 - Changing the dates or duration of an approved schedule needs the client’s approval again. The approved schedule stays in force until then.
 - A schedule can be approved only until its first new date, on that day at the latest. A date that the approved schedule already had does not count. The Records Coordinator can still record an approval the client gave in time.
 - When a client approves outside the app, by phone or on paper, only the Records Coordinator or the Administrator can record it, with proof.
@@ -837,18 +846,76 @@ Coming next, decided but not built yet:
 
 ### Scheduling
 
-- One calendar holds showroom and site visits, deliveries, installations and target completion dates.
+- The calendar holds showroom and site visits, deliveries, project and installation days, target completions and the dates clients asked for. The Calendar section below says who sees which.
 - Every schedule has a start, a duration and an end. Duration is in hours for visits and deliveries, and in working days for projects. A delivery takes up to 2160 hours, and every hour counts.
 - Working days are normally Monday to Saturday, without Philippine holidays. The Project Coordinator can add a Sunday or holiday to a project when the team needs to work it.
 - The Administrator keeps the holiday list. It is also used to close showroom bookings on those dates.
 - Each project in an inquiry has its own start and duration. Projects at the same site can run one after another or at the same time. None of them starts before the day the delivery arrives.
 - A project's duration runs from its target start to its target completion. Changing the duration moves the completion date.
 - Each inquiry has one installer, with their own start and duration.
-- The calendar shows projects and installers as bars, so their length and overlaps are easy to see. A delivery that goes on to another day is a bar too, over every day until it arrives, Sundays and holidays included.
 - The system records the actual start and finish, to compare planned and actual duration.
-- Views by day, week and month. The calendar has no filters, and works the same for every role.
 - The system warns about deliveries set before materials are released, and about installers whose inquiries overlap, including when a project is extended. Work an installer has finished no longer counts.
-- Reminders go to the client and the assigned staff the day before each date: the delivery, the start of each project and of the installer, and the target completion. None go out while the inquiry is On hold.
+- Reminders go to the client and the assigned staff the day before each date: the delivery, the start of each project and of the installer, and the target completion. A client's reminder never names the installer. None go out while the inquiry is On hold.
+
+### Calendar
+
+Every role has a calendar that shows one month at a time, with no filters. On a phone, each day has a coloured mark for each schedule, and a tap on a day lists what it holds. The Administrator gets theirs once that role is built. Each one holds only what its role may see. The server leaves the rest out, so hiding it on the page is not enough.
+
+**Who sees what**
+
+| Role                                                                                                             | Whose schedules                                        | Showroom visits | Site visits | Deliveries and pickups | Project days | Target completion | Installation days | Client's target date |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------- | ----------- | ---------------------- | ------------ | ----------------- | ----------------- | -------------------- |
+| Client                                                                                                           | Their own                                              | Yes             | Yes         | Yes                    | Yes          | Yes               | No                | Yes                  |
+| Marketing                                                                                                        | The leads they claimed, with their inquiries           | Yes             | Yes         | Yes                    | Yes          | Yes               | Yes               | Yes                  |
+| Sales                                                                                                            | The inquiries and the showroom visits assigned to them | Yes             | Yes         | Yes                    | Yes          | Yes               | Yes               | Yes                  |
+| Draftsman                                                                                                        | The inquiries assigned to them                         | No              | Yes         | Yes                    | Yes          | Yes               | Yes               | Yes                  |
+| Accounting                                                                                                       | Every inquiry whose quotation the client approved      | No              | No          | Yes                    | No           | Yes               | No                | No                   |
+| Records Coordinator, Operations Coordinator, Installation Coordinator, Supply Operations and Project Coordinator | Every inquiry of a claimed lead                        | No              | Yes         | Yes                    | Yes          | Yes               | Yes               | Yes                  |
+| Owner and Administrator                                                                                          | Everything, unclaimed leads too                        | Yes             | Yes         | Yes                    | Yes          | Yes               | Yes               | Yes                  |
+
+- **Client:** the calendar is the first page after they sign in, in the same frame as the staff pages, and Calendar is the only item in its menu for now. Their notices are in the bell. On a phone, a list of everything that is coming follows the month. It shows the days of the work, but never the installer's name, staff notes, or why an inquiry is On hold or Delayed. Dates and site visits that wait for their answer show in a notice above the calendar, and open the window where they answer.
+- **Marketing:** visits of unclaimed leads stay on the Showroom visits page, where they are claimed. When the Administrator moves a lead, its schedules move with it.
+- **Sales:** they approve, move and mark their visits from the calendar, as before.
+- **Accounting:** the calendar is only for reading. The window of a delivery or a target completion shows the next step of the payment schedule and the amount due, or that nothing is due.
+- **Records Coordinator to Project Coordinator:** the five roles have the same calendar. They see the dates of inquiries that have not reached their step yet, so they can plan ahead. From the window of dates that wait for an answer, the Records Coordinator opens the page to record it, once it can be recorded. From dates that the client turned down or did not confirm in time, the Project Coordinator opens the form to set new ones.
+
+**What it shows**
+
+- Projects and installers are bars over their working days, so their length and overlaps are easy to see. A delivery that goes on to another day is a bar too, over every day until it arrives, Sundays and holidays included.
+- New dates that wait for the client show beside the approved ones, which stay in force until the client approves. Days that the approved dates already cover are not drawn twice.
+- Dates that the client turned down stay until the Project Coordinator sends new ones. Staff see them marked Another date asked, with the date the client prefers and their reason. The client sees that new dates are coming, or only the approved dates when there are some.
+- On a computer, a busy day shows up to three bars, then its visits and deliveries, up to five lines in all. The rest is under a link such as **+4 more**, which opens a window with everything on that day.
+- When an inquiry is Delayed, its old target completion stays and is marked Delayed. The new one shows beside it as waiting until the client approves.
+- A target completion that passed with the project unfinished is marked Overdue, for staff only. The client sees the date without the mark.
+- Finished projects and past deliveries stay and show as done. A finished project shows its actual dates.
+- Cancelled visits and inquiries are left out. An inquiry at For refund shows no planned work.
+- Every schedule opens a small window with the client, the reference, the project and the dates. **Open inquiry** shows there only for someone who can open that inquiry. Seeing a date on the calendar never gives access to the inquiry itself.
+- All windows of the calendar look the same: what the schedule is and how it stands, its title, its details, a note, then the buttons with the main one last. On a phone they open from the bottom, with the main button first.
+
+**Colours and legend**
+
+The colour says what a schedule is, and its style says how it stands. The legend explains both, and lists only the kinds that the role can see.
+
+| Schedule             | Colour |
+| -------------------- | ------ |
+| Showroom visit       | Violet |
+| Site visit           | Teal   |
+| Delivery or pickup   | Blue   |
+| Project days         | Orange |
+| Installation days    | Pink   |
+| Target completion    | Green  |
+| Client's target date | Slate  |
+
+| How it stands                                                       | Style                                            |
+| ------------------------------------------------------------------- | ------------------------------------------------ |
+| Confirmed or approved                                               | Solid colour                                     |
+| Waiting for an answer                                               | White, with a dashed outline in its colour       |
+| Another date asked, not confirmed in time, to be marked, or overdue | Its colour, with a warning icon                  |
+| Done                                                                | A pale shade of its colour, with a check         |
+| Delayed                                                             | Its colour, with a red edge and the word Delayed |
+| On hold                                                             | Its colour with stripes, and the words On hold   |
+
+Each style has an icon, an outline or a word too, so nobody has to tell schedules apart by colour alone.
 
 ### Installer management
 
@@ -939,7 +1006,7 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 | Set the delivery date, and the dates of each project and the installer                      | `schedules.manage`          | Project Coordinator                                                                                           |
 | Approve a schedule or ask for another date                                                  | `schedules.respond`         | Client                                                                                                        |
 | Update project progress, mark projects finished with photos, and mark an inquiry Completed  | `inquiries.status.project`  | Project Coordinator                                                                                           |
-| See the calendar                                                                            | `calendar.view`             | All staff, only for inquiries and bookings they can open                                                      |
+| See the calendar                                                                            | `calendar.view`             | Client and all staff, each with only the schedules listed under Calendar                                      |
 | Send messages, and edit or delete their own, in chats they belong to                        | `chats.send`                | Client and all staff. The lead owner only reads the group chat                                                |
 | Start a direct chat with another staff member                                               | `chats.direct`              | All staff                                                                                                     |
 | Read every group chat                                                                       | `chats.read-all`            | Owner                                                                                                         |
@@ -962,6 +1029,8 @@ The Administrator has every permission in this table, including the approvals, s
 - **Accounting through Project Coordinator:** every inquiry that has reached their step, and its history
 - **Owner:** every inquiry
 - **Administrator:** everything in the system, with the right to change and approve it
+
+The calendar can show the dates of an inquiry before a role can open it. The Calendar section lists whose dates each role sees.
 
 ### What the client sees of an inquiry
 
@@ -989,6 +1058,8 @@ Staff, the owner and the Administrator see everything in an inquiry they can ope
 | The owner’s decision on a quotation, and the reason | Yes                                                 | No                                                                                |
 | Billing statements, payments and refunds paid       | Yes                                                 | Their own                                                                         |
 | Site visit                                          | Yes                                                 | Its date and status                                                               |
+| Schedule: delivery, project days and completion     | Yes                                                 | Yes, for the dates sent to them                                                   |
+| Who the installer is                                | Yes                                                 | No                                                                                |
 | Staff notes, and why a lead was lost                | Yes                                                 | No                                                                                |
 | Why an inquiry is On hold or Delayed                | Yes                                                 | No. They see only the status                                                      |
 | Order check and its note, job order, materials list | Yes                                                 | No                                                                                |
@@ -1112,7 +1183,7 @@ erDiagram
 | `inquiry_notes`          | inquiry\_id, user\_id, body                                                                                                                              | Staff notes, such as a negotiation outside the app                                                                                                             |
 | `inquiry_status_history` | inquiry\_id, status, reason, changed\_by, changed\_at                                                                                                    | Every status the inquiry has had                                                                                                                               |
 | `site_visits`            | inquiry\_id, booked\_by, starts\_at, ends\_at, visited\_at, cancelled\_at                                                                                | Site visits. A new date is a new row                                                                                                                           |
-| `site_visit_responses`   | site\_visit\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                                                          | The client’s confirmation, or request for another date                                                                                                         |
+| `site_visit_responses`   | site\_visit\_id, decision, reason, preferred\_at, recorded\_by, responded\_at, proof\_file\_id                                                           | The client’s confirmation, or request for another date                                                                                                         |
 
 ### Quotations
 
@@ -1157,7 +1228,7 @@ erDiagram
 | `schedules`                 | inquiry\_id, version, delivery\_starts\_at, delivery\_ends\_at, installer\_starts\_on, installer\_ends\_on, reason, created\_by, sent\_at | Each version of the schedule sent to the client. The installer's days are kept here only while they wait for approval of a change |
 | `schedule_projects`         | schedule\_id, inquiry\_project\_id, starts\_on, ends\_on                                                                                  | Target dates of each project                                                                                                      |
 | `schedule_extra_days`       | schedule\_project\_id, work\_date                                                                                                         | Sundays and holidays added as working days                                                                                        |
-| `schedule_responses`        | schedule\_id, decision, reason, recorded\_by, responded\_at, proof\_file\_id                                                              | The client’s decision on each version                                                                                             |
+| `schedule_responses`        | schedule\_id, decision, reason, preferred\_on, recorded\_by, responded\_at, proof\_file\_id                                               | The client’s decision on each version                                                                                             |
 | `holidays`                  | holiday\_date, name                                                                                                                       | Days skipped when a duration is counted, and closed for showroom visits                                                           |
 
 ### Chat
@@ -1259,6 +1330,8 @@ When a step waits for 24 hours, the system reminds the person or role it is wait
 | Schedule set or changed                                  | Client, Installation Coordinator, Sales                                                                                                              |
 | Schedule approved, or another date requested             | Project Coordinator, Installation Coordinator, Sales                                                                                                 |
 | Inquiry delayed                                          | Client, Owner, Sales                                                                                                                                 |
+| Target completion passed, project unfinished             | Project Coordinator                                                                                                                                  |
+| No new dates a day after Delayed                         | Project Coordinator                                                                                                                                  |
 | Work moved to another status, put on hold or resumed     | Client, without the reason                                                                                                                           |
 | Inquiry completed                                        | Client, Owner, Sales, Accounting                                                                                                                     |
 | Showroom visit booked by a client, or declined by Sales  | Lead owner, or all Marketing if the lead is unclaimed                                                                                                |

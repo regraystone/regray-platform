@@ -13,6 +13,10 @@ export type ProjectOrder = {
     /** What to do next: set dates, wait, set other dates, follow the work, or nothing. */
     stage: 'schedule' | 'sent' | 'another' | 'work' | 'closed';
     badge: StatusBadge;
+    /** Delayed with its old dates, or its target completion passed. */
+    late: 'needs_date' | 'overdue' | null;
+    /** The approved target completion: "Jan 6". */
+    due: string | null;
     /** "For Lorna Villanueva · materials released Dec 27" */
     line: string;
     /** Why it is delayed or on hold, or what the client asked for. */
