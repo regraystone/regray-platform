@@ -135,22 +135,117 @@ test('once every material is released the order waits for its schedule', functio
     $notice = $this->arnel->notifications()->sole();
     expect($this->inquiry->status)->toBe(InquiryStatus::NotStarted)
         ->and($notice->data['title'])->toBe("{$this->inquiry->reference} is ready for its schedule")
-        ->and($notice->data['url'])->toBe(route('project.schedule', $this->inquiry, absolute: false));
+        ->and($notice->data['url'])->toBe(route('project.projects.show', $this->inquiry, absolute: false));
 
     $this->get(route('project.projects'))->assertInertia(fn (Assert $page) => $page
         ->component('project/projects')
-        ->where('projects.0.reference', $this->inquiry->reference)
-        ->where('projects.0.action', 'Schedule')
-        ->where('projects.0.finished', 0)
-        ->where('projects.0.projects', 1)
+        ->has('waiting', 1)
+        ->where('waiting.0.url', route('project.projects.show', $this->inquiry, absolute: false))
+        ->where('waiting.0.heading', $this->inquiry->reference)
+        ->where('waiting.0.who', "Carlo Domingo, {$this->inquiry->title()}")
+        ->where('waiting.0.kind', 'Schedule')
+        ->where('waiting.0.amount', 'Set the dates')
+        ->where('with_client', [])
+        ->where('inquiry_url', route('project.inquiries.show', $this->inquiry, absolute: false))
+        ->where('order.stage', 'schedule')
+        ->where('order.badge', ['label' => 'To schedule', 'tone' => 'slate'])
+        ->where('order.line', 'For Carlo Domingo · materials released Mar 1')
+        ->where('order.note', null)
+        ->where('order.timeline', null)
+        ->where('order.schedule.locked', null)
+        ->where('order.schedule.versions', [])
+        ->where('order.schedule.installer.name', 'Ramon Cruz')
+        ->where('order.schedule.site.map', fn (?string $map) => str_starts_with((string) $map, 'https://www.google.com/maps/search/'))
         ->where('staff.counts.projects', 1));
 
-    $this->get(route('project.schedule', $this->inquiry))->assertInertia(fn (Assert $page) => $page
-        ->component('project/schedule')
-        ->where('schedule.locked', null)
-        ->where('schedule.versions', [])
-        ->where('schedule.installer.name', 'Ramon Cruz')
-        ->where('schedule.site.map', fn (?string $map) => str_starts_with((string) $map, 'https://www.google.com/maps/search/')));
+    // Links in old notifications still lead to the order.
+    $this->get(route('project.schedule', $this->inquiry))->assertRedirect(route('project.projects.show', $this->inquiry));
+});
+
+test('an order moves between the two lists, and its page shows what comes next', function () {
+    ($this->released)();
+    $page = fn (): array => $this->actingAs($this->arnel)->get(route('project.projects'))->assertOk()->inertiaProps();
+    $kinds = fn (array $props): array => [array_column($props['waiting'], 'kind'), array_column($props['with_client'], 'kind'), $props['staff']['counts']['projects']];
+
+    Holiday::create(['holiday_date' => '2027-03-05', 'name' => 'Founding Day']);
+    ($this->send)()->assertSessionHasNoErrors();
+    $this->travelTo(LocalTime::parse('2027-03-03', '09:00'));
+    $props = $page();
+    expect($kinds($props))->toBe([[], ['Dates sent'], 1])
+        ->and($props['with_client'][0]['waiting'])->toBe('2 days')
+        ->and($props['order']['stage'])->toBe('sent')
+        ->and($props['order']['line'])->toBe('For Carlo Domingo · sent Mar 1, waiting 2 days')
+        ->and($props['order']['sent'])->toBe('Mar 1, 9:00 AM')
+        ->and($props['order']['planned_finish'])->toBe('Mar 8, 2027')
+        ->and($props['order']['progress']['projects'][0]['line'])->toBe('Planned Mar 4 to 8, not approved yet. Ramon Cruz.')
+        ->and($props['order']['timeline'])->toBe([
+            'delivery' => ['from' => '2027-03-03', 'to' => '2027-03-03', 'text' => 'Mar 3, 2 hours'],
+            'projects' => [['name' => $this->project->name, 'from' => '2027-03-04', 'to' => '2027-03-08', 'days' => 3]],
+            'installer' => ['name' => 'Ramon Cruz', 'from' => '2027-03-04', 'to' => '2027-03-08'],
+            'holidays' => [['date' => '2027-03-05', 'name' => 'Founding Day']],
+        ]);
+
+    app(ScheduleService::class)->respond(Schedule::query()->sole(), $this->client, ScheduleDecision::AnotherDate, 'We are away that week.');
+    $props = $page();
+    expect($kinds($props))->toBe([['New dates'], [], 1])
+        ->and($props['order']['stage'])->toBe('another')
+        ->and($props['order']['badge'])->toBe(['label' => 'Another date asked', 'tone' => 'rose'])
+        ->and($props['order']['line'])->toBe('For Carlo Domingo · asked today')
+        ->and($props['order']['note'])->toBe(['title' => 'Carlo Domingo asked for another date', 'text' => 'We are away that week.']);
+
+    ($this->approved)();
+    $props = $page();
+    expect($kinds($props))->toBe([['Not started'], [], 1])
+        ->and($props['waiting'][0]['amount'])->toBe('0 of 1 finished')
+        ->and($props['order']['stage'])->toBe('work')
+        ->and($props['order']['line'])->toBe('For Carlo Domingo · client approved the dates Mar 3');
+
+    // Changed dates go to the client, and the approved ones stay in force.
+    ($this->send)(['delivery_time' => '14:00', 'reason' => 'The truck is free only after lunch.'])->assertSessionHasNoErrors();
+    $props = $page();
+    expect($kinds($props))->toBe([['Not started'], [], 1])->and($props['order']['stage'])->toBe('work')->and($props['order']['sent'])->not->toBeNull();
+
+    // For refund waits for others, and still opens by its link.
+    $this->inquiry->refresh()->update(['status' => InquiryStatus::ForRefund]);
+    $props = $page();
+    expect($kinds($props))->toBe([[], [], 0])->and($props['order'])->toBeNull()->and($props['inquiry_url'])->toBeNull();
+    $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.stage', 'closed')
+        ->where('order.badge.label', 'For refund'));
+});
+
+test('orders to set dates for come first, then the delayed, those on hold and the longest waiting', function () {
+    // Each reached its schedule on its own day: [status, day, has an approved schedule].
+    $rows = [
+        'Ongoing late' => [InquiryStatus::Ongoing, '2027-02-20', true],
+        'Ongoing early' => [InquiryStatus::Ongoing, '2027-02-10', true],
+        'Held' => [InquiryStatus::OnHold, '2027-02-11', true],
+        'Delayed' => [InquiryStatus::Delayed, '2027-02-24', true],
+        'New late' => [InquiryStatus::NotStarted, '2027-02-26', false],
+        'New early' => [InquiryStatus::NotStarted, '2027-02-25', false],
+    ];
+
+    foreach ($rows as $name => [$status, $day, $approved]) {
+        $at = LocalTime::parse($day)->utc();
+        $inquiry = qualifiedFor($this->paolo, $name);
+        $inquiry->update(['status' => $status]);
+        $inquiry->statusHistory()->create(['status' => InquiryStatus::NotStarted, 'changed_at' => $at]);
+
+        if ($status !== InquiryStatus::NotStarted) {
+            $inquiry->statusHistory()->create(['status' => $status, 'changed_at' => $at]);
+        }
+
+        if ($approved) {
+            $inquiry->schedules()->create(['version' => 1, 'delivery_starts_at' => $at, 'delivery_ends_at' => $at->addHours(2), 'created_by' => $this->arnel->id, 'sent_at' => $at])
+                ->response()->create(['decision' => ScheduleDecision::Approved, 'responded_at' => $at]);
+        }
+    }
+
+    $waiting = collect($this->actingAs($this->arnel)->get(route('project.projects'))->assertOk()->inertiaProps('waiting'));
+
+    expect($waiting->map(fn (array $row): string => str($row['who'])->before(',')->toString())->all())
+        ->toBe(['New early', 'New late', 'Delayed', 'Held', 'Ongoing early', 'Ongoing late'])
+        ->and($waiting->pluck('waiting')->all())->toBe(['4 days', '3 days', '5 days', '2 weeks', '2 weeks', '1 week']);
 });
 
 test('sending the dates makes a version for the client, and only new dates make another', function () {
@@ -180,7 +275,10 @@ test('sending the dates makes a version for the client, and only new dates make 
     // A new date goes back to the client.
     ($this->send)(['delivery_time' => '13:00'])->assertSessionHasNoErrors();
     expect(Schedule::query()->count())->toBe(2)
-        ->and($this->client->notifications()->where('type', 'schedule.changed')->count())->toBe(1);
+        ->and($this->client->notifications()->where('type', 'schedule.changed')->count())->toBe(1)
+        // They joined the group chat with the first version, once.
+        ->and($this->inquiry->refresh()->chatIdFor($this->arnel))->not->toBeNull()
+        ->and($this->inquiry->conversation->messages()->where('body', 'Arnel Castro (Project) joined the chat.')->count())->toBe(1);
 });
 
 test('dates on a Sunday, in the past or outside the project are refused', function () {
@@ -193,6 +291,164 @@ test('dates on a Sunday, in the past or outside the project are refused', functi
         ->assertSessionHasErrors('installer.starts_on');
 
     expect(Schedule::query()->count())->toBe(0);
+});
+
+test('a delivery takes up to 90 days, and reads in days from 24 hours on', function () {
+    ($this->released)();
+    $later = ['projects' => [['id' => $this->project->id, 'starts_on' => '2027-06-01', 'days' => '3', 'extra' => []]], 'installer' => ['starts_on' => '2027-06-01', 'days' => '3']];
+
+    ($this->send)(['delivery_hours' => '2161', ...$later])->assertSessionHasErrors(['delivery_hours' => 'Between 1 and 2160 hours.']);
+    ($this->send)(['delivery_hours' => '2160', ...$later])->assertSessionHasNoErrors();
+
+    $schedule = Schedule::query()->sole();
+    $takes = function (int $hours) use ($schedule): string {
+        $schedule->delivery_ends_at = $schedule->delivery_starts_at->copy()->addHours($hours);
+
+        return ScheduleService::deliveryText($schedule);
+    };
+    expect(ScheduleService::deliveryText($schedule))->toBe('Wed, Mar 3, 9:00 AM, 90 days')
+        ->and($takes(23))->toBe('Wed, Mar 3, 9:00 AM, 23 hours')
+        ->and($takes(24))->toBe('Wed, Mar 3, 9:00 AM, 1 day')
+        ->and($takes(53))->toBe('Wed, Mar 3, 9:00 AM, 2 days 5 hours');
+});
+
+test('a project starts on the day the delivery arrives or later', function () {
+    ($this->released)();
+
+    // It leaves on Wednesday at 9 AM and arrives on Friday at 1 AM.
+    ($this->send)(['delivery_hours' => '40'])->assertSessionHasErrors(['projects.0.starts_on' => 'The delivery arrives Mar 5. Start on that day or later.']);
+    ($this->send)(['delivery_hours' => '39'])->assertSessionHasErrors('projects.0.starts_on');
+    ($this->send)(['delivery_hours' => '38'])->assertSessionHasNoErrors();
+});
+
+test('approved dates can change once the delivery is done and a project is finished, and those keep theirs', function () {
+    ($this->released)();
+    $second = $this->inquiry->projects()->create(['position' => 2, 'name' => 'Backsplash', 'service_id' => $this->project->refresh()->service_id]);
+    $first = ['id' => $this->project->id, 'starts_on' => '2027-03-04', 'days' => '3', 'extra' => []];
+    $both = fn (string $starts, string $days): array => [
+        'projects' => [$first, ['id' => $second->id, 'starts_on' => $starts, 'days' => $days, 'extra' => []]],
+        'installer' => ['starts_on' => '2027-03-04', 'days' => '6'],
+        'reason' => 'The wall is not ready.',
+    ];
+    ($this->send)($both('2027-03-08', '3'))->assertSessionHasNoErrors();
+    $sent = Schedule::query()->sole();
+    app(ScheduleService::class)->respond($sent, $this->client, ScheduleDecision::Approved);
+
+    $this->travelTo(LocalTime::parse('2027-03-06', '15:00'));
+    $this->post(route('project.projects.finish', ['inquiry' => $this->inquiry, 'project' => $this->project]), ['photos' => [UploadedFile::fake()->image('counter.jpg')]])->assertSessionHasNoErrors();
+    $this->travelTo(LocalTime::parse('2027-03-09', '09:00'));
+
+    $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.schedule.delivery_settled', 'Done Mar 3')
+        ->where('order.schedule.projects.0.settled', 'Finished Mar 6')
+        ->where('order.schedule.projects.1.settled', null));
+
+    // Two more days on the second one, with other dates typed over what is done.
+    ($this->send)([
+        ...$both('2027-03-08', '5'),
+        'delivery_date' => '2027-03-20', 'delivery_time' => '13:00', 'delivery_hours' => '9',
+        'projects' => [[...$first, 'starts_on' => '2027-03-22', 'days' => '1'], ['id' => $second->id, 'starts_on' => '2027-03-08', 'days' => '5', 'extra' => []]],
+        'installer' => ['starts_on' => '2027-03-04', 'days' => '8'],
+    ])->assertSessionHasNoErrors();
+
+    $changed = Schedule::query()->with('projects')->latest('id')->firstOrFail();
+    expect($changed->version)->toBe(2)
+        ->and($changed->delivery_starts_at->equalTo($sent->delivery_starts_at))->toBeTrue()
+        ->and($changed->delivery_ends_at->equalTo($sent->delivery_ends_at))->toBeTrue()
+        ->and($changed->of($this->project)?->starts_on->format('Y-m-d'))->toBe('2027-03-04')
+        ->and($changed->of($this->project)?->ends_on->format('Y-m-d'))->toBe('2027-03-06')
+        ->and($changed->of($second)?->ends_on->format('Y-m-d'))->toBe('2027-03-12')
+        ->and(($this->assignment)()->ends_on?->format('Y-m-d'))->toBe('2027-03-12');
+});
+
+test('a finished project keeps its approved dates, not later ones the client turned down', function () {
+    ($this->released)();
+    ($this->approved)();
+    $later = ['projects' => [['id' => $this->project->id, 'starts_on' => '2027-03-08', 'days' => '3', 'extra' => []]], 'installer' => ['starts_on' => '2027-03-08', 'days' => '3'], 'reason' => 'The wall is not ready.'];
+    ($this->send)($later)->assertSessionHasNoErrors();
+    app(ScheduleService::class)->respond(Schedule::query()->latest('id')->firstOrFail(), $this->client, ScheduleDecision::AnotherDate, 'Keep the first dates.');
+
+    $this->travelTo(LocalTime::parse('2027-03-08', '15:00'));
+    $this->actingAs($this->arnel)->post(route('project.projects.finish', ['inquiry' => $this->inquiry, 'project' => $this->project]), ['photos' => [UploadedFile::fake()->image('counter.jpg')]])->assertSessionHasNoErrors();
+
+    $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.schedule.form.projects.0.starts_on', '2027-03-04'));
+    $plan = ScheduleService::plan($this->inquiry->refresh(), ($this->dates)($later));
+    expect($plan['projects'][$this->project->id]['starts_on']->format('Y-m-d'))->toBe('2027-03-04')
+        // The installer still has the days the client turned down, but nothing is left to plan for them.
+        ->and($plan['errors'])->toBe([]);
+});
+
+test('finished work goes back to its approved dates, so the rest goes to the client again', function () {
+    ($this->released)();
+    ($this->approved)();
+    $this->actingAs($this->arnel)->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page->where('order.schedule.must_send', false));
+
+    // It finishes under the approved dates while the client checks later ones.
+    ($this->send)(['projects' => [['id' => $this->project->id, 'starts_on' => '2027-03-08', 'days' => '3', 'extra' => []]], 'installer' => ['starts_on' => '2027-03-08', 'days' => '3'], 'reason' => 'The wall is not ready.'])->assertSessionHasNoErrors();
+    $this->travelTo(LocalTime::parse('2027-03-08', '15:00'));
+    $this->post(route('project.projects.finish', ['inquiry' => $this->inquiry, 'project' => $this->project]), ['photos' => [UploadedFile::fake()->image('counter.jpg')]])->assertSessionHasNoErrors();
+
+    $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page->where('order.schedule.must_send', true));
+});
+
+test('an order delayed before work began has no status to go back to', function () {
+    ($this->released)();
+    ($this->approved)();
+    $this->actingAs($this->arnel)->post(route('project.projects.status', $this->inquiry), ['status' => 'delayed', 'reason' => 'The truck broke down.'])->assertSessionHasNoErrors();
+
+    $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page->where('order.progress.back_to', null));
+});
+
+test('after the client turns down a change, the approved dates can be sent again though they began', function () {
+    ($this->released)();
+    ($this->approved)();
+    ($this->send)(['delivery_date' => '2027-03-12', 'projects' => [['id' => $this->project->id, 'starts_on' => '2027-03-15', 'days' => '3', 'extra' => []]], 'installer' => ['starts_on' => '2027-03-15', 'days' => '3'], 'reason' => 'The wall is not ready.'])->assertSessionHasNoErrors();
+    app(ScheduleService::class)->respond(Schedule::query()->latest('id')->firstOrFail(), $this->client, ScheduleDecision::AnotherDate, 'Keep the first dates.');
+    $this->travelTo(LocalTime::parse('2027-03-05', '09:00'));
+
+    $form = $this->actingAs($this->arnel)->get(route('project.projects.show', $this->inquiry))->inertiaProps('order.schedule.form');
+    expect([$form['delivery_date'], $form['projects'][0]['starts_on'], $form['installer']])
+        ->toBe(['2027-03-03', '2027-03-04', ['starts_on' => '2027-03-04', 'days' => '3']]);
+
+    $this->post(route('project.schedule.store', $this->inquiry), [...$form, 'reason' => 'As you asked.'])->assertSessionHasNoErrors();
+    expect(Schedule::query()->latest('id')->firstOrFail()->version)->toBe(3)
+        ->and(($this->assignment)()->starts_on?->format('Y-m-d'))->toBe('2027-03-04');
+});
+
+test('a date in the past can stay as it was, but not become another past date', function () {
+    ($this->released)();
+    ($this->approved)();
+    // Nothing started, so nothing is settled yet.
+    $this->travelTo(LocalTime::parse('2027-03-05', '09:00'));
+    $project = fn (string $starts, string $days): array => ['projects' => [['id' => $this->project->id, 'starts_on' => $starts, 'days' => $days, 'extra' => []]], 'reason' => 'It takes longer.'];
+
+    ($this->send)(['delivery_time' => '10:00', 'reason' => 'Late.'])->assertSessionHasErrors(['delivery_date' => 'Choose a day from today on.']);
+    ($this->send)($project('2027-03-03', '3'))->assertSessionHasErrors(['projects.0.starts_on' => 'Choose a day from today on.']);
+    ($this->send)([...$project('2027-03-04', '4'), 'installer' => ['starts_on' => '2027-03-04', 'days' => '4']])->assertSessionHasNoErrors();
+    expect(Schedule::query()->with('projects')->latest('id')->firstOrFail()->endsOn()?->format('Y-m-d'))->toBe('2027-03-08');
+
+    // The installer's start follows the same rule.
+    ($this->send)([...$project('2027-03-04', '5'), 'installer' => ['starts_on' => '2027-03-05', 'days' => '4']])->assertSessionHasNoErrors();
+    $this->travelTo(LocalTime::parse('2027-03-08', '09:00'));
+    ($this->send)([...$project('2027-03-04', '5'), 'installer' => ['starts_on' => '2027-03-04', 'days' => '5']])
+        ->assertSessionHasErrors(['installer.starts_on' => 'Choose a day from today on.']);
+});
+
+test('a holiday before today still counts in the dates', function () {
+    Holiday::create(['holiday_date' => '2027-03-05', 'name' => 'Founding Day']);
+    ($this->released)();
+    ($this->approved)();
+    $this->travelTo(LocalTime::parse('2027-03-08', '08:00'));
+
+    // Thursday, Saturday and Monday.
+    $form = $this->actingAs($this->arnel)->get(route('project.projects.show', $this->inquiry))->inertiaProps('order.schedule');
+    expect($form['form']['projects'][0]['days'])->toBe('3')
+        ->and($form['form']['installer']['days'])->toBe('3')
+        ->and(collect($form['holidays'])->pluck('date')->all())->toBe(['2027-03-05']);
+
+    ($this->send)()->assertSessionHasNoErrors();
+    expect(Schedule::query()->count())->toBe(1);
 });
 
 test('an installer booked elsewhere on the same days blocks the schedule, and the Installation Coordinator is asked for another', function () {
@@ -279,7 +535,7 @@ test('the client answers the latest version, and a change after approval needs a
     expect($this->arnel->notifications()->where('type', 'schedule.another_date')->exists())->toBeTrue();
 
     // It waits for new dates again.
-    $this->actingAs($this->arnel)->get(route('project.projects'))->assertInertia(fn (Assert $page) => $page->where('projects.0.action', 'Schedule'));
+    $this->actingAs($this->arnel)->get(route('project.projects'))->assertInertia(fn (Assert $page) => $page->where('waiting.0.kind', 'New dates'));
 
     // The same dates can go again after another date was asked.
     ($this->send)()->assertSessionHasNoErrors();
@@ -353,9 +609,12 @@ test('work moves on only after approval, Delayed needs a reason and tells the cl
         ->and($this->rafael->notifications()->where('type', 'inquiry.delayed')->exists())->toBeTrue();
 
     $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
-        ->component('project/project')
-        ->where('project.reason', 'The slab cracked in cutting.')
-        ->where('project.back_to', 'production'));
+        ->component('project/projects')
+        ->where('waiting.0.kind', 'Delayed')
+        ->where('order.line', 'For Carlo Domingo · delayed since Mar 1')
+        ->where('order.note', ['title' => 'Why it is delayed', 'text' => 'The slab cracked in cutting.'])
+        ->where('order.note.text', 'The slab cracked in cutting.')
+        ->where('order.progress.back_to', 'production'));
 });
 
 test('a project finishes only with photos, and the inquiry completes once all are finished', function () {
@@ -377,12 +636,20 @@ test('a project finishes only with photos, and the inquiry completes once all ar
         ->and($this->project->files()->count())->toBe(0);
 
     $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
-        ->where('project.projects.0.state.label', 'Finished')
-        ->where('project.projects.0.photos', fn ($photos) => count($photos) === 1)
-        ->where('project.can_complete', true));
+        ->where('order.progress.projects.0.state.label', 'Finished')
+        ->where('order.progress.projects.0.photos', fn ($photos) => count($photos) === 1)
+        ->where('order.progress.can_complete', true));
 
     $this->post(route('project.projects.complete', $this->inquiry))->assertSessionHasNoErrors();
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Completed);
+
+    // It leaves the lists and still opens by its link.
+    $this->get(route('project.projects.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('waiting', [])
+        ->where('with_client', [])
+        ->where('order.stage', 'closed')
+        ->where('order.badge.label', 'Completed')
+        ->where('order.line', 'For Carlo Domingo · completed Mar 1'));
 });
 
 test('approved dates show on the calendar', function () {
@@ -413,10 +680,10 @@ test('the demo data fills every Project Coordinator page', function () {
     $arnel = User::query()->where('email', 'project@example.com')->sole();
 
     $this->actingAs($arnel)->get(route('project.projects'))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('projects', fn ($rows) => collect($rows)->pluck('action')->unique()->sort()->values()->all() === ['Open', 'Schedule']));
+        ->where('waiting', fn ($rows) => collect($rows)->pluck('kind')->intersect(['Schedule', 'Ongoing', 'Delayed'])->unique()->count() === 3)
+        ->where('with_client.0.kind', 'Dates sent'));
 
     foreach (Inquiry::query()->whereHas('schedules')->get() as $inquiry) {
-        $this->get(route('project.schedule', $inquiry))->assertOk();
         $this->get(route('project.projects.show', $inquiry))->assertOk();
     }
 });
@@ -485,25 +752,9 @@ test('the calendar shows a day, a week or a month, with each installer’s days 
     expect($calendar(['day' => '2027-03-05', 'view' => 'year'])['view'])->toBe('week');
 });
 
-test('the calendar filters by installer, coordinator and status, and only staff who see the work get the first two', function () {
-    ($this->released)();
-    ($this->approved)();
-    $kinds = fn (User $user, array $query) => collect($this->actingAs($user)->get(route('staff.calendar', ['day' => '2027-03-03', ...$query]))->assertOk()->inertiaProps('calendar.visits'))
-        ->pluck('kind')->unique()->sort()->values()->all();
-
-    expect($kinds($this->joy, ['installer' => $this->ramon->id]))->toBe(['installer', 'project'])
-        ->and($kinds($this->joy, ['installer' => $this->rico->id]))->toBe([])
-        ->and($kinds($this->joy, ['coordinator' => $this->arnel->id]))->toBe(['delivery', 'installer', 'project'])
-        ->and($kinds($this->joy, ['status' => InquiryStatus::NotStarted->value]))->toBe(['delivery', 'installer', 'project'])
-        ->and($kinds($this->joy, ['status' => InquiryStatus::Delayed->value]))->toBe([])
-        // A choice that is not offered is left out.
-        ->and($kinds($this->paolo, ['installer' => $this->rico->id]))->toBe(['delivery', 'installer', 'project']);
-
-    $this->actingAs($this->paolo)->get(route('staff.calendar'))->assertInertia(fn (Assert $page) => $page
-        ->where('calendar.filters.installers', [])
-        ->where('calendar.filters.coordinators', [])
-        ->where('calendar.filters.statuses', fn ($statuses) => count($statuses) > 0));
-    $this->actingAs($this->joy)->get(route('staff.calendar', ['installer' => $this->ramon->id]))->assertInertia(fn (Assert $page) => $page
-        ->where('calendar.chosen.installer', (string) $this->ramon->id)
-        ->where('calendar.filters.coordinators', [['value' => (string) $this->arnel->id, 'label' => 'Arnel Castro']]));
-});
+test('the calendar carries no filters', function (Role $role, string $page) {
+    $this->actingAs($role === Role::Sales ? $this->paolo : $this->arnel)->get(route($page))->assertInertia(fn (Assert $page) => $page
+        ->has('calendar.days', 7)
+        ->missing('calendar.filters')
+        ->missing('calendar.chosen'));
+})->with([[Role::ProjectCoordinator, 'staff.calendar'], [Role::Sales, 'sales.visits']]);

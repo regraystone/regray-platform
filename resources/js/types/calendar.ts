@@ -13,7 +13,7 @@ export type CalendarView = 'day' | 'week' | 'month';
 /** A visit, or the date a client asked for, which has no time. */
 export type CalendarVisit = {
     key: string;
-    /** The days of one project or installer share it, so they draw as one bar. */
+    /** The days of one project, installer or long delivery share it, so they draw as one bar. */
     bar: string;
     kind: 'showroom' | 'site' | 'target' | 'delivery' | 'project' | 'installer';
     state:
@@ -28,6 +28,7 @@ export type CalendarVisit = {
     day: string;
     /** Minutes after midnight. */
     start: number;
+    /** 0 for what has no time in its day, so it is a bar across the top. */
     minutes: number;
     time: string;
     ends: string | null;
@@ -46,15 +47,5 @@ export type CalendarData = {
     previous: string;
     next: string;
     days: CalendarDay[];
-    /** What the user can filter by. An empty list is not offered. */
-    filters: {
-        installers: CalendarOption[];
-        coordinators: CalendarOption[];
-        statuses: CalendarOption[];
-    };
-    /** The filters in use, empty when not. */
-    chosen: { installer: string; coordinator: string; status: string };
     visits: CalendarVisit[];
 };
-
-export type CalendarOption = { value: string; label: string };

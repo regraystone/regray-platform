@@ -273,7 +273,7 @@ const projectMenu: MenuItem[] = [
         title: 'Projects',
         href: project.projects(),
         icon: FolderKanban,
-        pages: ['project/projects', 'project/project', 'project/schedule'],
+        pages: ['project/projects'],
         count: 'projects',
     },
     {

@@ -1,13 +1,15 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
+import { useId } from 'react';
 import { Badge, Panel, StaffButton, staffButton } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import type { WaitingItem } from '@/types/marketing';
+import type { Tone, WaitingItem } from '@/types/marketing';
 
 /*
  * What the pages where one person decides share: the Owner's approvals, the
  * Records Coordinator's order checks and recorded approvals, the Operations
- * Coordinator's job orders, and the Installation Coordinator's assignments.
+ * Coordinator's job orders, the Installation Coordinator's assignments, and
+ * the Project Coordinator's projects.
  */
 
 /** How many wait, beside the title on a phone. */
@@ -80,26 +82,29 @@ export const decisionBox =
 export function WaitingQueue({
     items,
     url,
+    title = 'Waiting for you',
+    tone = 'amber',
 }: {
     items: WaitingItem[];
     url?: string;
+    title?: string;
+    tone?: Tone;
 }) {
+    const id = useId();
+
     return (
         <section
-            aria-labelledby="waiting-for-you"
+            aria-labelledby={id}
             className="hidden lg:col-span-2 lg:flex lg:flex-col lg:gap-2.5 xl:col-span-1"
         >
             <div className="flex min-h-7 items-center gap-2">
-                <h2
-                    id="waiting-for-you"
-                    className="font-sans text-base font-semibold"
-                >
-                    Waiting for you
+                <h2 id={id} className="font-sans text-base font-semibold">
+                    {title}
                 </h2>
-                <Badge label={String(items.length)} tone="amber" />
+                <Badge label={String(items.length)} tone={tone} />
             </div>
             <nav
-                aria-labelledby="waiting-for-you"
+                aria-labelledby={id}
                 className="flex gap-2.5 overflow-x-auto p-px xl:flex-col xl:overflow-visible xl:p-0"
             >
                 {items.map((item) => (

@@ -46,12 +46,6 @@ export function range(from: string, to: string) {
         : `${shortDay(from)} to ${shortDay(to)}`;
 }
 
-/** "Jan 18", "Jan 18 and 19" or "Jan 18 to 21". */
-export const clashDays = (from: string, to: string) =>
-    addDays(from, 1) === to
-        ? `${shortDay(from)} and ${from.slice(0, 7) === to.slice(0, 7) ? toDate(to).getUTCDate() : shortDay(to)}`
-        : range(from, to);
-
 export function workingDays(holidays: string[], max: number) {
     const closed = new Set(holidays);
     const isWorking = (day: string, extra: string[] = []) =>

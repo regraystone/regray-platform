@@ -1,16 +1,30 @@
 import type { StatusBadge } from '@/types/marketing';
 
-/** A row of the Project Coordinator's list. */
-export type ProjectRow = {
-    reference: string;
-    title: string;
-    client: string;
-    status: StatusBadge;
-    target: string;
-    note: string | null;
-    finished: number;
-    projects: number;
-    action: 'Schedule' | 'Open';
+/** The dates of one version, to draw its timeline. Days are "Y-m-d". */
+export type TimelineData = {
+    delivery: { from: string; to: string; text: string };
+    projects: { name: string; from: string; to: string; days: number }[];
+    installer: { name: string; from: string; to: string } | null;
+    holidays: { date: string; name: string }[];
+};
+
+/** The order that is open on Projects. */
+export type ProjectOrder = {
+    /** What to do next: set dates, wait, set other dates, follow the work, or nothing. */
+    stage: 'schedule' | 'sent' | 'another' | 'work' | 'closed';
+    badge: StatusBadge;
+    /** "For Lorna Villanueva · materials released Dec 27" */
+    line: string;
+    /** Why it is delayed or on hold, or what the client asked for. */
+    note: { title: string; text: string } | null;
+    /** The version with the client, else the approved one, else the last one sent. */
+    timeline: TimelineData | null;
+    /** The last day of that version: "Jan 6, 2027". */
+    planned_finish: string | null;
+    /** "Dec 26, 3:00 PM", while the client is checking. */
+    sent: string | null;
+    schedule: ScheduleData;
+    progress: ProgressData;
 };
 
 export type ScheduleInstaller = {
@@ -25,7 +39,8 @@ export type ScheduleProject = {
     id: number;
     name: string;
     installed: boolean;
-    finished: boolean;
+    /** "Finished Dec 25". Its dates can no longer change. */
+    settled: string | null;
 };
 
 export type ScheduleForm = {
@@ -78,6 +93,8 @@ export type ScheduleData = {
     needs_reason: boolean;
     must_send: boolean;
     outstanding: string[];
+    /** "Done Dec 19". The delivery can no longer change. */
+    delivery_settled: string | null;
     site: {
         address: string | null;
         contact: string | null;
@@ -113,15 +130,9 @@ export type ProgressProject = {
 /** The progress page: each project, the status and completing the order. */
 export type ProgressData = {
     reference: string;
-    title: string;
-    client: string;
     status: StatusBadge;
-    target: string | null;
-    delivery: string | null;
     locked: string | null;
     state: { label: string; tone: StatusBadge['tone']; text: string };
-    completed: boolean;
-    reason: string | null;
     choices: { value: string; label: string; needs_reason: boolean }[];
     back_to: string | null;
     can_complete: boolean;

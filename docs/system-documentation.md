@@ -416,7 +416,9 @@ If a stone breaks during production or delivery, Supply Operations marks it dama
 
 ### Schedule and progress (Project Coordinator)
 
-1. Sets the delivery date, then a target start date and duration for each project. The system works out when each project and the whole inquiry will be completed.
+The Project Coordinator works from one **Projects** page. It lists the orders they follow, and the one that is picked opens beside the list, with its projects, its timeline and the versions sent. Setting or changing the dates, asking for another installer, starting or finishing a project, updating the status and completing the inquiry each open in a window on that page. The **Inquiries** page is only for reading. It opens the job order, and the group chat for those who are in it.
+
+1. Sets the delivery, then a target start date and duration for each project. The delivery takes from 1 to 2160 hours (90 days), so an international shipment fits too. Every hour counts, including nights, Sundays and holidays. A project cannot start before the day the delivery arrives. The system works out when each project and the whole inquiry will be completed.
 2. Sets the dates and duration for the installer, which cover every project in the inquiry.
 3. The system warns when an installer is already booked on those dates. The Project Coordinator then asks the Installation Coordinator to reassign.
 4. Sends one schedule for the whole inquiry to the client, who approves it or asks for another date. The inquiry stays at Not started until the client approves.
@@ -424,7 +426,7 @@ If a stone breaks during production or delivery, Supply Operations marks it dama
 6. Updates progress: **Production**, **For delivery**, **For installation**, **Ongoing**, **Delayed** or **On hold**. Delayed and On hold need a reason.
 7. Marks each project as finished and attaches photos.
 
-A date change needs a reason and the client’s approval. The old date stays in the history.
+A date change needs a reason and the client’s approval. The old date stays in the history. Dates can still change after part of the work is done. A delivery that is done and projects that are finished keep their dates, and only the rest can move.
 
 ### Completion and balance (Project Coordinator, then Accounting)
 
@@ -830,15 +832,15 @@ Coming next, decided but not built yet:
 ### Scheduling
 
 - One calendar holds showroom and site visits, deliveries, installations and target completion dates.
-- Every schedule has a start, a duration and an end. Duration is in hours for visits and deliveries, and in working days for projects.
+- Every schedule has a start, a duration and an end. Duration is in hours for visits and deliveries, and in working days for projects. A delivery takes up to 2160 hours, and every hour counts.
 - Working days are normally Monday to Saturday, without Philippine holidays. The Project Coordinator can add a Sunday or holiday to a project when the team needs to work it.
 - The Administrator keeps the holiday list. It is also used to close showroom bookings on those dates.
-- Each project in an inquiry has its own start and duration. Projects at the same site can run one after another or at the same time.
+- Each project in an inquiry has its own start and duration. Projects at the same site can run one after another or at the same time. None of them starts before the day the delivery arrives.
 - A project's duration runs from its target start to its target completion. Changing the duration moves the completion date.
 - Each inquiry has one installer, with their own start and duration.
-- The calendar shows projects and installers as bars, so their length and overlaps are easy to see.
+- The calendar shows projects and installers as bars, so their length and overlaps are easy to see. A delivery that goes on to another day is a bar too, over every day until it arrives, Sundays and holidays included.
 - The system records the actual start and finish, to compare planned and actual duration.
-- Views by day, week and month, with filters for installer, coordinator and status.
+- Views by day, week and month. The calendar has no filters, and works the same for every role.
 - The system warns about deliveries set before materials are released, and about installers whose inquiries overlap, including when a project is extended.
 - Reminders go to the client and the assigned staff before each date.
 

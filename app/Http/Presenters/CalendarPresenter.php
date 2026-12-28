@@ -2,12 +2,7 @@
 
 namespace App\Http\Presenters;
 
-use App\Enums\InquiryStatus;
-use App\Enums\Permission;
-use App\Enums\Role;
 use App\Models\Holiday;
-use App\Models\Installer;
-use App\Models\User;
 use App\Queries\VisitCalendar;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
@@ -32,8 +27,6 @@ class CalendarPresenter
             'month' => [$day->startOfMonth()->startOfWeek(CarbonImmutable::MONDAY), $day->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY)],
             default => [$day->startOfWeek(CarbonImmutable::MONDAY), $day->endOfWeek(CarbonImmutable::SUNDAY)],
         };
-        $options = $this->options($request->user());
-        $filters = $this->filters($request, $options);
         $holidays = Holiday::query()->whereBetween('holiday_date', [$from->format('Y-m-d'), $to->format('Y-m-d')])->pluck('name', 'holiday_date')
             ->mapWithKeys(fn (string $name, string $date): array => [substr($date, 0, 10) => $name]);
         $days = [];
@@ -69,57 +62,11 @@ class CalendarPresenter
                 default => $day->addWeek(),
             })->format('Y-m-d'),
             'days' => $days,
-            'filters' => $options,
-            'chosen' => [
-                'installer' => isset($filters['installer']) ? (string) $filters['installer'] : '',
-                'coordinator' => isset($filters['coordinator']) ? (string) $filters['coordinator'] : '',
-                'status' => $filters['status'] ?? '',
-            ],
             'visits' => $this->visits->between($request->user(), $from, $to, [
                 'day' => $day->format('Y-m-d'),
                 ...($view === 'week' ? [] : ['view' => $view]),
-                ...array_map('strval', $filters),
-            ], $filters),
+            ]),
         ];
-    }
-
-    /**
-     * What the user can filter by. Installers and coordinators only for those
-     * who see the work of every inquiry at its step.
-     *
-     * @return array{installers: list<array{value: string, label: string}>, coordinators: list<array{value: string, label: string}>, statuses: list<array{value: string, label: string}>}
-     */
-    private function options(User $user): array
-    {
-        $work = $user->can(Permission::SchedulesManage->value) || $user->can(Permission::InstallersAssign->value) || $user->can(Permission::InquiriesViewAll->value);
-
-        return [
-            'installers' => $work ? array_values(Installer::query()->active()->orderBy('name')->get()
-                ->map(fn (Installer $installer): array => ['value' => (string) $installer->id, 'label' => $installer->name])->all()) : [],
-            'coordinators' => $work ? array_values(User::role(Role::ProjectCoordinator->value)->active()->orderBy('name')->get()
-                ->map(fn (User $coordinator): array => ['value' => (string) $coordinator->id, 'label' => $coordinator->name])->all()) : [],
-            'statuses' => array_map(fn (InquiryStatus $status): array => ['value' => $status->value, 'label' => $status->label()], InquiryStatus::open()),
-        ];
-    }
-
-    /**
-     * The filters in the address, keeping only the choices offered.
-     *
-     * @param  array{installers: list<array{value: string, label: string}>, coordinators: list<array{value: string, label: string}>, statuses: list<array{value: string, label: string}>}  $options
-     * @return array{installer?: int, coordinator?: int, status?: string}
-     */
-    private function filters(Request $request, array $options): array
-    {
-        $offered = fn (string $key, string $list): ?string => in_array($request->query($key), array_column($options[$list], 'value'), true) ? (string) $request->query($key) : null;
-        $installer = $offered('installer', 'installers');
-        $coordinator = $offered('coordinator', 'coordinators');
-        $status = $offered('status', 'statuses');
-
-        return array_filter([
-            'installer' => $installer === null ? null : (int) $installer,
-            'coordinator' => $coordinator === null ? null : (int) $coordinator,
-            'status' => $status,
-        ], fn (mixed $value): bool => $value !== null);
     }
 
     private function day(mixed $text): CarbonImmutable

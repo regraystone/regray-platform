@@ -267,7 +267,7 @@ class WaitingWorkReminder
                 'reminder.schedule',
                 $latest === null ? "{$inquiry->reference} still waits for its schedule" : "{$inquiry->client->full_name} still waits for other dates",
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
-                route('project.schedule', $inquiry, absolute: false),
+                route('project.projects.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:schedule:".($latest->version ?? 0),
             ));
         }

@@ -3,31 +3,24 @@
 namespace App\Http\Controllers\Project;
 
 use App\Http\Controllers\Controller;
-use App\Http\Presenters\ProjectPresenter;
 use App\Models\Inquiry;
 use App\Models\InstallerAssignment;
-use App\Services\MaterialReleaseService;
 use App\Services\ScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
-use Inertia\Response;
 
 /** One schedule for the whole inquiry: the delivery, each project and the installer, sent to the client to approve. */
 class ScheduleController extends Controller
 {
-    public function show(Inquiry $inquiry): Response
+    /** The dates are set on the project's own page. Links in old notifications still lead here. */
+    public function show(Inquiry $inquiry): RedirectResponse
     {
         $inquiry->load('statusHistory');
         Gate::authorize('view', $inquiry);
-        $inquiry->load([...ProjectPresenter::LOAD, ...MaterialReleaseService::LOAD]);
 
-        return Inertia::render('project/schedule', [
-            'schedule' => ProjectPresenter::schedule($inquiry),
-            'progress_url' => route('project.projects.show', $inquiry, absolute: false),
-            'inquiry_url' => route('project.inquiries.show', $inquiry, absolute: false),
-        ]);
+        return to_route('project.projects.show', $inquiry);
     }
 
     public function store(Request $request, Inquiry $inquiry, ScheduleService $schedules): RedirectResponse

@@ -9,10 +9,10 @@ use App\Http\Presenters\ProjectPresenter;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
 use App\Queries\ProjectWork;
+use App\Services\MaterialReleaseService;
 use App\Services\PrivateFiles;
 use App\Services\ProgressService;
-use App\Support\Paging;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -24,46 +24,22 @@ use Inertia\Response;
 /** The Project Coordinator's orders, from their schedule to the last finished project. */
 class ProjectController extends Controller
 {
-    private const array TABS = ['open' => 'Open', 'completed' => 'Completed'];
-
     public function __construct(private readonly ProjectWork $work) {}
 
-    public function index(Request $request): Response
+    /** The first order that waits, else the first with the client, or none. */
+    public function index(): Response
     {
-        $search = trim($request->string('q')->toString());
-        $tab = $request->string('tab')->toString();
-        $tab = isset(self::TABS[$tab]) ? $tab : 'open';
+        $lists = $this->work->lists();
 
-        $rows = Paging::of($this->tab($tab)
-            ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->with([...ProjectPresenter::LOAD, 'client'])
-            ->when(
-                $tab === 'open',
-                // What needs the coordinator first: delays, then the longest waiting.
-                fn (Builder $query) => $query->orderByRaw('case when status = ? then 0 when status = ? then 1 else 2 end', [InquiryStatus::Delayed->value, InquiryStatus::OnHold->value])->orderByRaw(ProjectWork::READY_AT.' asc nulls last'),
-                fn (Builder $query) => $query->latest('updated_at'),
-            )
-            ->orderBy('id'));
-
-        return Inertia::render('project/projects', [
-            'filters' => ['tab' => $tab, 'q' => $search],
-            'tabs' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label, 'count' => $this->tab($value)->count()], array_keys(self::TABS), self::TABS),
-            'paging' => Paging::present($rows),
-            'projects' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => ProjectPresenter::row($inquiry)),
-        ]);
+        return $this->page($lists['waiting']->first() ?? $lists['with_client']->first(), $lists);
     }
 
     public function show(Inquiry $inquiry): Response
     {
         $inquiry->load('statusHistory');
         Gate::authorize('view', $inquiry);
-        $inquiry->load(ProjectPresenter::LOAD);
 
-        return Inertia::render('project/project', [
-            'project' => ProjectPresenter::progress($inquiry),
-            'schedule_url' => route('project.schedule', $inquiry, absolute: false),
-            'inquiry_url' => route('project.inquiries.show', $inquiry, absolute: false),
-        ]);
+        return $this->page($inquiry, $this->work->lists());
     }
 
     public function status(Request $request, Inquiry $inquiry, ProgressService $progress): RedirectResponse
@@ -137,11 +113,16 @@ class ProjectController extends Controller
         Gate::authorize('view', $inquiry);
     }
 
-    /** @return Builder<Inquiry> */
-    private function tab(string $tab): Builder
+    /** @param  array{waiting: Collection<int, Inquiry>, with_client: Collection<int, Inquiry>}  $lists */
+    private function page(?Inquiry $inquiry, array $lists): Response
     {
-        return $tab === 'completed'
-            ? $this->work->reached()->where('status', InquiryStatus::Completed)
-            : $this->work->open();
+        $inquiry?->load([...ProjectPresenter::LOAD, ...MaterialReleaseService::LOAD]);
+
+        return Inertia::render('project/projects', [
+            'waiting' => $lists['waiting']->map(fn (Inquiry $row): array => ProjectPresenter::card($row)),
+            'with_client' => $lists['with_client']->map(fn (Inquiry $row): array => ProjectPresenter::card($row)),
+            'order' => $inquiry === null ? null : ProjectPresenter::order($inquiry),
+            'inquiry_url' => $inquiry === null ? null : route('project.inquiries.show', $inquiry, absolute: false),
+        ]);
     }
 }
