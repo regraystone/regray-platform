@@ -1,11 +1,10 @@
 import { Link, router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { inputClass, StaffButton } from '@/components/staff/ui';
+import { StaffButton } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import type {
     CalendarData,
     CalendarDay,
-    CalendarOption,
     CalendarView,
     CalendarVisit,
 } from '@/types/calendar';
@@ -71,10 +70,7 @@ const nothing: Record<CalendarView, string> = {
 };
 
 /** Shown across the top of a day, without a time of its own. */
-const allDay = (visit: CalendarVisit) =>
-    visit.kind === 'target' ||
-    visit.kind === 'project' ||
-    visit.kind === 'installer';
+const allDay = (visit: CalendarVisit) => visit.minutes === 0;
 
 /** Puts visits at the same time beside each other. */
 function columns(
@@ -263,8 +259,6 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                 </div>
             </div>
 
-            <Filters calendar={calendar} go={go} />
-
             <div className="hidden lg:block">
                 {view === 'month' ? (
                     <MonthGrid
@@ -294,73 +288,6 @@ export function VisitCalendar({ calendar }: { calendar: CalendarData }) {
                 ))}
             </ul>
         </section>
-    );
-}
-
-const filterNames: [
-    keyof CalendarData['chosen'],
-    keyof CalendarData['filters'],
-    string,
-    string,
-][] = [
-    ['installer', 'installers', 'Installer', 'Every installer'],
-    ['coordinator', 'coordinators', 'Scheduled by', 'Every coordinator'],
-    ['status', 'statuses', 'Status', 'Every status'],
-];
-
-/** Narrows the calendar to one installer, coordinator or inquiry status. */
-function Filters({
-    calendar,
-    go,
-}: {
-    calendar: CalendarData;
-    go: (data: Record<string, string>) => void;
-}) {
-    const offered = filterNames.filter(
-        ([, list]) => calendar.filters[list].length > 0,
-    );
-    const any = offered.some(([name]) => calendar.chosen[name] !== '');
-
-    if (offered.length === 0) {
-        return null;
-    }
-
-    return (
-        <div className="flex flex-wrap items-end gap-3 border-b border-neutral-200 px-4 py-3 lg:px-5">
-            {offered.map(([name, list, label, every]) => (
-                <label
-                    key={name}
-                    className="flex w-full flex-col gap-1 text-[13px] font-medium sm:w-52"
-                >
-                    {label}
-                    <select
-                        value={calendar.chosen[name]}
-                        onChange={(event) => go({ [name]: event.target.value })}
-                        className={inputClass}
-                    >
-                        <option value="">{every}</option>
-                        {calendar.filters[list].map(
-                            (option: CalendarOption) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ),
-                        )}
-                    </select>
-                </label>
-            ))}
-            {any && (
-                <StaffButton
-                    variant="outline"
-                    size="tap"
-                    onClick={() =>
-                        go({ installer: '', coordinator: '', status: '' })
-                    }
-                >
-                    Clear filters
-                </StaffButton>
-            )}
-        </div>
     );
 }
 
@@ -404,7 +331,7 @@ function VisitLink({
     );
 }
 
-/** Bars across the days: projects and installers over several days, and single days. */
+/** Bars across the days: projects, installers and long deliveries over several days, and single days. */
 function Lanes({
     days,
     visits,

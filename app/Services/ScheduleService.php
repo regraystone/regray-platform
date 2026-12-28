@@ -7,6 +7,7 @@ use App\Enums\ScheduleDecision;
 use App\Exceptions\ActionBlocked;
 use App\Models\File;
 use App\Models\Inquiry;
+use App\Models\InquiryProject;
 use App\Models\InstallerAssignment;
 use App\Models\InstallerChangeRequest;
 use App\Models\Schedule;
@@ -41,13 +42,13 @@ class ScheduleService
         'schedules.projects.extraDays', 'schedules.response',
     ];
 
-    /** The longest delivery, in hours. */
-    public const int MAX_HOURS = 12;
+    /** The longest delivery, in hours: 90 days. Every hour counts, also at night and on Sundays and holidays. */
+    public const int MAX_HOURS = 2160;
 
     /** Where all work on an inquiry has stopped. */
     private const array CLOSED = [InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund];
 
-    public function __construct(private readonly AuditLogger $audit, private readonly WorkNotifier $notifier) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly ConversationService $chats, private readonly WorkNotifier $notifier) {}
 
     /** Why its schedule cannot change now, or null when it can. Reads statusHistory. */
     public static function locked(Inquiry $inquiry): ?string
@@ -65,6 +66,64 @@ class ScheduleService
         $latest = $inquiry->latestSchedule();
 
         return $latest !== null && $latest->response === null ? $latest : null;
+    }
+
+    /** Whether it waits for dates: none went to the client yet, or they asked for others. Reads schedules.response. */
+    public static function needsDates(Inquiry $inquiry): bool
+    {
+        $latest = $inquiry->latestSchedule();
+
+        return $latest === null || $latest->response?->decision === ScheduleDecision::AnotherDate;
+    }
+
+    /** The version whose dates finished work keeps: the approved one, not a later one the client did not accept. Reads schedules.response. */
+    public static function inForce(Inquiry $inquiry): ?Schedule
+    {
+        return $inquiry->approvedSchedule() ?? $inquiry->latestSchedule();
+    }
+
+    /**
+     * Whether its form goes to the client even when nobody changes it: they wait
+     * for dates, or finished work went back to its approved dates.
+     *
+     * @param  array<string, mixed>  $form
+     */
+    public static function mustSend(Inquiry $inquiry, array $form): bool
+    {
+        $latest = $inquiry->latestSchedule();
+
+        return $latest === null || self::needsDates($inquiry) || ! self::sameDates($latest, self::plan($inquiry, $form));
+    }
+
+    /** The version new dates start from: the last one, or the approved one when the client turned down its change. Reads schedules.response. */
+    public static function basis(Inquiry $inquiry): ?Schedule
+    {
+        return self::needsDates($inquiry) ? self::inForce($inquiry) : $inquiry->latestSchedule();
+    }
+
+    /** Whether the delivery is done and work began after it, so its dates no longer change. */
+    public static function deliverySettled(Inquiry $inquiry): bool
+    {
+        return self::inForce($inquiry)?->delivery_ends_at->isPast() === true
+            && $inquiry->projects->contains(fn (InquiryProject $project): bool => $project->started_at !== null || $project->finished_at !== null);
+    }
+
+    /** The first day its dates need holidays from: today, or the earliest date it already has. */
+    public static function firstDay(Inquiry $inquiry): CarbonImmutable
+    {
+        $dates = collect([
+            LocalTime::now(),
+            ...$inquiry->schedules->flatMap(fn (Schedule $one): array => [LocalTime::from($one->delivery_starts_at), $one->projects->min('starts_on')]),
+            self::installer($inquiry)?->starts_on,
+        ])->filter()->map(fn (CarbonInterface $day): string => $day->format('Y-m-d'));
+
+        return CarbonImmutable::parse((string) $dates->min());
+    }
+
+    /** The holidays its dates need, also those before today, or the end of work under way would move. */
+    public static function days(Inquiry $inquiry): WorkingDays
+    {
+        return WorkingDays::between(self::firstDay($inquiry), LocalTime::now()->addDays(WorkingDays::MAX * 2));
     }
 
     /** The installer, or null when nobody is on it or none of its projects is installed on site. Needs projects.service. */
@@ -112,7 +171,9 @@ class ScheduleService
 
     /**
      * Works out the dates from what the Project Coordinator typed, and what is
-     * wrong with them. Error keys match the form's fields.
+     * wrong with them. Error keys match the form's fields. A finished project
+     * and a delivery that is done keep the dates in force. Anything else
+     * keeps a date in the past only when it did not change.
      *
      * @param  array<string, mixed>  $data  delivery_date, delivery_time, delivery_hours, projects: list of {id, starts_on, days, extra}, installer: {starts_on, days}
      * @return array{delivery: array{0: CarbonImmutable, 1: CarbonImmutable}|null, projects: array<int, array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int, extra: list<string>}>, installer: array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}|null, errors: array<string, string>}
@@ -121,13 +182,17 @@ class ScheduleService
     {
         $errors = [];
         $today = LocalTime::now()->startOfDay();
+        $latest = $inquiry->latestSchedule();
+        $inForce = self::inForce($inquiry);
         $delivery = null;
 
         try {
             $starts = LocalTime::parse((string) ($data['delivery_date'] ?? ''), (string) ($data['delivery_time'] ?? ''));
             $hours = (int) ($data['delivery_hours'] ?? 0);
 
-            if ($starts->lt($today)) {
+            if ($inForce !== null && self::deliverySettled($inquiry)) {
+                $delivery = [LocalTime::from($inForce->delivery_starts_at), LocalTime::from($inForce->delivery_ends_at)];
+            } elseif ($starts->lt($today) && $latest?->delivery_starts_at->equalTo($starts) !== true && $inForce?->delivery_starts_at->equalTo($starts) !== true) {
                 $errors['delivery_date'] = 'Choose a day from today on.';
             } elseif ($hours < 1 || $hours > self::MAX_HOURS) {
                 $errors['delivery_hours'] = 'Between 1 and '.self::MAX_HOURS.' hours.';
@@ -139,10 +204,25 @@ class ScheduleService
         }
 
         $given = collect(is_array($data['projects'] ?? null) ? $data['projects'] : [])->values();
-        $days = WorkingDays::from($today);
+        $days = self::days($inquiry);
+        $day = $today->format('Y-m-d');
         $projects = [];
 
         foreach ($inquiry->projects as $project) {
+            $old = $inForce?->of($project);
+
+            if ($old !== null && $project->finished_at !== null) {
+                $worked = array_values($old->extraDays->map(fn (ScheduleExtraDay $one): string => $one->work_date->format('Y-m-d'))->all());
+                $projects[$project->id] = [
+                    'starts_on' => CarbonImmutable::parse($old->starts_on->format('Y-m-d')),
+                    'ends_on' => CarbonImmutable::parse($old->ends_on->format('Y-m-d')),
+                    'days' => $days->count($old->starts_on, $old->ends_on, $worked),
+                    'extra' => $worked,
+                ];
+
+                continue;
+            }
+
             $index = $given->search(fn (mixed $row): bool => is_array($row) && (int) ($row['id'] ?? 0) === $project->id);
             $row = $index === false ? [] : $given[$index];
             $key = 'projects.'.($index === false ? $project->id : $index);
@@ -158,10 +238,15 @@ class ScheduleService
                 continue;
             }
 
+            $date = $start->format('Y-m-d');
+            $kept = $date < $day && in_array($date, [$old?->starts_on->format('Y-m-d'), $latest?->of($project)?->starts_on->format('Y-m-d')], true);
+            $arrives = $project->started_at === null && $project->finished_at === null ? ($delivery[1] ?? null) : null;
+
             $problem = match (true) {
-                $start->lt($today) => 'Choose a day from today on.',
+                $date < $day && ! $kept => 'Choose a day from today on.',
                 $length < 1 || $length > WorkingDays::MAX => 'Between 1 and '.WorkingDays::MAX.' working days.',
-                ! $days->isWorking($start, $extra) => 'That is a Sunday or a holiday. Add it as a working day, or choose another.',
+                $arrives !== null && $date < $arrives->format('Y-m-d') => "The delivery arrives {$arrives->format('M j')}. Start on that day or later.",
+                ! $kept && ! $days->isWorking($start, $extra) => 'That is a Sunday or a holiday. Add it as a working day, or choose another.',
                 default => null,
             };
 
@@ -173,13 +258,13 @@ class ScheduleService
 
             $end = $days->end($start, $length, $extra);
 
-            foreach ($extra as $date) {
-                $day = CarbonImmutable::createFromFormat('!Y-m-d', $date);
+            foreach ($extra as $worked) {
+                $added = CarbonImmutable::createFromFormat('!Y-m-d', $worked);
 
-                if (! $day instanceof CarbonImmutable || $days->isWorking($day)) {
+                if (! $added instanceof CarbonImmutable || $days->isWorking($added)) {
                     $errors["{$key}.extra"] = 'Add only Sundays and holidays.';
-                } elseif ($day->lt($start) || $day->gt($end)) {
-                    $errors["{$key}.extra"] = $day->format('M j').' is outside '.$project->name.', '.DateRange::of($start, $end).'.';
+                } elseif ($added->lt($start) || $added->gt($end)) {
+                    $errors["{$key}.extra"] = $added->format('M j').' is outside '.$project->name.', '.DateRange::of($start, $end).'.';
                 }
             }
 
@@ -190,7 +275,8 @@ class ScheduleService
         $one = self::installer($inquiry);
         $span = self::span($inquiry, $projects);
 
-        if ($one !== null && $span !== null) {
+        // Nothing is left to plan for the installer once their projects are finished.
+        if ($one !== null && $span !== null && InstallerService::projects($inquiry)->contains('finished_at', null)) {
             $row = is_array($data['installer'] ?? null) ? $data['installer'] : [];
             $length = (int) ($row['days'] ?? 0);
 
@@ -204,12 +290,16 @@ class ScheduleService
                 $errors['installer.starts_on'] = "Choose when {$one->installer->name} starts.";
             } elseif ($length < 1 || $length > WorkingDays::MAX) {
                 $errors['installer.days'] = 'Between 1 and '.WorkingDays::MAX.' working days.';
+            } elseif ($start->format('Y-m-d') < $day && $one->starts_on?->format('Y-m-d') !== $start->format('Y-m-d')
+                // Their days moved with the change that the client turned down, so they may move back.
+                && ! ($one->starts_on !== null && self::needsDates($inquiry) && $start->equalTo($span['starts_on']))) {
+                $errors['installer.starts_on'] = 'Choose a day from today on.';
             } else {
                 $end = $days->end($start, $length, $span['extra']);
 
                 if ($start->lt($span['starts_on']) || $end->gt($span['ends_on'])) {
                     $errors['installer.starts_on'] = "{$one->installer->name} has to work within the project dates, ".DateRange::of($span['starts_on'], $span['ends_on']).'.';
-                } elseif (! $days->isWorking($start, $span['extra'])) {
+                } elseif ($start->format('Y-m-d') >= $day && ! $days->isWorking($start, $span['extra'])) {
                     $errors['installer.starts_on'] = 'That is a Sunday or a holiday. Choose another day.';
                 } else {
                     $installer = ['starts_on' => $start, 'ends_on' => $end, 'days' => $length];
@@ -287,7 +377,7 @@ class ScheduleService
 
             $latest = $inquiry->latestSchedule();
 
-            if ($latest !== null && $latest->response?->decision !== ScheduleDecision::AnotherDate && self::sameDates($latest, $plan)) {
+            if ($latest !== null && ! self::needsDates($inquiry) && self::sameDates($latest, $plan)) {
                 return null;
             }
 
@@ -323,6 +413,7 @@ class ScheduleService
             $schedule->load('projects.extraDays');
             $this->audit->record($by, 'schedule.sent', $inquiry, self::changes($inquiry, $latest, $schedule), $reason);
             $inquiry->unsetRelation('schedules');
+            $this->chats->join($inquiry->conversation, $by, 'Project');
             $this->notifier->scheduleSent($inquiry, $schedule, $by, $latest !== null);
 
             return $schedule;
@@ -401,9 +492,20 @@ class ScheduleService
     /** The delivery: "Wed, Jan 6, 10:00 AM, 2 hours". */
     public static function deliveryText(Schedule $schedule): string
     {
-        $hours = (int) round($schedule->delivery_starts_at->diffInMinutes($schedule->delivery_ends_at) / 60);
+        return LocalTime::day($schedule->delivery_starts_at).', '.LocalTime::clock($schedule->delivery_starts_at).', '.self::takes($schedule);
+    }
 
-        return LocalTime::day($schedule->delivery_starts_at).', '.LocalTime::clock($schedule->delivery_starts_at).', '.$hours.' '.str('hour')->plural($hours);
+    /** How long the delivery takes: "2 hours", "3 days" or "2 days 5 hours". */
+    public static function takes(Schedule $schedule): string
+    {
+        $hours = (int) round($schedule->delivery_starts_at->diffInMinutes($schedule->delivery_ends_at) / 60);
+        $days = intdiv($hours, 24);
+        $left = $hours % 24;
+
+        return implode(' ', array_filter([
+            $days > 0 ? $days.' '.str('day')->plural($days) : null,
+            $left > 0 || $days === 0 ? $left.' '.str('hour')->plural($left) : null,
+        ]));
     }
 
     /** @param  array{starts_on: CarbonImmutable, ends_on: CarbonImmutable, days: int}|null  $new */

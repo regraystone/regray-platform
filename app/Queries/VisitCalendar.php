@@ -9,6 +9,7 @@ use App\Enums\Permission;
 use App\Enums\SiteVisitState;
 use App\Models\Inquiry;
 use App\Models\InquiryProject;
+use App\Models\Schedule;
 use App\Models\ScheduleProject;
 use App\Models\ShowroomBooking;
 use App\Models\SiteVisit;
@@ -31,10 +32,9 @@ class VisitCalendar
 
     /**
      * @param  array<string, string>  $shown  The day and view the calendar is on, which the links keep.
-     * @param  array{installer?: int, coordinator?: int, status?: string}  $filters
      * @return list<array<string, mixed>>
      */
-    public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, array $shown, array $filters = []): array
+    public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, array $shown): array
     {
         $marketing = $user->can(Permission::LeadsClaim->value);
 
@@ -57,7 +57,6 @@ class VisitCalendar
                 },
                 'client' => $visit->lead->client->full_name,
                 'note' => 'Showroom visit'.($visit->inquiry() === null ? '' : ", {$visit->inquiry()->reference}"),
-                '_status' => $visit->inquiry()?->status->value,
                 'with' => $visit->sales?->name,
                 'url' => match (true) {
                     $marketing => route('marketing.visits', ['visit' => $visit->id], absolute: false),
@@ -86,7 +85,6 @@ class VisitCalendar
                 },
                 'client' => $visit->inquiry->client->full_name,
                 'note' => "Site visit, {$visit->inquiry->reference}",
-                '_status' => $visit->inquiry->status->value,
                 'with' => $visit->inquiry->staff->map(fn ($row): string => $row->user->name)->implode(' and '),
                 'url' => $this->siteUrl($user, $visit, $shown),
             ]);
@@ -110,14 +108,11 @@ class VisitCalendar
                 'note' => "{$inquiry->reference}, {$inquiry->title()}",
                 'with' => null,
                 'url' => $this->links->inquiryUrl($user, $inquiry),
-                '_status' => $inquiry->status->value,
             ]);
 
-        // A bar joins the days of one project or installer. Anything else is its own.
-        // The fields that start with _ are only for the filters.
+        // A bar joins the days of one project, installer or long delivery. Anything else is its own.
         return array_values(Collection::make([...$showroom, ...$sites, ...$targets, ...$this->scheduled($user, $marketing, $from, $to)])
-            ->filter(fn (array $entry): bool => self::passes($entry, $filters))
-            ->map(fn (array $entry): array => array_filter(['bar' => $entry['key'], ...$entry], fn (string $key): bool => ! str_starts_with($key, '_'), ARRAY_FILTER_USE_KEY))
+            ->map(fn (array $entry): array => ['bar' => $entry['key'], ...$entry])
             ->sortBy([['day', 'asc'], ['start', 'asc']])
             ->all());
     }
@@ -147,26 +142,7 @@ class VisitCalendar
 
             foreach (array_filter([$approved, $waiting]) as $schedule) {
                 $state = $schedule->is($approved) ? 'confirmed' : 'waiting';
-                $local = LocalTime::from($schedule->delivery_starts_at);
-
-                if ($schedule->delivery_starts_at->between($from->utc(), $to->utc())) {
-                    $entries[] = [
-                        'day' => $local->format('Y-m-d'),
-                        'start' => $local->hour * 60 + $local->minute,
-                        'minutes' => (int) $schedule->delivery_starts_at->diffInMinutes($schedule->delivery_ends_at),
-                        'time' => $local->format('g:i A'),
-                        'ends' => LocalTime::clock($schedule->delivery_ends_at),
-                        'key' => "delivery-{$schedule->id}",
-                        'kind' => 'delivery',
-                        'state' => $state,
-                        'client' => $inquiry->client->full_name,
-                        'note' => ($inquiry->delivery_method === DeliveryMethod::Pickup ? 'Pickup' : 'Delivery').", {$inquiry->reference}",
-                        'with' => null,
-                        'url' => $url,
-                        '_status' => $inquiry->status->value,
-                        '_coordinator' => $schedule->created_by,
-                    ];
-                }
+                $entries = [...$entries, ...self::delivery($schedule, $inquiry, $state, $url, $from, $to)];
 
                 // Only the dates in force, so a project is not shown twice.
                 if ($state !== 'confirmed') {
@@ -195,16 +171,12 @@ class VisitCalendar
                             'note' => "{$inquiry->reference}, {$project->name}, ".DateRange::of($row->starts_on, $row->ends_on),
                             'with' => null,
                             'url' => $url,
-                            '_status' => $inquiry->status->value,
-                            '_coordinator' => $schedule->created_by,
-                            '_installers' => $installer !== null && $project->service->isInstalled() ? [$installer->installer_id] : [],
                         ];
                     }
                 }
             }
 
             // The installer's own days, from the dates sent last.
-            $latest = $waiting ?? $approved;
             $installed = InstallerService::projects($inquiry);
 
             if ($installer === null || $installer->starts_on === null || $installer->ends_on === null || $installed->every(fn (InquiryProject $project): bool => $project->finished_at !== null)) {
@@ -226,9 +198,6 @@ class VisitCalendar
                     'note' => "{$inquiry->reference}, {$inquiry->title()} for {$inquiry->client->full_name}, ".DateRange::of($installer->starts_on, $installer->ends_on),
                     'with' => null,
                     'url' => $url,
-                    '_status' => $inquiry->status->value,
-                    '_coordinator' => $latest?->created_by,
-                    '_installer' => $installer->installer_id,
                 ];
             }
         }
@@ -237,27 +206,54 @@ class VisitCalendar
     }
 
     /**
-     * Whether an entry is one the filters keep. An installer keeps their own
-     * days and the days of the projects they work on.
+     * A delivery within one day, at its time. One that goes on to other days
+     * is on every day it covers, Sundays and holidays too, as it is on its way.
      *
-     * @param  array<string, mixed>  $entry
-     * @param  array{installer?: int, coordinator?: int, status?: string}  $filters
+     * @return list<array<string, mixed>>
      */
-    private static function passes(array $entry, array $filters): bool
+    private static function delivery(Schedule $schedule, Inquiry $inquiry, string $state, ?string $url, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        if (isset($filters['status']) && ($entry['_status'] ?? null) !== $filters['status']) {
-            return false;
+        $starts = LocalTime::from($schedule->delivery_starts_at);
+        $ends = LocalTime::from($schedule->delivery_ends_at);
+        // One that ends at midnight does not take the day after.
+        $last = $ends->subSecond();
+        $name = $inquiry->delivery_method === DeliveryMethod::Pickup ? 'Pickup' : 'Delivery';
+        $entry = [
+            'day' => $starts->format('Y-m-d'),
+            'start' => $starts->hour * 60 + $starts->minute,
+            'minutes' => (int) $starts->diffInMinutes($ends),
+            'time' => $starts->format('g:i A'),
+            'ends' => LocalTime::clock($ends),
+            'key' => "delivery-{$schedule->id}",
+            'kind' => 'delivery',
+            'state' => $state,
+            'client' => $inquiry->client->full_name,
+            'note' => "{$name}, {$inquiry->reference}",
+            'with' => null,
+            'url' => $url,
+        ];
+
+        if ($starts->isSameDay($last)) {
+            return $starts->between($from, $to) ? [$entry] : [];
         }
 
-        if (isset($filters['coordinator']) && ($entry['_coordinator'] ?? null) !== $filters['coordinator']) {
-            return false;
+        $found = [];
+
+        for ($day = $starts->max($from)->startOfDay(); $day->lte($last->min($to)); $day = $day->addDay()) {
+            $found[] = [
+                ...$entry,
+                'bar' => $entry['key'],
+                'day' => $day->format('Y-m-d'),
+                'start' => 0,
+                'minutes' => 0,
+                'time' => $name,
+                'ends' => null,
+                'key' => "{$entry['key']}-{$day->format('Ymd')}",
+                'note' => "{$entry['note']}, {$starts->format('M j, g:i A')} to {$ends->format('M j, g:i A')}",
+            ];
         }
 
-        return ! isset($filters['installer']) || match ($entry['kind']) {
-            'installer' => $entry['_installer'] === $filters['installer'],
-            'project' => in_array($filters['installer'], $entry['_installers'], true),
-            default => false,
-        };
+        return $found;
     }
 
     /**

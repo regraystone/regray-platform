@@ -747,12 +747,10 @@ class WorkNotifier
                 // They open it from its initial payment on.
                 default => null,
             },
-            // An order opens on its schedule until the client approves one, then on its progress.
-            $user->can(Permission::SchedulesManage->value) => match (true) {
-                ! $inquiry->statusHistory()->where('status', InquiryStatus::NotStarted)->exists() => null,
-                $inquiry->schedules()->whereHas('response', fn ($response) => $response->where('decision', ScheduleDecision::Approved))->exists() => route('project.projects.show', $inquiry, absolute: false),
-                default => route('project.schedule', $inquiry, absolute: false),
-            },
+            // An order opens on its project once every material is released.
+            $user->can(Permission::SchedulesManage->value) => $inquiry->statusHistory()->where('status', InquiryStatus::NotStarted)->exists()
+                ? route('project.projects.show', $inquiry, absolute: false)
+                : null,
             // An order waiting for its check opens on the checklist.
             $user->can(Permission::OrdersVerify->value) => in_array($inquiry->status, InquiryStatus::paidAndWaiting(), true) && ! $inquiry->orderVerification()->exists()
                 ? route('records.checks.show', $inquiry, absolute: false)
