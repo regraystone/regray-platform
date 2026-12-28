@@ -82,12 +82,22 @@ class InquiryController extends Controller
                 'url' => $reached || $work->onPreorder()->whereKey($inquiry->id)->exists() ? route('supply.releases.show', $inquiry, absolute: false) : null,
                 'reached' => $reached,
                 'progress' => $order['progress'],
-                'lines' => array_merge(...array_map(fn (array $project): array => array_map(fn (array $line): array => [
-                    'name' => $line['name'],
-                    'project' => $project['name'],
-                    'need' => $line['need'],
-                    'state' => $line['state'],
-                ], $project['lines']), $order['projects'])),
+                'lines' => array_merge(...array_map(fn (array $project): array => [
+                    ...array_map(fn (array $line): array => [
+                        'key' => "stone-{$line['item_id']}",
+                        'name' => $line['name'],
+                        'project' => $project['name'],
+                        'need' => $line['need'],
+                        'state' => $line['state'],
+                    ], $project['lines']),
+                    ...array_map(fn (array $supply): array => [
+                        'key' => "supply-{$supply['id']}",
+                        'name' => $supply['name'],
+                        'project' => $project['name'],
+                        'need' => "{$supply['need']} needed",
+                        'state' => $supply['state'],
+                    ], $project['supplies']),
+                ], $order['projects'])),
             ],
         ]);
     }

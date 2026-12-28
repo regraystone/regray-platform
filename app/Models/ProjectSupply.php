@@ -16,25 +16,32 @@ use Illuminate\Support\Carbon;
  * @property int $inquiry_project_id
  * @property int $product_id
  * @property string $quantity
+ * @property string|null $came_back What came back after its release and is not asked for again.
  * @property int $added_by
  * @property Carbon $created_at
  * @property-read InquiryProject $project
  * @property-read Product $product
  * @property-read User $addedBy
  */
-#[Fillable(['inquiry_project_id', 'product_id', 'quantity', 'added_by', 'created_at'])]
+#[Fillable(['inquiry_project_id', 'product_id', 'quantity', 'came_back', 'added_by', 'created_at'])]
 class ProjectSupply extends Model
 {
     public const null UPDATED_AT = null;
 
     protected function casts(): array
     {
-        return ['quantity' => 'decimal:2'];
+        return ['quantity' => 'decimal:2', 'came_back' => 'decimal:2'];
     }
 
     public function isNeeded(): bool
     {
         return (float) $this->quantity > 0;
+    }
+
+    /** How much of it has to be with the project: a tool that came back after its release does not go out again. */
+    public function stillNeeded(): float
+    {
+        return max(0, round((float) $this->quantity - (float) $this->came_back, 2));
     }
 
     /** @return BelongsTo<InquiryProject, $this> */

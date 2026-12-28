@@ -153,7 +153,7 @@ final readonly class Reports
             'furniture' => $rows->filter(fn (StockItem $item): bool => $item->isPiece() && $item->product->type === ProductType::Furniture && (float) $item->getAttribute('available') > 0)->count(),
             'supplies' => $rows->filter(fn (StockItem $item): bool => $item->isSupply())->pluck('product_id')->unique()->count(),
             'low' => array_values(StockLevels::low()->map(fn (ProductVariant $variant): array => [
-                'name' => $variant->product->name.(($size = implode(', ', array_filter([$variant->size?->label(), $variant->thickness?->label()]))) === '' ? '' : ", {$size}"),
+                'name' => $variant->product->name,
                 'left' => StockItem::number((float) $variant->getAttribute('left')),
                 'level' => (int) $variant->low_stock_level,
             ])->all()),

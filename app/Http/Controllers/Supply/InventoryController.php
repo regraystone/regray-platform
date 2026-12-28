@@ -96,9 +96,9 @@ class InventoryController extends Controller
     public function damaged(Request $request, StockItem $stockItem, StockService $stock): RedirectResponse
     {
         $data = $request->validate([
-            'quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'],
+            'quantity' => [$stockItem->isPiece() ? 'nullable' : 'required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999'],
             'reason' => ['required', 'string', 'max:500'],
-        ], ['reason.required' => 'Say what happened.']);
+        ], ['quantity.required' => 'Enter how much is damaged.', 'reason.required' => 'Say what happened.']);
 
         $stock->damage($stockItem, $request->user(), (float) ($data['quantity'] ?? 1), trim($data['reason']));
         Inertia::flash('toast', ['type' => 'success', 'message' => $stockItem->title().' marked damaged.']);

@@ -35,10 +35,14 @@ class PreorderController extends Controller
             'width' => ['nullable', 'numeric', 'gt:0', 'max:99'],
             'length' => ['nullable', 'numeric', 'gt:0', 'max:99'],
             'thickness' => ['nullable', 'numeric', 'gt:0', 'max:999'],
-        ]);
+            'count' => ['nullable', 'integer', 'min:1'],
+        ], ['count.*' => 'Enter how many arrived.']);
 
-        $release->arrived($preorder, $request->user(), $data);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$preorder->inquiryItem->product->name} arrived and is held for its order."]);
+        $release->arrived($preorder, $request->user(), $data, isset($data['count']) ? (int) $data['count'] : null);
+        $name = $preorder->inquiryItem->product->name;
+        Inertia::flash('toast', ['type' => 'success', 'message' => $preorder->refresh()->arrived_at === null
+            ? "{$data['count']} of {$name} arrived and held for its order. The rest still waits."
+            : "{$name} arrived and is held for its order."]);
 
         return ReleaseController::stay($preorder->inquiryItem->project->inquiry);
     }

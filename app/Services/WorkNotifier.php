@@ -22,7 +22,6 @@ use App\Models\Payment;
 use App\Models\PaymentRequest;
 use App\Models\Preorder;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\Quotation;
 use App\Models\Refund;
 use App\Models\RefundPayment;
@@ -79,6 +78,7 @@ class WorkNotifier
             'Your inquiry has a team',
             "{$sales->name} is your sales person and {$draftsman->name} is your draftsman for {$inquiry->title()}.",
             subject: "inquiry:{$inquiry->id}",
+            alwaysMail: true,
         ));
     }
 
@@ -275,7 +275,7 @@ class WorkNotifier
         $delivery = 'Delivery '.ScheduleService::deliveryText($schedule).'.';
 
         $this->tell([$inquiry->assigned(Role::Sales), ...$this->installation()], $inquiry, $changed ? 'schedule.changed' : 'schedule.set', $changed ? "The schedule of {$inquiry->reference} changed" : "{$inquiry->reference} has a schedule", trim("{$delivery}{$done} ".($schedule->reason ?? '').' It waits for the client’s approval.'), $by);
-        $this->tellClient($inquiry, $by, $changed ? 'schedule.changed' : 'schedule.set', $changed ? 'Approve your new schedule' : 'Approve your schedule', "{$inquiry->reference}, {$inquiry->title()}. {$delivery}{$done} Approve the dates, or ask for another date.", alwaysMail: true);
+        $this->tellClient($inquiry, $by, $changed ? 'schedule.changed' : 'schedule.set', $changed ? 'Approve your new schedule' : 'Approve your schedule', "{$inquiry->reference}, {$inquiry->title()}. {$delivery}{$done} Approve the dates, or ask for another date.");
         $this->answerToRecord($schedule, 'answer.waiting', "{$inquiry->client->full_name}’s schedule needs a recorded approval");
     }
 
@@ -346,8 +346,9 @@ class WorkNotifier
      * @param  list<string>  $short
      * @param  list<Product>  $products
      * @param  bool  $wasReleased  It was with the project, so the Project Coordinator hears too.
+     * @param  string|null  $once  Names what it is about when each person hears it only once.
      */
-    public function stockShort(Inquiry $inquiry, array $short, array $products, bool $wasReleased = false): void
+    public function stockShort(Inquiry $inquiry, array $short, array $products, bool $wasReleased = false, ?string $once = null): void
     {
         $types = array_unique(array_map(fn (Product $product): string => $product->type->value, $products));
         $next = match (true) {
@@ -357,7 +358,15 @@ class WorkNotifier
         };
         $what = $types === [ProductType::Furniture->value] ? 'Furniture is not' : (count($types) > 1 ? 'Not enough stone and furniture' : 'Not enough stone');
 
-        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply(), ...($wasReleased ? $this->projectOf($inquiry) : [])], $inquiry, 'stock.short', "{$what} in stock for {$inquiry->reference}", implode('. ', $short).". {$next}");
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supplyOf($inquiry), ...($wasReleased ? $this->projectOf($inquiry) : [])], $inquiry, 'stock.short', "{$what} in stock for {$inquiry->reference}", implode('. ', $short).". {$next}", once: $once);
+    }
+
+    /** The client could not approve a quotation, because its stone or returned furniture is gone. Told once for each. */
+    public function approvalStopped(Quotation $quotation, Product $product): void
+    {
+        $inquiry = $quotation->inquiry;
+
+        $this->stockShort($inquiry, ["{$inquiry->client->full_name} could not approve {$quotation->name()}: {$product->name} is no longer in stock"], [$product], once: "stock-short:{$quotation->id}:{$product->id}");
     }
 
     /** Sales hears once for each revision, so they send a new one with the stone as a preorder, or without the returned furniture. */
@@ -380,17 +389,30 @@ class WorkNotifier
         ));
     }
 
-    public function lowStock(StockItem $item, ProductVariant $variant, float $left): void
+    /** A supply dropped to its low-stock level. */
+    public function lowStock(StockItem $item, int $level, float $left): void
     {
-        $size = implode(', ', array_filter([$variant->size?->label(), $variant->thickness?->label()]));
-        $name = $item->product->name.($size === '' ? '' : ", {$size}");
-
         Notification::send($this->supply(), new WorkNotice(
             'stock.low',
-            "{$name} is low",
-            StockItem::number($left).' left, at or below the level of '.$variant->low_stock_level.'.',
-            route('supply.inventory', ['show' => $item->isSupply() ? 'materials' : 'stones', 'search' => $item->product->name], absolute: false),
-            "stock:{$variant->id}",
+            "{$item->product->name} is low",
+            StockItem::number($left).' left, at or below the level of '.$level.'.',
+            route('supply.inventory', ['show' => 'materials', 'search' => $item->product->name], absolute: false),
+            "stock:{$item->id}",
+        ));
+    }
+
+    /** A payment or a revision made a preorder, so Supply Operations orders the stone now. */
+    public function preorderToOrder(Preorder $preorder, Inquiry $inquiry, string $what): void
+    {
+        $expected = $preorder->expected_at === null ? '' : " The client was told it arrives {$preorder->expected_at->format('M j, Y')}.";
+
+        Notification::send($this->supply(), new WorkNotice(
+            'preorder.to_order',
+            "Order {$what} for {$inquiry->reference}",
+            "{$inquiry->client->full_name}, {$inquiry->title()}.{$expected}",
+            // It opens here even before the order reaches material release.
+            route('supply.releases.show', $inquiry, absolute: false),
+            "preorder:{$preorder->id}",
         ));
     }
 
@@ -416,7 +438,7 @@ class WorkNotifier
     {
         $amount = Money::pesos($request->amount);
 
-        $this->tellClient($inquiry, $by, 'payment.requested', "{$request->name()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. The billing statement shows how to pay.", alwaysMail: true, fileId: $request->billing_file_id);
+        $this->tellClient($inquiry, $by, 'payment.requested', "{$request->name()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. The billing statement shows how to pay.", fileId: $request->billing_file_id);
     }
 
     /**
@@ -433,7 +455,7 @@ class WorkNotifier
         if ($completesInitial) {
             $this->tell($this->records(), $inquiry, 'payment.confirmed', "{$inquiry->reference} is ready for its order check", "{$inquiry->client->full_name} paid the initial payment. {$inquiry->title()}.", $by);
         }
-        $this->tellClient($inquiry, $by, 'payment.confirmed', "We received your payment of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}", alwaysMail: true);
+        $this->tellClient($inquiry, $by, 'payment.confirmed', "We received your payment of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$rest}");
     }
 
     /** The client always gets this by email. A step that is late also goes to Sales and Accounting. */
@@ -443,7 +465,7 @@ class WorkNotifier
         $late = $request->daysLate();
         $since = $late > 0 ? "It was due on {$request->dueOn()?->format('F j')}." : 'We asked for it on '.LocalTime::from($request->created_at)->format('F j').'.';
 
-        $this->tellClient($inquiry, $by, 'payment.reminder', "Reminder: {$request->name()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$since}", alwaysMail: true, fileId: $request->billing_file_id, toEmailOnRecord: true);
+        $this->tellClient($inquiry, $by, 'payment.reminder', "Reminder: {$request->name()} of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. {$since}", fileId: $request->billing_file_id, toEmailOnRecord: true);
 
         if ($late > 0) {
             $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting()], $inquiry, 'payment.overdue', "{$inquiry->client->full_name} has not paid ".lcfirst($request->name())." of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. ".("{$late} ".str('day')->plural($late).' late. ').'We reminded the client.', $by);
@@ -476,7 +498,7 @@ class WorkNotifier
         if ($decision === RefundDecision::Declined) {
             $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->supply(), ...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
             // The reason is the staff's own and the client never sees it.
-            $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.", alwaysMail: true);
+            $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.");
 
             return;
         }
@@ -502,7 +524,7 @@ class WorkNotifier
             route('accounting.refunds', ['refund' => $refund->id], absolute: false),
             "refund:{$refund->id}",
         ));
-        $this->tellClient($inquiry, null, 'refund.approved', "Your refund of {$amount} was approved", "{$inquiry->reference}, {$inquiry->title()}. We tell you when it is sent.", alwaysMail: true);
+        $this->tellClient($inquiry, null, 'refund.approved', "Your refund of {$amount} was approved", "{$inquiry->reference}, {$inquiry->title()}. We tell you when it is sent.");
     }
 
     public function refundPaid(Refund $refund, Inquiry $inquiry): void
@@ -510,7 +532,7 @@ class WorkNotifier
         $amount = Money::pesos($refund->amount);
 
         $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'refund.paid', "{$inquiry->client->full_name} got {$amount} back", "{$inquiry->reference}, {$inquiry->title()}.");
-        $this->tellClient($inquiry, null, 'refund.paid', "We sent your refund of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. A bank or e-wallet can take a few days to show it.", alwaysMail: true);
+        $this->tellClient($inquiry, null, 'refund.paid', "We sent your refund of {$amount}", "{$inquiry->reference}, {$inquiry->title()}. A bank or e-wallet can take a few days to show it.");
     }
 
     /** PayMongo could not send part of a refund, so Accounting has to. */
@@ -673,6 +695,16 @@ class WorkNotifier
     }
 
     /**
+     * Supply Operations, once the inquiry is paid.
+     *
+     * @return Collection<int, User>
+     */
+    private function supplyOf(Inquiry $inquiry): Collection
+    {
+        return $inquiry->statusHistory()->whereIn('status', InquiryStatus::paidAndWaiting())->exists() ? $this->supply() : new Collection;
+    }
+
+    /**
      * The Project Coordinators, once the inquiry has reached them.
      *
      * @return Collection<int, User>
@@ -750,20 +782,28 @@ class WorkNotifier
      * Tells staff about an inquiry, each with a link to their own page of it.
      *
      * @param  iterable<User|null>  $people
+     * @param  string|null  $once  Names what it is about when each person hears it only once.
      */
-    private function tell(iterable $people, Inquiry $inquiry, string $kind, string $title, string $body, ?User $except = null): void
+    private function tell(iterable $people, Inquiry $inquiry, string $kind, string $title, string $body, ?User $except = null, ?string $once = null): void
     {
         collect($people)
             ->filter(fn (?User $user): bool => $user !== null && ($except === null || $user->isNot($except)))
             ->unique('id')
-            ->each(fn (User $user) => $user->notify(new WorkNotice($kind, $title, $body, $this->inquiryUrl($user, $inquiry), "inquiry:{$inquiry->id}")));
+            ->each(function (User $user) use ($inquiry, $kind, $title, $body, $once): void {
+                $notice = new WorkNotice($kind, $title, $body, $this->inquiryUrl($user, $inquiry), $once ?? "inquiry:{$inquiry->id}");
+                $once === null ? $user->notify($notice) : $this->remindOnce([$user], $notice);
+            });
     }
 
-    /** @param  bool  $toEmailOnRecord  A client with no account is emailed at the address on their client record. */
-    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, bool $alwaysMail = false, ?int $fileId = null, bool $toEmailOnRecord = false): void
+    /**
+     * Clients always get these by email, whatever their switch says.
+     *
+     * @param  bool  $toEmailOnRecord  A client with no account is emailed at the address on their client record.
+     */
+    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, ?int $fileId = null, bool $toEmailOnRecord = false): void
     {
         $client = $inquiry->client->user;
-        $notice = new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}", alwaysMail: $alwaysMail, fileId: $fileId);
+        $notice = new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}", alwaysMail: true, fileId: $fileId);
 
         if ($client !== null && $client->isNot($by)) {
             $client->notify($notice);
@@ -793,7 +833,7 @@ class WorkNotifier
         $client = $booking->lead->client->user;
 
         if ($client !== null && $client->isNot($by)) {
-            $client->notify(new WorkNotice($kind, $title, $toClient ?? $body, subject: $subject));
+            $client->notify(new WorkNotice($kind, $title, $toClient ?? $body, subject: $subject, alwaysMail: true));
         }
     }
 

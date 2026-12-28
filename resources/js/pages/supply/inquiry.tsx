@@ -14,6 +14,7 @@ type Supply = {
     reached: boolean;
     progress: { done: number; total: number };
     lines: {
+        key: string;
         name: string;
         project: string;
         need: string;
@@ -69,7 +70,7 @@ export default function SupplyInquiryPage({
     );
 }
 
-/** The order's stone and finished furniture, and how far each is. */
+/** The order's stone, finished furniture and supplies, and how far each is. */
 function MaterialsBox({ supply }: { supply: Supply }) {
     return (
         <section
@@ -98,7 +99,7 @@ function MaterialsBox({ supply }: { supply: Supply }) {
                 </p>
             ) : (
                 supply.lines.map((line) => (
-                    <div key={`${line.project}-${line.name}`}>
+                    <div key={line.key}>
                         <p className={labelClass}>{line.project}</p>
                         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                             <span className="text-sm">

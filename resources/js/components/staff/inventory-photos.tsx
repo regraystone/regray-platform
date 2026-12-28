@@ -6,6 +6,8 @@ import type { StockPhoto } from '@/types/supply';
 
 const MAX_PHOTOS = 12;
 const MAX_BYTES = 10 * 1024 * 1024;
+// The same as StockPhotos::MOST_BYTES. Photos that are saved already are not sent again.
+const MAX_TOTAL_BYTES = 60 * 1024 * 1024;
 
 type Photo = {
     /** "k12" for photo 12, which is saved already. */
@@ -92,7 +94,17 @@ export function PhotosField({
     const add = (files: File[]) => {
         const good = files.filter((file) => problemOf(file) === null);
         const room = MAX_PHOTOS - items.length;
-        const added = good.slice(0, room).map((file): Photo => {
+        let total = items.reduce(
+            (sum, photo) => sum + (photo.file?.size ?? 0),
+            0,
+        );
+        const fitting = good.slice(0, room).filter((file) => {
+            const fits = total + file.size <= MAX_TOTAL_BYTES;
+            total += fits ? file.size : 0;
+
+            return fits;
+        });
+        const added = fitting.map((file): Photo => {
             const url = URL.createObjectURL(file);
             previews.current.add(url);
 
@@ -103,6 +115,11 @@ export function PhotosField({
             ...files.flatMap((file) => problemOf(file) ?? []),
             ...(good.length > room
                 ? [`Only ${MAX_PHOTOS} photos fit. The rest were left out.`]
+                : []),
+            ...(fitting.length < Math.min(good.length, room)
+                ? [
+                      'New photos can be up to 60 MB together. Those that did not fit were left out. Save these first, or add smaller ones.',
+                  ]
                 : []),
         ]);
 

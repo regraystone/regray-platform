@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\StockItem;
 use App\Models\StockItemPhoto;
 use App\Models\StockMovement;
+use App\Queries\InventoryList;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use Illuminate\Support\Collection;
@@ -84,6 +85,7 @@ class InventoryPresenter
             'description' => $kind === 'furniture' ? $product->description : null,
             'pieces' => $pieces->map(fn (StockItem $piece): array => self::piece($piece, $edits->where('subject_type', $piece->getMorphClass())->where('subject_id', $piece->id)))->all(),
             'history' => self::newest($history),
+            'finishes' => $product->stone === null ? [] : InventoryList::finishes($product->stone->stoneType),
             'edit' => ! $product->needs_check ? null : match ($kind) {
                 'stone' => [
                     'name' => $product->name,

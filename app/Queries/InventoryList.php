@@ -25,7 +25,7 @@ class InventoryList
 
     /** What a row reads of each piece in it. */
     private const array LOAD = [
-        'product.stone.stoneType', 'product.furniture.furnitureType', 'product.brand', 'product.images.file', 'variant', 'finish', 'photos.file', 'returnedFrom',
+        'product.stone.stoneType.finishes', 'product.furniture.furnitureType', 'product.brand', 'product.images.file', 'variant', 'finish', 'photos.file', 'returnedFrom',
         'movements.user', 'movements.inquiryItem.project.inquiry', 'movements.projectSupply.project.inquiry',
     ];
 
@@ -121,7 +121,7 @@ class InventoryList
     public function choices(): array
     {
         $types = StoneType::query()->with('finishes')->where('is_active', true)->orderBy('sort_order')->get();
-        $finishes = $types->mapWithKeys(fn (StoneType $type): array => [$type->id => self::options($type->finishes->filter(fn (Finish $finish): bool => $finish->is_active && ! $finish->is_advisory))])->all();
+        $finishes = $types->mapWithKeys(fn (StoneType $type): array => [$type->id => self::finishes($type)])->all();
         $pieces = StockItem::query()->whereNotNull('label');
         $labels = (clone $pieces)->toBase()->selectRaw('product_id, lower(label) as label')->get()->groupBy('product_id');
         $codes = (clone $pieces)->toBase()->selectRaw("split_part(code, '-', 1) as prefix, max(split_part(code, '-', 2)::int) as last")->groupByRaw("split_part(code, '-', 1)")->pluck('last', 'prefix');
@@ -143,6 +143,16 @@ class InventoryList
                 ->map(fn (Inquiry $inquiry): array => ['value' => (string) $inquiry->id, 'label' => "{$inquiry->reference}, {$inquiry->client->full_name}"])->all(),
             'materials' => self::options(Product::query()->where('type', ProductType::Supply)->where('is_active', true)->orderBy('name')->get()),
         ];
+    }
+
+    /**
+     * The finishes a stone of this type can have.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    public static function finishes(StoneType $type): array
+    {
+        return self::options($type->finishes->filter(fn (Finish $finish): bool => $finish->is_active && ! $finish->is_advisory));
     }
 
     /**

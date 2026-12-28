@@ -147,11 +147,14 @@ class StockService
     public function newSupply(User $by, string $name, ?int $lowStock): Product
     {
         return DB::transaction(function () use ($by, $name, $lowStock): Product {
+            // Waits for anyone adding the same name, so the check below sees theirs.
+            $slug = Product::freeSlug($name);
+
             if (Product::query()->where('type', ProductType::Supply)->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
                 throw new ActionBlocked("{$name} is already a supply.");
             }
 
-            $product = Product::query()->create(['type' => ProductType::Supply, 'name' => $name, 'slug' => Product::freeSlug($name), 'is_active' => true]);
+            $product = Product::query()->create(['type' => ProductType::Supply, 'name' => $name, 'slug' => $slug, 'is_active' => true]);
             $product->variants()->create(['low_stock_level' => $lowStock, 'position' => 0]);
             $this->audit->record($by, 'supply.created', $product, ['name' => [null, $name], 'low_stock_level' => [null, $lowStock]]);
 
@@ -590,8 +593,13 @@ class StockService
     /** Lets go of up to this much of what is held for an inquiry item. */
     public function letGo(InquiryItem $item, float $quantity, ?User $by, string $reason): void
     {
-        $holds = collect(StockLevels::forInquiryItems([$item->id]))->where('reserved', '>', 0)->sortByDesc('stock_item_id');
-        $stock = StockItem::query()->with('product')->whereKey($holds->pluck('stock_item_id'))->lockForUpdate()->get()->keyBy('id');
+        $find = fn (): Collection => collect(StockLevels::forInquiryItems([$item->id]))->where('reserved', '>', 0)->sortByDesc('stock_item_id');
+
+        // Read again now it is locked: one that broke meanwhile is let go already, and what replaced it needs its own lock.
+        do {
+            $stock = StockItem::query()->with('product')->whereKey($find()->pluck('stock_item_id'))->lockForUpdate()->get()->keyBy('id');
+            $holds = $find();
+        } while ($holds->pluck('stock_item_id')->diff($stock->keys())->isNotEmpty());
 
         foreach ($holds as $hold) {
             if ($quantity <= 0.001) {
@@ -606,7 +614,7 @@ class StockService
 
     /**
      * Writes one movement. Stock never goes below zero, and Supply Operations
-     * hears when a size drops to its low-stock level.
+     * hears when a supply drops to its low-stock level.
      */
     public function record(StockItem $item, StockMovementType $type, float $quantity, ?User $by, ?string $reason, ?InquiryItem $for = null, ?ProjectSupply $supply = null): StockMovement
     {
@@ -623,7 +631,7 @@ class StockService
             throw new ActionBlocked("Only {$this->amount($item, $before)} of {$item->title()} is available.");
         }
 
-        $variantBefore = $before !== null && $item->product_variant_id !== null ? StockLevels::ofVariant($item->product_variant_id) : null;
+        $item->loadMissing('product');
 
         $movement = StockMovement::query()->create([
             'stock_item_id' => $item->id,
@@ -636,11 +644,9 @@ class StockService
             'moved_at' => now(),
         ]);
 
-        if ($variantBefore !== null) {
-            $this->checkLow($item, $variantBefore);
+        if ($before !== null && $item->isSupply()) {
+            $this->checkLow($item, $before);
         }
-
-        $item->loadMissing('product');
 
         if ($takesAvailable > 0 && StockItem::isPieceProduct($item->product)) {
             $this->warnWaiting($item->product, $for);
@@ -692,17 +698,11 @@ class StockService
 
     private function checkLow(StockItem $item, float $before): void
     {
-        $variant = ProductVariant::query()->with(['size', 'thickness'])->find($item->product_variant_id);
-        $level = $variant?->low_stock_level;
+        $level = $item->variant?->low_stock_level;
+        $after = StockLevels::available([$item->id])[$item->id] ?? 0;
 
-        if ($variant === null || $level === null) {
-            return;
-        }
-
-        $after = StockLevels::ofVariant($variant->id);
-
-        if ($before > $level && $after <= $level) {
-            $this->notifier->lowStock($item, $variant, $after);
+        if ($level !== null && $before > $level && $after <= $level) {
+            $this->notifier->lowStock($item, $level, $after);
         }
     }
 
@@ -732,12 +732,13 @@ class StockService
         if ($left <= 0) {
             $this->keepPreorder($item, 0);
         } elseif ($waiting === null) {
-            $item->preorders()->create([
+            $preorder = $item->preorders()->create([
                 'quantity' => $left,
                 // A stone is sourced as soon as the order is paid.
                 'ordered_at' => now(),
                 'expected_at' => $line->expected_on,
             ]);
+            $this->notifier->preorderToOrder($preorder, $inquiry, $item->product->name.', '.self::shortBy($item, $line, $isByUnit, $left));
         } else {
             $this->keepPreorder($item, $left, $waiting->id);
             // A date Supply Operations changed stays, unless a revision opened after it set another one. An older revision has the old date.

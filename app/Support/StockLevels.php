@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\ProductType;
 use App\Enums\StockMovementType;
 use App\Models\Inquiry;
 use App\Models\ProductVariant;
@@ -153,19 +154,9 @@ class StockLevels
             ->all();
     }
 
-    /** What is available of a catalog size, for its low-stock level. */
-    public static function ofVariant(int $variant): float
-    {
-        return (float) DB::table('stock_movements as m')
-            ->join('stock_items as s', 's.id', '=', 'm.stock_item_id')
-            ->where('s.product_variant_id', $variant)
-            ->selectRaw(self::AVAILABLE.' as available')
-            ->value('available');
-    }
-
     /**
-     * The sizes and supplies at or below their low-stock level, each with
-     * what is left as `left`.
+     * The supplies at or below their low-stock level, each with what is left
+     * as `left`.
      *
      * @return EloquentCollection<int, ProductVariant>
      */
@@ -175,7 +166,7 @@ class StockLevels
             ->whereNotNull('s.product_variant_id')->groupBy('s.product_variant_id')
             ->select('s.product_variant_id')->selectRaw(self::AVAILABLE.' as available')->pluck('available', 'product_variant_id');
 
-        return ProductVariant::query()->with(['product', 'size', 'thickness'])->whereNotNull('low_stock_level')
+        return ProductVariant::query()->with('product')->whereNotNull('low_stock_level')->whereRelation('product', 'type', ProductType::Supply)
             ->whereIn('id', StockItem::query()->whereNotNull('product_variant_id')->select('product_variant_id'))
             ->get()
             ->each(fn (ProductVariant $variant) => $variant->setAttribute('left', (float) ($left[$variant->id] ?? 0)))

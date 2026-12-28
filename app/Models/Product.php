@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -50,10 +51,14 @@ class Product extends Model
             ->orderBy('name');
     }
 
-    /** An address for a new product that no other has: "aurora-gold", or "aurora-gold-2". */
+    /**
+     * An address for a new product that no other has: "aurora-gold", or "aurora-gold-2".
+     * Two people adding the same name wait for each other until the transaction ends.
+     */
     public static function freeSlug(string $name): string
     {
         $base = Str::limit(Str::slug($name), 140, '') ?: 'product';
+        DB::select('select pg_advisory_xact_lock(hashtext(?))', ["product-slug:{$base}"]);
         $slug = $base;
 
         for ($i = 2; self::query()->where('slug', $slug)->exists(); $i++) {
