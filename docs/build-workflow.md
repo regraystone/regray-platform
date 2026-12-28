@@ -187,7 +187,7 @@ Design every screen in Claude Design, using the design system. Follow the order 
 | Build step                | Screens to design                                                                                                             |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | 1. Foundation             | Register, sign in, two-factor, Terms, account and security, notifications, staff accounts and roles, audit log                |
-| 2. Products and stock     | Home, brands, stone and furniture pages, catalog management, price list, inventory, preorders                                 |
+| 2. Products and stock     | Home, brands, stone and furniture pages, catalog management, price list, inventory                                            |
 | 3. Leads and inquiries    | Saved items and folders, addresses, inquiry form, inbox and group chat, lead list, inquiry page, showroom booking, site visit |
 | 4. Quotations             | Quotation editor, AI draft, quotation letter, owner’s approval list, client’s quotation page, revision                        |
 | 5. Payments               | Payment request, pay online, record a payment, refund, order check                                                            |
@@ -271,7 +271,7 @@ gate as every role. List what does not match, with the file and line.
 | Step                      | Features, from first to last                                                                                                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Foundation             | Roles and permissions · sign-in and two-factor · Google sign-in with Socialite · Terms and email switch · files · audit log · live notifications with Reverb                                      |
-| 2. Products and stock     | Brands and products · services and their questions · price list · stock and movements · public website                                                                                            |
+| 2. Products and stock     | Brands and products · services and their questions · price list · stock and its history · public website                                                                                          |
 | 3. Leads and inquiries    | Clients and addresses · inquiry with one to five projects · leads and claiming · team chat with Reverb · qualify, assign and group chat · showroom booking · site visit · saved items and folders |
 | 4. Quotations             | Quotation with items and payment terms · quotation letter · owner approval and backup · client approval · revisions · AI draft                                                                    |
 | 5. Payments               | Payment requests · in-person payments · PayMongo · stock reservation · order check · refunds · payment changes after a revision                                                                   |
@@ -298,7 +298,7 @@ Run these full orders on a test system with made-up clients. Automate them with 
 - [ ] A normal order: inquiry, quotation, initial payment, installation, Completed, balance
 - [ ] Full payment at the start, with loyalty points used
 - [ ] A preorder stone that arrives late
-- [ ] Finished furniture bought from a brand, which never enters the inventory
+- [ ] A returned piece of furniture, sold again from the inventory
 - [ ] Three projects in one inquiry, finished on different days
 - [ ] A quotation returned by the owner, then a change asked by the client
 - [ ] A correction after payment, once with a higher total and once with a lower total

@@ -3,9 +3,11 @@
 namespace App\Http\Requests\Sales;
 
 use App\Enums\PaymentStepType;
+use App\Enums\ProductType;
 use App\Enums\QuotationSource;
 use App\Enums\QuotationUnit;
 use App\Models\Inquiry;
+use App\Models\InquiryItem;
 use App\Models\InquiryProject;
 use App\Models\Quotation;
 use Illuminate\Database\Query\Builder;
@@ -42,6 +44,23 @@ class QuotationRequest extends FormRequest
     private function isUpload(): bool
     {
         return $this->input('source') === QuotationSource::Upload->value;
+    }
+
+    /** Only stone can be a preorder, so the tick on furniture is dropped, such as one from an old draft. */
+    protected function prepareForValidation(): void
+    {
+        $items = $this->input('items');
+
+        if (! is_array($items)) {
+            return;
+        }
+
+        $furniture = $this->inquiry()->projects()->with('items.product')->get()->flatMap->items
+            ->filter(fn (InquiryItem $item): bool => $item->product->type === ProductType::Furniture)->pluck('id');
+
+        $this->merge(['items' => array_map(fn (mixed $item): mixed => is_array($item) && is_numeric($item['inquiry_item_id'] ?? null) && $furniture->contains((int) $item['inquiry_item_id'])
+            ? [...$item, 'is_preorder' => false, 'expected_on' => null]
+            : $item, $items)]);
     }
 
     /** @return array<string, mixed> */
@@ -133,7 +152,9 @@ class QuotationRequest extends FormRequest
             });
 
             foreach ($items as $index => $item) {
-                if (filter_var($item['is_preorder'] ?? false, FILTER_VALIDATE_BOOLEAN) && blank($item['expected_on'] ?? null)) {
+                $isPreorder = filter_var($item['is_preorder'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                if ($isPreorder && blank($item['expected_on'] ?? null)) {
                     $validator->errors()->add("items.{$index}.expected_on", 'Enter when the preorder is expected.');
                 }
             }

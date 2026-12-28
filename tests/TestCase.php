@@ -13,4 +13,12 @@ abstract class TestCase extends BaseTestCase
             $this->markTestSkipped($message ?? "Fortify feature [{$feature}] is not enabled.");
         }
     }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // While `npm run dev` runs, every page would ask it to draw the page first.
+        config(['inertia.ssr.enabled' => false]);
+    }
 }

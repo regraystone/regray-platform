@@ -21,6 +21,13 @@ export function WaitingCount({ count }: { count: number }) {
     );
 }
 
+/** The one after this, and the first after the last. */
+export function nextOf(items: WaitingItem[], url?: string) {
+    const next = items[items.findIndex((item) => item.url === url) + 1];
+
+    return next ?? items.find((item) => item.url !== url);
+}
+
 /** Opens the one after this, and the first after the last. */
 export function NextWaiting({
     items,

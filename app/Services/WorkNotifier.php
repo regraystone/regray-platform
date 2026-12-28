@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ContactType;
 use App\Enums\InquiryStatus;
 use App\Enums\Permission;
+use App\Enums\ProductType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\RefundDecision;
@@ -34,7 +35,6 @@ use App\Notifications\WorkNotice;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\PaymentLedger;
-use App\Support\StockLevels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -223,13 +223,18 @@ class WorkNotifier
     }
 
     /**
-     * The job order changed after it went out, so the installer checks it again.
+     * The job order changed after it went out, so the installer checks it again and Supply
+     * Operations sees what is left to release.
      *
      * @param  list<string>  $changes
      */
     public function jobOrderUpdated(Inquiry $inquiry, JobOrder $jobOrder, array $changes, User $by): void
     {
         $this->tell($this->installationOf($inquiry), $inquiry, 'job_order.updated', "{$jobOrder->number} for {$inquiry->reference} was updated", implode('. ', $changes).'. Ask the installer to check it again.', $by);
+
+        if (MaterialReleaseService::reached($inquiry->loadMissing('statusHistory'))) {
+            $this->tell($this->supply(), $inquiry, 'job_order.updated', "{$jobOrder->number} for {$inquiry->reference} was updated", implode('. ', $changes).'. Check what to release or take back.', $by);
+        }
     }
 
     /**
@@ -336,17 +341,27 @@ class WorkNotifier
     }
 
     /**
-     * A paid order needs stone that is not in the inventory.
+     * An order needs stone, or a returned piece of furniture, that is not in the inventory.
      *
      * @param  list<string>  $short
+     * @param  list<Product>  $products
+     * @param  bool  $wasReleased  It was with the project, so the Project Coordinator hears too.
      */
-    public function stockShort(Inquiry $inquiry, array $short): void
+    public function stockShort(Inquiry $inquiry, array $short, array $products, bool $wasReleased = false): void
     {
-        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply()], $inquiry, 'stock.short', "Not enough stone in stock for {$inquiry->reference}", implode('. ', $short).'. Sales sends a revision with it as a preorder.');
+        $types = array_unique(array_map(fn (Product $product): string => $product->type->value, $products));
+        $next = match (true) {
+            $types === [ProductType::Furniture->value] => 'Sales sends a revision without it, because a returned piece cannot be ordered again.',
+            count($types) > 1 => 'Sales sends a revision with the stone as a preorder and without the furniture.',
+            default => 'Sales sends a revision with it as a preorder.',
+        };
+        $what = $types === [ProductType::Furniture->value] ? 'Furniture is not' : (count($types) > 1 ? 'Not enough stone and furniture' : 'Not enough stone');
+
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply(), ...($wasReleased ? $this->projectOf($inquiry) : [])], $inquiry, 'stock.short', "{$what} in stock for {$inquiry->reference}", implode('. ', $short).". {$next}");
     }
 
-    /** Sales hears once for each revision, so they send a new one with the stone as a preorder. */
-    public function stoneTaken(Inquiry $inquiry, Quotation $quotation, Product $stone): void
+    /** Sales hears once for each revision, so they send a new one with the stone as a preorder, or without the returned furniture. */
+    public function stoneTaken(Inquiry $inquiry, Quotation $quotation, Product $product): void
     {
         $sales = $inquiry->assigned(Role::Sales);
 
@@ -356,10 +371,12 @@ class WorkNotifier
 
         $this->remindOnce([$sales], new WorkNotice(
             'stock.taken',
-            "{$stone->name} is no longer in stock for {$inquiry->reference}",
-            "{$inquiry->client->full_name} approved {$quotation->name()} but has not paid, and another order took the stone. Send a revision with {$stone->name} as a preorder and its new date. The owner and the client approve it before the client pays.",
+            "{$product->name} is no longer in stock for {$inquiry->reference}",
+            "{$inquiry->client->full_name} approved {$quotation->name()} but has not paid, and another order took ".($product->type === ProductType::Furniture
+                ? "the piece. Send a revision without {$product->name}."
+                : "the stone. Send a revision with {$product->name} as a preorder and its new date.").' The owner and the client approve it before the client pays.',
             $this->inquiryUrl($sales, $inquiry),
-            "stock-taken:{$quotation->id}:{$stone->id}",
+            "stock-taken:{$quotation->id}:{$product->id}",
         ));
     }
 
@@ -372,15 +389,15 @@ class WorkNotifier
             'stock.low',
             "{$name} is low",
             StockItem::number($left).' left, at or below the level of '.$variant->low_stock_level.'.',
-            route('supply.inventory', ['tab' => $item->product->type->value === 'supply' ? 'supplies' : 'slabs', 'search' => $item->product->name], absolute: false),
+            route('supply.inventory', ['show' => $item->isSupply() ? 'materials' : 'stones', 'search' => $item->product->name], absolute: false),
             "stock:{$variant->id}",
         ));
     }
 
-    /** Sales and the client hear a new arrival date, with its reason. */
+    /** Sales and the client hear a new arrival date, with its reason. So does the Project Coordinator when it can move their schedule. */
     public function preorderDateChanged(Preorder $preorder, Inquiry $inquiry, string $name, string $date, string $reason, User $by): void
     {
-        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'preorder.date_changed', "{$name} for {$inquiry->reference} now arrives {$date}", $reason, $by);
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->projectOf($inquiry)], $inquiry, 'preorder.date_changed', "{$name} for {$inquiry->reference} now arrives {$date}", $reason, $by);
         $this->tellClient($inquiry, $by, 'preorder.date_changed', "{$name} now arrives {$date}", "{$inquiry->reference}, {$inquiry->title()}. {$reason}");
     }
 
@@ -656,6 +673,16 @@ class WorkNotifier
     }
 
     /**
+     * The Project Coordinators, once the inquiry has reached them.
+     *
+     * @return Collection<int, User>
+     */
+    private function projectOf(Inquiry $inquiry): Collection
+    {
+        return $inquiry->statusHistory()->where('status', InquiryStatus::NotStarted)->exists() ? $this->projectCoordinators() : new Collection;
+    }
+
+    /**
      * The Installation Coordinators, once the inquiry has reached them.
      *
      * @return Collection<int, User>
@@ -681,11 +708,12 @@ class WorkNotifier
             $user->can(Permission::InstallersAssign->value) => $inquiry->statusHistory()->where('status', InquiryStatus::AssigningInstallers)->exists()
                 ? route('installation.assignments.show', $inquiry, absolute: false)
                 : null,
-            // An order whose returns wait opens on them, one at its materials on the release.
+            // An order at its materials, or whose returns wait, opens on the release.
             $user->can(Permission::MaterialsRelease->value) => match (true) {
-                $inquiry->status === InquiryStatus::ForRefund && StockLevels::hasReleased($inquiry) => route('supply.returns.show', $inquiry, absolute: false),
                 $inquiry->statusHistory()->where('status', InquiryStatus::PreparingMaterials)->exists() => route('supply.releases.show', $inquiry, absolute: false),
-                default => route('supply.inquiries.show', $inquiry, absolute: false),
+                $inquiry->statusHistory()->whereIn('status', InquiryStatus::paidAndWaiting())->exists() => route('supply.inquiries.show', $inquiry, absolute: false),
+                // They open it from its initial payment on.
+                default => null,
             },
             // An order opens on its schedule until the client approves one, then on its progress.
             $user->can(Permission::SchedulesManage->value) => match (true) {

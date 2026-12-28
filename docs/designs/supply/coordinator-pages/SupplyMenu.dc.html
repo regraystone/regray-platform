@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menu of a supply</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=Lexend:wght@300;400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box;margin:0px;padding:0px;border:0px solid}
+*{border-color:#e5e5e5}
+html{line-height:1.5;text-size-adjust:100%;font-family:'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';font-feature-settings:normal;font-variation-settings:normal}
+h1, h2, h3, h4, h5, h6{font-size:inherit;font-weight:inherit}
+a{color:inherit;text-decoration:inherit}
+table{text-indent:0px;border-color:inherit;border-collapse:collapse}
+ol, ul, menu{list-style:none}
+img, svg, video, canvas, audio, iframe, embed, object{display:block;vertical-align:middle}
+button, input, select, optgroup, textarea{font:inherit;letter-spacing:inherit;color:inherit;border-radius:0px;background-color:transparent;opacity:1}
+button, input:where([type="button"], [type="reset"], [type="submit"]){appearance:button}
+body{background-color:#ffffff;color:#0a0a0a}
+h1, h2{font-family:'Lexend', 'Hanken Grotesk', ui-sans-serif, sans-serif}
+a:hover{opacity:.8}
+</style>
+</helmet>
+<div id="top" style="min-height: 100vh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 40px; background: #808080; font-family: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'; font-size: 16px; line-height: 1.5; color: #0a0a0a"><div style="width: 176px; max-width: 100%">
+<div role="menu" style="min-width: 176px; overflow: hidden; border-radius: 8px; border-style: solid; border-width: 1px; border-color: #e5e5e5; background-color: #fff; padding: 4px; color: #0a0a0a; color-scheme: light; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1); outline: none; pointer-events: auto"><a href="CountSupply.dc.html" style="position: relative; display: flex; align-items: center; border-radius: 6px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; line-height: 1.4286; min-height: 44px; cursor: pointer; gap: 10px; padding-left: 12px; padding-right: 12px; color: inherit"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 16px; height: 16px; pointer-events: none; flex-shrink: 0; color: #737373"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path></svg>Record a count</a><a href="LowStock.dc.html" style="position: relative; display: flex; align-items: center; border-radius: 6px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; line-height: 1.4286; min-height: 44px; cursor: pointer; gap: 10px; padding-left: 12px; padding-right: 12px; color: inherit"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 16px; height: 16px; pointer-events: none; flex-shrink: 0; color: #737373"><line x1="21" x2="14" y1="4" y2="4"></line><line x1="10" x2="3" y1="4" y2="4"></line><line x1="21" x2="12" y1="12" y2="12"></line><line x1="8" x2="3" y1="12" y2="12"></line><line x1="21" x2="16" y1="20" y2="20"></line><line x1="12" x2="3" y1="20" y2="20"></line><line x1="14" x2="14" y1="2" y2="6"></line><line x1="8" x2="8" y1="10" y2="14"></line><line x1="16" x2="16" y1="18" y2="22"></line></svg>Low-stock level</a><a href="DamagedSupply.dc.html" style="position: relative; display: flex; align-items: center; border-radius: 6px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; line-height: 1.4286; color: #c10007; min-height: 44px; cursor: pointer; gap: 10px; padding-left: 12px; padding-right: 12px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 16px; height: 16px; pointer-events: none; flex-shrink: 0; color: #737373"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>Mark damaged</a></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":222}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

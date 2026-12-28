@@ -309,7 +309,7 @@ test('nothing is released until the installer checks a changed order again', fun
     $mario = staff(Role::SupplyOperations, 'Mario Pascual');
     $release = app(MaterialReleaseService::class);
     $supply = ProjectSupply::query()->sole();
-    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20']);
     app(InstallerService::class)->check($this->inquiry, $this->project, false, $this->joy);
 
     expect(fn () => $release->releaseSupply($this->inquiry, $supply, $mario))->toThrow(ActionBlocked::class, "The installer has to check {$this->project->name} again");
@@ -334,7 +334,7 @@ test('an order moves on when its last unreleased material is removed and every p
     $supply = ProjectSupply::query()->sole();
     $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
     $extra = $service->addSupply($this->inquiry, $this->project, $grout, '1', $this->joy);
-    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20']);
     app(MaterialReleaseService::class)->releaseSupply($this->inquiry, $supply, $mario);
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
 
@@ -354,7 +354,7 @@ test('a released supply can be lowered, switched or removed, and Supply Operatio
     $release = app(MaterialReleaseService::class);
     $supply = ProjectSupply::query()->sole();
     $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
-    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20']);
     $release->releaseSupply($this->inquiry, $supply, $mario);
 
     $service->updateSupply($this->inquiry, $supply, $this->adhesive, '2', $this->joy, 'Fewer are enough.');
@@ -389,7 +389,7 @@ test('once any material went out, a change needs a reason and the replaced insta
     $supply = ProjectSupply::query()->sole();
     $grout = Product::create(['type' => ProductType::Supply, 'name' => 'Grout, 5 kg bag', 'slug' => 'grout'])->refresh();
     $service->addSupply($this->inquiry, $this->project, $grout, '1', $this->joy);
-    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+    app(StockService::class)->addQuantity($this->adhesive, $mario, ['quantity' => '20']);
     $release->releaseSupply($this->inquiry, $supply, $mario);
     // It went out, so its coming back changes nothing.
     $release->takeBack($this->inquiry, $supply, 6, $mario);

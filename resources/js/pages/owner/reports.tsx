@@ -55,7 +55,7 @@ type Props = {
         slabs: number;
         stones: number;
         held: number;
-        other: string[];
+        furniture: number;
         supplies: number;
         low: { name: string; left: string; level: number }[];
     };
@@ -269,11 +269,11 @@ export default function Reports({
                             value={`${stock.held}`}
                         />
                         <Row
-                            label="Other stone for sale"
+                            label="Returned furniture for sale"
                             value={
-                                stock.other.length === 0
+                                stock.furniture === 0
                                     ? 'None'
-                                    : stock.other.join(', ')
+                                    : `${stock.furniture}`
                             }
                         />
                         <Row

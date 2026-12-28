@@ -171,10 +171,14 @@ class StockLevels
      */
     public static function low(): EloquentCollection
     {
+        $left = DB::table('stock_movements as m')->join('stock_items as s', 's.id', '=', 'm.stock_item_id')
+            ->whereNotNull('s.product_variant_id')->groupBy('s.product_variant_id')
+            ->select('s.product_variant_id')->selectRaw(self::AVAILABLE.' as available')->pluck('available', 'product_variant_id');
+
         return ProductVariant::query()->with(['product', 'size', 'thickness'])->whereNotNull('low_stock_level')
             ->whereIn('id', StockItem::query()->whereNotNull('product_variant_id')->select('product_variant_id'))
             ->get()
-            ->each(fn (ProductVariant $variant) => $variant->setAttribute('left', self::ofVariant($variant->id)))
+            ->each(fn (ProductVariant $variant) => $variant->setAttribute('left', (float) ($left[$variant->id] ?? 0)))
             ->filter(fn (ProductVariant $variant): bool => (float) $variant->getAttribute('left') <= (int) $variant->low_stock_level)
             ->values();
     }
@@ -201,9 +205,23 @@ class StockLevels
             ->value('released') > 0;
     }
 
-    /** Whether the product has ever been counted into the inventory. */
+    /** Whether a piece of the product was ever added to the inventory. */
     public static function isCounted(int $product): bool
     {
-        return StockItem::query()->where('product_id', $product)->exists();
+        return StockItem::query()->where('product_id', $product)->whereNotNull('code')->exists();
+    }
+
+    /**
+     * The inquiry items that ever held stone from when it was counted by its
+     * unit. They go on in that unit; every other one gets pieces.
+     *
+     * @param  array<int, int|string>  $inquiryItems
+     * @return list<int>
+     */
+    public static function countedByUnit(array $inquiryItems): array
+    {
+        return array_values(DB::table('stock_movements as m')->join('stock_items as s', 's.id', '=', 'm.stock_item_id')
+            ->whereIn('m.inquiry_item_id', $inquiryItems)->whereNotNull('s.unit')
+            ->distinct()->pluck('m.inquiry_item_id')->map(fn ($id): int => (int) $id)->all());
     }
 }

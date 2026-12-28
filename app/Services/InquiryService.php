@@ -167,10 +167,11 @@ class InquiryService
                 $this->cancelSiteVisits($inquiry, $by, $reason);
                 $this->openRequests->cancel($inquiry, $by);
                 $this->freeInstaller($inquiry, $by);
-                $this->stock->letGoAll($inquiry, $by);
+                $this->stock->letGoAll($inquiry, $by, 'The inquiry was cancelled.');
             }
 
             if ($status === InquiryStatus::Completed) {
+                $this->stock->letGoAll($inquiry, $by, 'The order is completed.');
                 $this->notifier->inquiryCompleted($inquiry, $by);
             }
         });

@@ -24,7 +24,7 @@ class JobOrderPresenter
     public const array LOAD = [
         ...JobOrderService::LOAD,
         'client.contacts', 'address.barangay.city.province', 'orderVerification.verifiedBy', 'statusHistory',
-        'projects.items.product.images.file', 'quotations.items.inquiryItem.product.images.file',
+        'projects.items.product.images.file', 'quotations.items.inquiryItem.product.images.file', 'quotations.items.inquiryItem.preorders',
         'projects.files', 'quotations.letters',
         'jobOrder.createdBy', 'jobOrder.file',
     ];
@@ -39,7 +39,7 @@ class JobOrderPresenter
         $lines = JobOrderService::lines($inquiry);
         $notes = JobOrderService::notes($inquiry);
         $installers = JobOrderService::needsInstallers($inquiry);
-        $preorders = $lines->where('is_preorder', true)->pluck('expected_on')->filter();
+        $preorders = $lines->where('is_preorder', true)->map(self::arrives(...))->filter();
 
         return [
             'reference' => $inquiry->reference,
@@ -129,12 +129,30 @@ class JobOrderPresenter
                         'details' => $line->details,
                         'quantity' => QuotationPresenter::input($line->quantity).' '.$line->unit->value,
                         'stock' => $line->is_preorder
-                            ? ['label' => 'Preorder', 'tone' => 'green', 'note' => $line->expected_on === null ? 'No date yet' : 'Arrives '.$line->expected_on->format('M j, Y')]
+                            ? ['label' => 'Preorder', 'tone' => 'green', 'note' => self::preorderNote($line)]
                             : ['label' => 'In stock', 'tone' => 'blue', 'note' => null],
                         'note' => $notes[$line->id] ?? null,
                     ])->all()),
                 ];
             })->all());
+    }
+
+    /** When a preorder line arrives: the date Supply Operations has now, or the quotation's before the order is paid. Null once it arrived. */
+    private static function arrives(QuotationItem $line): ?CarbonInterface
+    {
+        $preorders = $line->inquiryItem->preorders ?? collect();
+
+        return $preorders->isEmpty() ? $line->expected_on : $preorders->firstWhere('arrived_at', null)?->expected_at;
+    }
+
+    private static function preorderNote(QuotationItem $line): string
+    {
+        $preorders = $line->inquiryItem->preorders ?? collect();
+        $arrived = $preorders->contains('arrived_at', null) ? null : $preorders->max('arrived_at');
+
+        return $arrived !== null
+            ? 'Arrived '.LocalTime::from($arrived)->format('M j, Y')
+            : (($date = self::arrives($line)) === null ? 'No date yet' : 'Arrives '.$date->format('M j, Y'));
     }
 
     /**

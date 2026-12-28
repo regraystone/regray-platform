@@ -1,34 +1,25 @@
 import type { Option, StatusBadge } from '@/types/marketing';
 import type { JobOrderFile } from '@/types/operations';
 
-/** An order in the Material release list. */
-export type ReleaseRow = {
-    reference: string;
-    title: string;
-    client: string;
-    status: StatusBadge;
-    target_date: string | null;
-    job_order: string | null;
-    state: StatusBadge;
-    url: string;
-    action: string;
-};
-
 export type PreorderBrief = {
     id: number;
     expected: string | null;
     expected_value: string | null;
     late: boolean;
-    ordered: boolean;
+    /** "2 slabs". */
+    quantity: string;
+    /** The size the client asked for, which the arrival form starts with. */
+    width: string;
+    length: string;
+    thickness: string;
 };
 
-/** Stock that could go to a line: a slab, or a row of other stone. */
+/** Stock that could go to a line: a stone, a returned piece, or a row of other stone. */
 export type StockOption = {
     id: number;
     label: string;
     size: string | null;
     finish: string | null;
-    location: string | null;
     /** Already held for this order. */
     held: boolean;
     available: number;
@@ -38,7 +29,6 @@ export type ReleasedStock = {
     stock_item_id: number;
     label: string;
     amount: string | null;
-    location: string | null;
     by: string | null;
     when: string | null;
     max: number;
@@ -48,10 +38,15 @@ export type ReleaseLine = {
     item_id: number;
     name: string;
     details: string;
+    photo: string | null;
     kind: 'slab' | 'quantity' | 'furniture';
+    /** A returned piece of furniture. There is only one, so nothing replaces it. */
+    returned: boolean;
     need: string;
     unit: string;
     left: number;
+    /** Released, but the order needs less now. It can come back. */
+    extra: number;
     state: StatusBadge;
     released: ReleasedStock[];
     options: StockOption[];
@@ -68,12 +63,36 @@ export type ReleaseSupply = {
     extra: number;
     out: number;
     in_stock: number;
+    /** "Released by Mario Pascual, Dec 13, 2:00 PM". */
+    released_by: string | null;
     added_by: string;
     added: string;
 };
 
 export type ReleaseOrder = {
     reference: string;
+    /** What it waits for: Release, Preorder, Supplies, Take back, Returns or Released, or why it stopped: On hold, For refund or Cancelled. */
+    kind: StatusBadge;
+    /** "INQ-1046, materials to release". */
+    heading: string;
+    /** "61 days to target". */
+    days: string | null;
+    /** The box with the main button. */
+    box: {
+        title: string;
+        figure: string;
+        note: string;
+        rows: [string, string][];
+        facts: [string, string][];
+    };
+    /** Something in stock can go out now. */
+    can_release: boolean;
+    /** A preorder's arrival or date can be recorded. */
+    can_arrive: boolean;
+    /** Released stone can be marked damaged. */
+    can_correct: boolean;
+    /** Tools and leftovers can come back, also after the work is done. */
+    can_take_back: boolean;
     title: string;
     client: string;
     status: StatusBadge;
@@ -92,66 +111,106 @@ export type ReleaseOrder = {
     }[];
 };
 
-export type StockMovementRow = {
-    id: number;
-    type: string;
-    stock: string;
-    quantity: string;
-    reason: string | null;
-    reference: string | null;
+export type StockPhoto = { id: number; url: string };
+
+/** One thing that happened: "Released, 2", "For Kitchen island, INQ-1048." */
+export type StockHistory = {
+    id: string;
+    title: string;
+    text: string | null;
     by: string | null;
     when: string;
 };
 
-export type StockRow = {
+/** One stone or piece of furniture. A material, and stone counted before each had its own number, is one piece with an amount. */
+export type StockPiece = {
     id: number;
+    label: string;
     code: string | null;
-    name: string;
-    product_id: number;
-    type: string | null;
+    state: StatusBadge;
+    /** The main one first. */
+    photos: StockPhoto[];
     size: string | null;
     finish: string | null;
-    location: string | null;
+    finished: boolean;
+    /** What the Edit details window starts with. */
+    finish_id: string;
+    width: string;
+    length: string;
+    thickness: string;
     unit: string | null;
-    photo: string | null;
-    is_slab: boolean;
-    state: StatusBadge;
     available: number;
     reserved: number;
+    /** Available and held: what should be on the shelf. */
+    on_hand: number;
     released: number;
     damaged: number;
     low_level: number | null;
     held_for: string | null;
-    movements: StockMovementRow[];
+    /** One that is released, or damaged, cannot be counted. */
+    can_count: boolean;
+    /** Some of it is in the inventory. */
+    can_damage: boolean;
+    can_edit: boolean;
+    history: StockHistory[];
 };
 
-export type SlabChoice = Option & {
-    variants: (Option & { width: string; length: string; thickness: string })[];
-};
-
-export type StockChoices = {
-    slab: SlabChoice[];
-    other: Option[];
-    supply: Option[];
-    finishes: Option[];
-    units: Option[];
-    locations: string[];
-};
-
-export type PreorderRow = PreorderBrief & {
+export type StoneEdit = {
     name: string;
-    product: string;
-    details: string;
-    kind: 'slab' | 'quantity' | 'furniture';
-    reference: string;
-    project: string;
-    client: string;
-    arrived: string | null;
-    ordered_on: string | null;
+    stone_type_id: string;
+    brand_id: string;
+    origin: string;
+};
+
+export type FurnitureEdit = {
+    name: string;
+    furniture_type_id: string;
+    inquiry_id: string;
+    condition: string;
+    condition_note: string;
     width: string;
     length: string;
-    thickness: string;
-    url: string;
+    height: string;
+    description: string;
+};
+
+/** A row of the inventory. Stones of the same size and finish share one. */
+export type InventoryRow = {
+    key: string;
+    kind_label: string;
+    product_id: number;
+    name: string;
+    /** "ARA-0001 to ARA-0003". */
+    code: string | null;
+    photo: string | null;
+    details: string;
+    in_stock: string;
+    states: StatusBadge[];
+    on_website: boolean;
+    facts: [string, string][];
+    description: string | null;
+    pieces: StockPiece[];
+    history: StockHistory[];
+} & (
+    | { kind: 'stone'; edit: StoneEdit | null }
+    | { kind: 'furniture'; edit: FurnitureEdit | null }
+    | { kind: 'material'; edit: null }
+);
+
+export type StoneChoice = Option & {
+    type: string;
+    next_label: string;
+    next_code: string;
+    finishes: Option[];
+};
+
+export type InventoryChoices = {
+    stones: StoneChoice[];
+    stone_types: (Option & { finishes: Option[] })[];
+    brands: Option[];
+    furniture_types: Option[];
+    returned_from: Option[];
+    materials: Option[];
 };
 
 export type ReturnOrder = {
@@ -172,7 +231,6 @@ export type ReturnOrder = {
         is_slab: boolean;
         max: number;
         unit: string | null;
-        location: string | null;
     }[];
     supplies: {
         id: number;

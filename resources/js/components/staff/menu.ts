@@ -13,7 +13,6 @@ import {
     MessageCircleMore,
     PackageCheck,
     PackageOpen,
-    Truck,
     ScrollText,
     Signature,
     Stamp,
@@ -249,7 +248,7 @@ const supplyMenu: MenuItem[] = [
         title: 'Material release',
         href: supply.releases(),
         icon: PackageCheck,
-        pages: ['supply/releases', 'supply/release', 'supply/returns'],
+        pages: ['supply/release'],
         count: 'release',
     },
     {
@@ -257,13 +256,6 @@ const supplyMenu: MenuItem[] = [
         href: supply.inventory(),
         icon: PackageOpen,
         pages: ['supply/inventory'],
-    },
-    {
-        title: 'Preorders',
-        href: supply.preorders(),
-        icon: Truck,
-        pages: ['supply/preorders'],
-        count: 'preorders',
     },
     {
         title: 'Inquiries',

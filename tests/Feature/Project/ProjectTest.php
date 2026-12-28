@@ -65,7 +65,7 @@ beforeEach(function () {
         app(JobOrderService::class)->save($this->inquiry->refresh(), $this->dennis, [], UploadedFile::fake()->create('JO.pdf', 40, 'application/pdf'), true);
         $installers = app(InstallerService::class);
         $adhesive = Product::create(['type' => ProductType::Supply, 'name' => 'Stone adhesive, 20 kg bag', 'slug' => 'stone-adhesive'])->refresh();
-        app(StockService::class)->addQuantity($adhesive, $this->mario, ['quantity' => '20', 'location' => 'Shelf S-01']);
+        app(StockService::class)->addQuantity($adhesive, $this->mario, ['quantity' => '20']);
         $installers->assign($this->inquiry->refresh(), $this->ramon, $this->joy);
         $supply = $installers->addSupply($this->inquiry, $this->project, $adhesive, '2', $this->joy);
         $installers->check($this->inquiry, $this->project, true, $this->joy);
@@ -409,6 +409,7 @@ test('the demo data fills every Project Coordinator page', function () {
     Http::preventStrayRequests();
     $this->seed();
     $this->seed(ProjectDemoSeeder::class);
+    clearStockPhotos();
     $arnel = User::query()->where('email', 'project@example.com')->sole();
 
     $this->actingAs($arnel)->get(route('project.projects'))->assertOk()->assertInertia(fn (Assert $page) => $page

@@ -6,6 +6,7 @@ use App\Enums\InquiryDecisionType;
 use App\Enums\InquiryStatus;
 use App\Enums\LeadSource;
 use App\Enums\PaymentMethod;
+use App\Enums\ProductType;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Models\Inquiry;
@@ -135,24 +136,21 @@ final readonly class Reports
 
     /**
      * The stock on hand today, whatever the dates of the report: slabs for
-     * sale and held for paid orders, other stone by its unit, and supplies.
+     * sale and held for paid orders, returned furniture for sale, and supplies.
      *
-     * @return array{slabs: int, stones: int, held: int, other: list<string>, supplies: int, low: list<array{name: string, left: string, level: int}>}
+     * @return array{slabs: int, stones: int, held: int, furniture: int, supplies: int, low: list<array{name: string, left: string, level: int}>}
      */
     public static function stock(): array
     {
         $rows = StockLevels::items()->with('product')->get();
-        $slabs = $rows->filter(fn (StockItem $item): bool => $item->isSlab());
+        $slabs = $rows->filter(fn (StockItem $item): bool => $item->isPiece() && $item->product->type === ProductType::Stone);
         $available = $slabs->filter(fn (StockItem $item): bool => (float) $item->getAttribute('available') > 0);
 
         return [
             'slabs' => $available->count(),
             'stones' => $available->pluck('product_id')->unique()->count(),
             'held' => $slabs->filter(fn (StockItem $item): bool => (float) $item->getAttribute('reserved') > 0)->count(),
-            'other' => array_values($rows->filter(fn (StockItem $item): bool => $item->unit !== null)
-                ->groupBy(fn (StockItem $item): string => $item->unit->value ?? '')
-                ->map(fn (Collection $items, string $unit): string => StockItem::number((float) $items->sum(fn (StockItem $item): float => (float) $item->getAttribute('available')))." {$unit}")
-                ->all()),
+            'furniture' => $rows->filter(fn (StockItem $item): bool => $item->isPiece() && $item->product->type === ProductType::Furniture && (float) $item->getAttribute('available') > 0)->count(),
             'supplies' => $rows->filter(fn (StockItem $item): bool => $item->isSupply())->pluck('product_id')->unique()->count(),
             'low' => array_values(StockLevels::low()->map(fn (ProductVariant $variant): array => [
                 'name' => $variant->product->name.(($size = implode(', ', array_filter([$variant->size?->label(), $variant->thickness?->label()]))) === '' ? '' : ", {$size}"),
@@ -163,7 +161,7 @@ final readonly class Reports
     }
 
     /**
-     * Stone and finished furniture clients are waiting for, with the late
+     * Stone clients are waiting for, with the late
      * ones first, the latest of them at the top.
      *
      * @return EloquentCollection<int, Preorder>

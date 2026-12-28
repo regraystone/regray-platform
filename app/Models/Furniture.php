@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The details only furniture has. Finished furniture is bought ready-made
- * from a brand; the rest is made by Regray from stone.
+ * The details only furniture has. Finished furniture is a piece returned from
+ * an order, ready to sell again; the rest is made by Regray from stone.
  *
  * @property int $id
  * @property int $product_id

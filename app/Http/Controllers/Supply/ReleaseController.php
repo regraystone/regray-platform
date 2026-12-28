@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Supply;
 
+use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\SupplyPresenter;
 use App\Models\Inquiry;
@@ -10,92 +11,70 @@ use App\Models\ProjectSupply;
 use App\Models\StockItem;
 use App\Queries\SupplyWork;
 use App\Services\MaterialReleaseService;
-use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /** Supply Operations hands each order's stone and supplies to its projects. */
 class ReleaseController extends Controller
 {
-    private const array TABS = ['todo' => 'To release', 'supplies' => 'More supplies', 'returns' => 'Returns', 'all' => 'All'];
-
     public function __construct(private readonly SupplyWork $work) {}
 
-    public function index(Request $request): Response
+    /** The first order of the list, or none. */
+    public function index(): Response
     {
-        $search = trim($request->string('q')->toString());
-        $tab = $request->string('tab')->toString();
-        $tab = isset(self::TABS[$tab]) ? $tab : 'todo';
-
-        $rows = Paging::of($this->tab($tab)
-            ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->with(SupplyPresenter::LOAD)
-            ->orderByRaw(SupplyWork::READY_AT.($tab === 'all' ? ' desc' : ' asc').' nulls last')->orderBy('id'));
-
-        return Inertia::render('supply/releases', [
-            'filters' => ['tab' => $tab, 'q' => $search],
-            'tabs' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label, 'count' => $this->tab($value)->count()], array_keys(self::TABS), self::TABS),
-            'paging' => Paging::present($rows),
-            'releases' => $rows->getCollection()->map(fn (Inquiry $inquiry): array => SupplyPresenter::row($inquiry, $tab === 'returns')),
-        ]);
+        return $this->page(null);
     }
 
     public function show(Inquiry $inquiry): Response
     {
-        $this->open($inquiry);
+        $inquiry->load('statusHistory');
+        Gate::authorize('view', $inquiry);
+        // A preorder can arrive before the order gets here.
+        abort_unless(MaterialReleaseService::reached($inquiry) || $this->work->onPreorder()->whereKey($inquiry->id)->exists(), 404);
 
-        return Inertia::render('supply/release', [
-            'order' => SupplyPresenter::order($inquiry),
-            'locations' => MaterialReleaseService::locations(),
-            'inquiry_url' => route('supply.inquiries.show', $inquiry, absolute: false),
-        ]);
+        return $this->page($inquiry);
     }
 
-    public function slabs(Request $request, Inquiry $inquiry, MaterialReleaseService $release): RedirectResponse
+    /** Releases everything picked in the window, at once. */
+    public function release(Request $request, Inquiry $inquiry, MaterialReleaseService $release): RedirectResponse
     {
         Gate::authorize('view', $inquiry);
         $data = $request->validate([
-            'item_id' => ['required', 'integer'],
-            'slabs' => ['required', 'array', 'min:1'],
-            'slabs.*' => ['integer'],
-        ], ['slabs.required' => 'Pick the slabs to release.', 'slabs.min' => 'Pick the slabs to release.']);
+            'slabs' => ['array'],
+            'slabs.*.item_id' => ['required', 'integer', 'distinct'],
+            'slabs.*.slabs' => ['required', 'array', 'min:1'],
+            'slabs.*.slabs.*' => ['integer', 'distinct'],
+            'quantities' => ['array'],
+            'quantities.*.item_id' => ['required', 'integer'],
+            'quantities.*.stock_item_id' => ['required', 'integer'],
+            'quantities.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            'supplies' => ['array'],
+            'supplies.*' => ['integer', 'distinct'],
+        ], ['quantities.*.quantity.*' => 'Enter how much to release.']);
+        $slabs = array_map(fn (array $row): array => ['item_id' => (int) $row['item_id'], 'slabs' => array_values(array_map('intval', $row['slabs']))], array_values($data['slabs'] ?? []));
+        $quantities = array_map(fn (array $row): array => ['item_id' => (int) $row['item_id'], 'stock_item_id' => (int) $row['stock_item_id'], 'quantity' => (float) $row['quantity']], array_values($data['quantities'] ?? []));
+        $supplies = array_values(array_map('intval', $data['supplies'] ?? []));
 
-        $item = InquiryItem::query()->findOrFail($request->integer('item_id'));
-        $slabs = array_values(array_map('intval', $data['slabs']));
-        $release->releaseSlabs($inquiry, $item, $slabs, $request->user());
-        Inertia::flash('toast', ['type' => 'success', 'message' => count($slabs).' '.str('slab')->plural(count($slabs))." of {$item->product->name} released."]);
+        if ($slabs === [] && $quantities === [] && $supplies === []) {
+            throw ValidationException::withMessages(['slabs' => 'Pick what to release.']);
+        }
 
-        return back(303);
-    }
+        $release->release($inquiry, $slabs, $quantities, $supplies, $request->user());
+        $hasFurniture = InquiryItem::query()->whereKey(array_column($slabs, 'item_id'))->whereRelation('product', 'type', ProductType::Furniture)->exists();
+        $count = fn (int $n, string $one): ?string => $n === 0 ? null : "{$n} ".str($one)->plural($n);
+        $what = implode(' and ', array_filter([
+            $count(array_sum(array_map(fn (array $row): int => count($row['slabs']), $slabs)), $hasFurniture ? 'piece' : 'slab'),
+            $count(count($quantities), 'other stone'),
+            $count(count($supplies), 'supply'),
+        ]));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$what} released to {$inquiry->reference}."]);
 
-    public function quantity(Request $request, Inquiry $inquiry, MaterialReleaseService $release): RedirectResponse
-    {
-        Gate::authorize('view', $inquiry);
-        $data = $request->validate([
-            'item_id' => ['required', 'integer'],
-            'stock_item_id' => ['required', 'integer'],
-            'quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],
-        ], ['stock_item_id.required' => 'Choose the stock to release from.', 'quantity.required' => 'Enter how much.', 'quantity.gt' => 'Enter how much.']);
-
-        $item = InquiryItem::query()->findOrFail($request->integer('item_id'));
-        $from = StockItem::query()->findOrFail($request->integer('stock_item_id'));
-        $release->releaseQuantity($inquiry, $item, $from, (float) $data['quantity'], $request->user());
-        Inertia::flash('toast', ['type' => 'success', 'message' => StockItem::number((float) $data['quantity'])." {$from->unit?->value} of {$item->product->name} released."]);
-
-        return back(303);
-    }
-
-    public function supply(Request $request, Inquiry $inquiry, ProjectSupply $supply, MaterialReleaseService $release): RedirectResponse
-    {
-        Gate::authorize('view', $inquiry);
-        $release->releaseSupply($inquiry, $supply, $request->user());
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$supply->product->name} released to {$supply->project->name}."]);
-
-        return back(303);
+        return self::stay($inquiry);
     }
 
     public function takeBack(Request $request, Inquiry $inquiry, ProjectSupply $supply, MaterialReleaseService $release): RedirectResponse
@@ -106,7 +85,25 @@ class ReleaseController extends Controller
         $release->takeBack($inquiry, $supply, (float) $data['quantity'], $request->user());
         Inertia::flash('toast', ['type' => 'success', 'message' => StockItem::number((float) $data['quantity'])." × {$supply->product->name} back in the inventory."]);
 
-        return back(303);
+        return self::stay($inquiry);
+    }
+
+    /** Released stone that a revision made extra. */
+    public function takeBackStone(Request $request, Inquiry $inquiry, MaterialReleaseService $release): RedirectResponse
+    {
+        Gate::authorize('view', $inquiry);
+        $data = $request->validate([
+            'item_id' => ['required', 'integer'],
+            'stock_item_id' => ['required', 'integer'],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],
+        ], ['quantity.required' => 'Enter how much came back.', 'quantity.gt' => 'Enter how much came back.']);
+
+        $item = InquiryItem::query()->findOrFail($request->integer('item_id'));
+        $stock = StockItem::query()->with('product')->findOrFail($request->integer('stock_item_id'));
+        $release->takeBackStone($inquiry, $item, $stock, (float) $data['quantity'], $request->user());
+        Inertia::flash('toast', ['type' => 'success', 'message' => $stock->title().' is back in the inventory.']);
+
+        return self::stay($inquiry);
     }
 
     public function damaged(Request $request, Inquiry $inquiry, MaterialReleaseService $release): RedirectResponse
@@ -123,9 +120,9 @@ class ReleaseController extends Controller
         $item = InquiryItem::query()->findOrFail($request->integer('item_id'));
         $stock = StockItem::query()->findOrFail($request->integer('stock_item_id'));
         $release->damaged($inquiry, $item, $stock, (float) ($data['quantity'] ?? 1), trim($data['reason']), $request->user(), $data['expected_at'] ?? null);
-        Inertia::flash('toast', ['type' => 'success', 'message' => ($stock->code ?? $stock->product->name).' marked damaged.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $stock->title().' marked damaged.']);
 
-        return back(303);
+        return self::stay($inquiry);
     }
 
     public function confirm(Request $request, Inquiry $inquiry, MaterialReleaseService $release): RedirectResponse
@@ -134,25 +131,32 @@ class ReleaseController extends Controller
         $release->confirmNothingLeft($inquiry, $request->user());
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} moved to Not started."]);
 
-        return to_route('supply.releases');
+        return self::stay($inquiry);
     }
 
-    /** @return Builder<Inquiry> */
-    private function tab(string $tab): Builder
+    /** Back to the order that was open, even when it left the queue. */
+    public static function stay(Inquiry $inquiry): RedirectResponse
     {
-        return match ($tab) {
-            'supplies' => $this->work->suppliesLeft(),
-            'returns' => $this->work->returns(),
-            'all' => $this->work->reached(),
-            default => $this->work->toRelease(),
-        };
+        // A preorder that arrived before its order got here leaves nothing to open.
+        $isOpen = MaterialReleaseService::reached($inquiry->load('statusHistory')) || $inquiry->projects()->whereHas('items.preorders', fn (Builder $preorder) => $preorder->whereNull('arrived_at'))->exists();
+
+        return $isOpen ? to_route('supply.releases.show', $inquiry, 303) : to_route('supply.releases', [], 303);
     }
 
-    private function open(Inquiry $inquiry): void
+    private function page(?Inquiry $inquiry): Response
     {
-        $inquiry->load('statusHistory');
-        Gate::authorize('view', $inquiry);
-        abort_unless(MaterialReleaseService::reached($inquiry), 404);
-        $inquiry->load(SupplyPresenter::LOAD);
+        $rows = $this->work->waiting()->with(SupplyPresenter::LOAD)
+            ->orderByRaw(SupplyWork::READY_AT.' asc nulls last')->orderBy('id')->get();
+        $inquiry ??= $rows->first();
+        $inquiry?->load(SupplyPresenter::LOAD);
+        $returns = $inquiry !== null && MaterialReleaseService::returnsWaiting($inquiry);
+
+        return Inertia::render('supply/release', [
+            'waiting' => $rows->map(fn (Inquiry $row): array => SupplyPresenter::card($row))->all(),
+            'url' => $inquiry === null ? null : route('supply.releases.show', $inquiry, absolute: false),
+            'order' => $inquiry === null ? null : SupplyPresenter::order($inquiry),
+            'returns' => $returns ? SupplyPresenter::returns($inquiry) : null,
+            'inquiry_url' => $inquiry === null ? null : route('supply.inquiries.show', $inquiry, absolute: false),
+        ]);
     }
 }

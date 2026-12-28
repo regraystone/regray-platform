@@ -26,6 +26,7 @@ class InquiryHistory
         'approval' => 'Approvals',
         'quotation' => 'Quotations',
         'payment' => 'Payments',
+        'inventory' => 'Inventory',
         'schedule' => 'Schedule',
         'inquiry' => 'Inquiry and lead',
         'file' => 'Files',

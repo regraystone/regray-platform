@@ -4,6 +4,7 @@ namespace App\Http\Presenters;
 
 use App\Enums\InquiryStatus;
 use App\Enums\PaymentStepType;
+use App\Enums\ProductType;
 use App\Enums\QuotationFeeType;
 use App\Enums\QuotationSource;
 use App\Enums\QuotationState;
@@ -166,7 +167,12 @@ class QuotationPresenter
                 'service' => $project->application->name ?? $project->service->name,
                 'photo' => self::photo($project),
                 // What can be added back after its line was removed.
-                'items' => array_values($project->items->map(fn (InquiryItem $item): array => ['id' => $item->id, 'name' => $item->product->name, 'details' => $item->details()])->all()),
+                'items' => array_values($project->items->map(fn (InquiryItem $item): array => [
+                    'id' => $item->id,
+                    'name' => $item->product->name,
+                    'details' => $item->details(),
+                    'can_preorder' => $item->product->type !== ProductType::Furniture,
+                ])->all()),
             ])->all()),
             'items' => array_values($quotation->items->map(fn (QuotationItem $item): array => [
                 'inquiry_project_id' => $item->inquiry_project_id,

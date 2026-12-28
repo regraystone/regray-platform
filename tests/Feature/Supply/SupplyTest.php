@@ -13,21 +13,30 @@ use App\Models\AuditLog;
 use App\Models\FurnitureType;
 use App\Models\Inquiry;
 use App\Models\InquiryItem;
+use App\Models\Preorder;
 use App\Models\Product;
 use App\Models\ProjectSupply;
+use App\Models\QuotationItem;
 use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Models\StoneType;
 use App\Models\User;
+use App\Queries\SupplyWork;
+use App\Services\InquiryService;
 use App\Services\JobOrderService;
 use App\Services\MaterialReleaseService;
 use App\Services\OrderVerificationService;
 use App\Services\QuotationService;
 use App\Services\RefundService;
 use App\Services\StockService;
+use App\Services\WorkNotifier;
+use App\Support\LocalTime;
 use App\Support\StockLevels;
 use Database\Seeders\SupplyDemoSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -73,9 +82,16 @@ beforeEach(function () {
         'unit_price' => '18000',
         ...$more,
     ];
-    $this->slabs = fn (Product $product, int $count = 1, array $more = []) => $this->stock->addSlabs($product, $this->mario, [
-        'width' => '3.02', 'length' => '1.91', 'thickness' => '20', 'count' => $count, 'location' => 'Rack A-04', ...$more,
-    ]);
+    $this->slabs = fn (Product $product, int $count = 1, array $more = []) => Collection::times($count, fn () => $this->stock->addPiece($product, $this->mario, [
+        'width' => '3.02', 'length' => '1.91', 'thickness' => '20', ...$more,
+    ]));
+    // Stone counted by its unit, from before every stone was one piece.
+    $this->counted = function (Product $product, string $quantity): StockItem {
+        $row = StockItem::query()->create(['product_id' => $product->id, 'unit' => QuotationUnit::SquareMetre]);
+        $this->stock->record($row, StockMovementType::Received, (float) $quantity, $this->mario, 'Received.');
+
+        return $row;
+    };
     $this->held = fn (InquiryItem $item): float => (float) collect(StockLevels::forInquiryItems([$item->id]))->sum('reserved');
     $this->out = fn (InquiryItem $item): float => (float) collect(StockLevels::forInquiryItems([$item->id]))->sum('released');
 
@@ -89,7 +105,7 @@ beforeEach(function () {
     };
 });
 
-$pages = ['supply.releases', 'supply.inventory', 'supply.preorders', 'supply.inquiries'];
+$pages = ['supply.releases', 'supply.inventory', 'supply.inquiries'];
 
 test('only Supply Operations opens their pages', function (string $page) {
     $this->get(route($page))->assertRedirect(route('login'));
@@ -111,53 +127,36 @@ test('Supply Operations starts at material release and can do what the documenta
     ]);
 });
 
-test('slabs get their own numbers, and other stone and supplies are counted by quantity', function () {
+test('each stone gets its own number and label, and supplies are counted by quantity', function () {
     $slabs = ($this->slabs)($this->taj, 2, ['reason' => 'Shipment of 2 slabs']);
-    $pebbles = ($this->stone)('River Pebbles', 'Diameter 2–5 cm');
-    $rows = $this->stock->addQuantity($pebbles, $this->mario, ['unit' => QuotationUnit::SquareMetre, 'quantity' => '12.5', 'location' => 'Bay 2']);
     $adhesive = $this->stock->newSupply($this->mario, 'Stone adhesive, 20 kg bag', 5);
-    $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '8', 'location' => 'Shelf S-01']);
+    $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '8']);
 
     expect($slabs->pluck('code')->all())->toBe(['TAJ-0001', 'TAJ-0002'])
+        ->and($slabs->pluck('label')->all())->toBe(['Taj Mahal I', 'Taj Mahal II'])
         ->and($slabs->first()->size())->toBe('3.02 × 1.91 m, 20 mm')
-        ->and(StockLevels::available([$rows->id]))->toBe([$rows->id => 12.5])
-        ->and(StockMovement::query()->where('type', StockMovementType::Received)->count())->toBe(4)
+        ->and(StockMovement::query()->where('type', StockMovementType::Received)->count())->toBe(3)
         ->and(AuditLog::query()->where('event', 'stock.received')->first()->reason)->toBe('Shipment of 2 slabs');
 
-    // Furniture never goes in, and a slab stone is never counted by quantity.
+    // Furniture Regray makes never goes in, and a stone is never counted by quantity.
     $chair = Product::query()->create(['type' => ProductType::Furniture, 'name' => 'Lounge chair', 'slug' => 'lounge-chair']);
-    expect(fn () => $this->stock->addQuantity($chair, $this->mario, ['quantity' => '1']))->toThrow('Furniture is never kept in the inventory.')
-        ->and(fn () => $this->stock->addQuantity($this->taj, $this->mario, ['quantity' => '1']))->toThrow('Taj Mahal is kept per slab.');
-
-    $this->actingAs($this->mario)->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
-        ->component('supply/inventory')
-        ->where('tabs.0.count', 2)
-        ->where('tabs.1.count', 1)
-        ->where('tabs.2.count', 1)
-        ->where('stats.available', 2)
-        ->where('stats.stones', 1)
-        ->where('rows.0.code', 'TAJ-0001')
-        ->where('rows.0.state.label', 'Available')
-        ->where('rows.0.location', 'Rack A-04')
-        ->where('rows.0.movements.0.type', 'Received'));
+    expect(fn () => $this->stock->addQuantity($this->taj, $this->mario, ['quantity' => '1']))->toThrow('Taj Mahal is added one piece at a time.')
+        ->and(fn () => $this->stock->addPiece($chair, $this->mario, ['width' => '1', 'length' => '1']))->toThrow('Lounge chair is not kept piece by piece.');
 });
 
-test('a count, a move and damage each leave a movement, and stock never goes below zero', function () {
+test('a count and damage each leave a movement, and stock never goes below zero', function () {
     $adhesive = $this->stock->newSupply($this->mario, 'Stone adhesive, 20 kg bag', 5);
-    $row = $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '8', 'location' => 'Shelf S-01']);
+    $row = $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '8']);
     $this->actingAs($this->mario);
 
     $this->post(route('supply.inventory.count', $row), ['counted' => '6', 'reason' => 'Two bags were opened.'])->assertSessionHasNoErrors();
-    $this->post(route('supply.inventory.move', $row), ['location' => 'Shelf S-04'])->assertSessionHasNoErrors();
     $this->post(route('supply.inventory.damaged', $row), ['quantity' => '1', 'reason' => 'The bag got wet.'])->assertSessionHasNoErrors();
     $this->post(route('supply.inventory.damaged', $row), ['quantity' => '9', 'reason' => 'Too many.'])
         ->assertInertiaFlash('toast.message', 'Only stock that is in the inventory can be marked damaged here. Released stock is marked on its order.');
     $this->post(route('supply.inventory.count', $row), ['counted' => '-1', 'reason' => 'Oops.'])->assertSessionHasErrors('counted');
 
     expect(StockLevels::available([$row->id]))->toBe([$row->id => 5.0])
-        ->and($row->refresh()->location->name)->toBe('Shelf S-04')
-        ->and(StockMovement::query()->where('type', StockMovementType::Adjusted)->sole()->quantity)->toBe('-2.00')
-        ->and(AuditLog::query()->where('event', 'stock.moved')->exists())->toBeTrue();
+        ->and(StockMovement::query()->where('type', StockMovementType::Adjusted)->sole()->quantity)->toBe('-2.00');
 
     // Dropping to its level tells Supply Operations once.
     $notice = $this->mario->notifications()->where('type', 'stock.low')->sole();
@@ -277,36 +276,73 @@ test('the materials go out slab by slab, and the order moves to Not started when
         ->and($notice->data['url'])->toBe(route('supply.releases.show', $this->inquiry, absolute: false));
 
     $this->actingAs($this->mario)->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
-        ->component('supply/releases')
-        ->where('tabs.0.count', 1)
-        ->where('releases.0.reference', $this->inquiry->reference)
-        ->where('releases.0.state.label', 'Not started')
+        ->component('supply/release')
+        ->has('waiting', 1)
+        ->where('waiting.0.kind', 'Release')
+        ->where('waiting.0.waiting', '40 days')
+        ->where('waiting.0.amount', '2 slabs to release')
+        ->where('order.reference', $this->inquiry->reference)
+        ->where('order.box.rows.0', ['Released', '0 of 2 slabs'])
+        ->where('order.can_release', true)
         ->where('staff.counts.release', 1));
     $this->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->component('supply/release')
         ->where('order.projects.0.lines.0.name', 'Taj Mahal')
         ->where('order.projects.0.lines.0.need', '2 slabs, 11.4 sqm')
-        ->where('order.projects.0.lines.0.state.label', 'To pick')
+        ->where('order.projects.0.lines.0.state.label', 'To release')
         ->where('order.projects.0.lines.0.options', fn ($options) => collect($options)->pluck('held')->all() === [true, true, false])
         ->where('order.blocker', null));
 
     // Picking a slab other than the held one lets the held one go.
-    $this->post(route('supply.releases.slabs', $this->inquiry), ['item_id' => $this->vanity->id, 'slabs' => [$slabs[2]->id]])
-        ->assertInertiaFlash('toast.message', '1 slab of Taj Mahal released.');
+    $this->post(route('supply.releases.release', $this->inquiry), ['slabs' => [['item_id' => $this->vanity->id, 'slabs' => [$slabs[2]->id]]]])
+        ->assertInertiaFlash('toast.message', "1 slab released to {$this->inquiry->reference}.");
 
     expect(($this->out)($this->vanity))->toBe(1.0)
         ->and(($this->held)($this->vanity))->toBe(1.0)
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
 
     // The same slab cannot go out twice.
-    $this->post(route('supply.releases.slabs', $this->inquiry), ['item_id' => $this->vanity->id, 'slabs' => [$slabs[2]->id]])
-        ->assertInertiaFlash('toast.message', 'Only 0 slabs of TAJ-0003, Taj Mahal is available.');
+    $this->post(route('supply.releases.release', $this->inquiry), ['slabs' => [['item_id' => $this->vanity->id, 'slabs' => [$slabs[2]->id]]]])
+        ->assertInertiaFlash('toast.message', 'Only 0 slabs of Taj Mahal III, TAJ-0003 is available.');
 
     $held = collect(StockLevels::forInquiryItems([$this->vanity->id]))->firstWhere('reserved', '>', 0)['stock_item_id'];
-    $this->post(route('supply.releases.slabs', $this->inquiry), ['item_id' => $this->vanity->id, 'slabs' => [$held]]);
+    $this->post(route('supply.releases.release', $this->inquiry), ['slabs' => [['item_id' => $this->vanity->id, 'slabs' => [$held]]]]);
 
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted)
         ->and(AuditLog::query()->where('event', 'materials.released')->count())->toBe(2);
+});
+
+test('everything picked goes out at once, or nothing does', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $grout = $this->stock->newSupply($this->mario, 'Grout, light gray', null);
+    $supply = ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $grout->id, 'quantity' => '2', 'added_by' => $this->mario->id, 'created_at' => now()]);
+    $picked = ['slabs' => [['item_id' => $this->vanity->id, 'slabs' => $slabs->pluck('id')->all()]], 'supplies' => [$supply->id]];
+    $this->actingAs($this->mario);
+
+    $this->post(route('supply.releases.release', $this->inquiry), [])->assertSessionHasErrors(['slabs' => 'Pick what to release.']);
+    $this->post(route('supply.releases.release', $this->inquiry), $picked);
+    expect(($this->out)($this->vanity))->toBe(0.0);
+
+    $this->stock->addQuantity($grout, $this->mario, ['quantity' => '2']);
+    $this->post(route('supply.releases.release', $this->inquiry), $picked)
+        ->assertInertiaFlash('toast.message', "2 slabs and 1 supply released to {$this->inquiry->reference}.");
+    expect(($this->out)($this->vanity))->toBe(2.0)
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+});
+
+test('a preorder can arrive before its order reaches material release', function () {
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()])]]);
+    paidBy($this->inquiry, $this->carla);
+
+    $this->actingAs($this->mario)->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page->has('waiting', 0));
+    $this->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.reference', $this->inquiry->reference));
+    $this->post(route('supply.preorders.arrived', $wall->preorders()->sole()), ['width' => '3.1', 'length' => '1.9', 'thickness' => '20'])->assertSessionHasNoErrors();
+    expect(($this->held)($wall))->toBe(1.0);
+    $this->get(route('supply.releases.show', $this->inquiry))->assertNotFound();
 });
 
 test('a slab held for another order cannot be picked', function () {
@@ -321,22 +357,22 @@ test('a slab held for another order cannot be picked', function () {
     $this->vanity->update(['quantity' => 3]);
 
     expect(fn () => $this->release->releaseSlabs($this->inquiry, $this->vanity, [$extra->id], $this->mario))
-        ->toThrow("{$extra->code} is held for another order.");
+        ->toThrow("{$extra->title()} is held for another order.");
 });
 
 test('supplies go out once they are in stock, and what comes back returns to the inventory', function () {
     acceptedFor($this->inquiry, $this->paolo, ['items' => [['inquiry_project_id' => $this->project->id, 'name' => 'Labor', 'unit' => 'pc', 'quantity' => '1', 'unit_price' => '5000']]]);
     ($this->toRelease)();
     $adhesive = $this->stock->newSupply($this->mario, 'Stone adhesive, 20 kg bag', null);
-    $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '2', 'location' => 'Shelf S-01']);
+    $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '2']);
     $supply = ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $adhesive->id, 'quantity' => '3', 'added_by' => $this->mario->id, 'created_at' => now()]);
     $this->actingAs($this->mario);
 
-    $this->post(route('supply.releases.supply', [$this->inquiry, $supply]))
+    $this->post(route('supply.releases.release', $this->inquiry), ['supplies' => [$supply->id]])
         ->assertInertiaFlash('toast.message', 'Only 2 of Stone adhesive, 20 kg bag is in stock and 3 are needed. Add the rest to the inventory first.');
 
-    $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '4', 'location' => 'Shelf S-02']);
-    $this->post(route('supply.releases.supply', [$this->inquiry, $supply]))->assertInertiaFlash('toast.message', 'Stone adhesive, 20 kg bag released to Staircase.');
+    $this->stock->addQuantity($adhesive, $this->mario, ['quantity' => '4']);
+    $this->post(route('supply.releases.release', $this->inquiry), ['supplies' => [$supply->id]])->assertInertiaFlash('toast.message', "1 supply released to {$this->inquiry->reference}.");
 
     expect(MaterialReleaseService::suppliesReleased($this->inquiry->load(MaterialReleaseService::LOAD)))->toBe([$supply->id => 3.0])
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
@@ -350,15 +386,16 @@ test('supplies go out once they are in stock, and what comes back returns to the
 test('supplies added after the materials went out reach Supply Operations without changing the status', function () {
     acceptedFor($this->inquiry, $this->paolo, ['items' => [['inquiry_project_id' => $this->project->id, 'name' => 'Labor', 'unit' => 'pc', 'quantity' => '1', 'unit_price' => '5000']]]);
     ($this->toRelease)();
-    $this->actingAs($this->mario)->post(route('supply.releases.confirm', $this->inquiry))->assertRedirect(route('supply.releases'));
+    $this->actingAs($this->mario)->post(route('supply.releases.confirm', $this->inquiry))->assertRedirect(route('supply.releases.show', $this->inquiry));
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
 
     $adhesive = $this->stock->newSupply($this->mario, 'Grout, light gray', null);
     ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $adhesive->id, 'quantity' => '2', 'added_by' => $this->mario->id, 'created_at' => now()]);
 
-    $this->get(route('supply.releases', ['tab' => 'supplies']))->assertInertia(fn (Assert $page) => $page
-        ->where('tabs.1.count', 1)
-        ->where('releases.0.state.label', 'More supplies'));
+    $this->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
+        ->has('waiting', 1)
+        ->where('waiting.0.kind', 'Supplies')
+        ->where('url', route('supply.releases.show', $this->inquiry, absolute: false)));
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
 });
 
@@ -371,50 +408,26 @@ test('preorders wait at Sourcing, and a stone that arrives is held for its order
 
     $preorder = $wall->preorders()->sole();
     expect($this->inquiry->status)->toBe(InquiryStatus::Sourcing)
-        ->and($preorder->ordered_at)->not->toBeNull()
         ->and($preorder->expected_at->toDateString())->toBe($date);
 
-    $this->actingAs($this->mario)->get(route('supply.preorders'))->assertInertia(fn (Assert $page) => $page
-        ->component('supply/preorders')
-        ->where('preorders.0.name', 'Prisma Onyx, 1 slab')
-        ->where('preorders.0.reference', $this->inquiry->reference)
-        ->where('preorders.0.width', '3.02'));
+    $this->actingAs($this->mario)->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
+        ->where('waiting.0.amount', '1 slab to arrive')
+        ->where('order.kind.label', 'Preorder')
+        ->where('order.can_release', false)
+        ->where('order.projects.0.lines.0.preorders.0.quantity', '1 slab')
+        ->where('order.projects.0.lines.0.preorders.0.width', '3.02'));
 
     // A new date goes to Sales and the client, with its reason.
     $this->post(route('supply.preorders.date', $preorder), ['expected_at' => now()->addDays(15)->toDateString(), 'reason' => 'The shipment missed its boat.'])->assertSessionHasNoErrors();
     expect($this->paolo->notifications()->where('type', 'preorder.date_changed')->sole()->data['body'])->toBe('The shipment missed its boat.')
         ->and($this->inquiry->client->user->notifications()->where('type', 'preorder.date_changed')->sole()->data['title'])->toStartWith('Prisma Onyx now arrives');
 
-    $this->post(route('supply.preorders.arrived', $preorder), ['width' => '3.1', 'length' => '1.9', 'thickness' => '20', 'location' => 'Rack C-01'])->assertSessionHasNoErrors();
+    $this->post(route('supply.preorders.arrived', $preorder), ['width' => '3.1', 'length' => '1.9', 'thickness' => '20'])->assertSessionHasNoErrors();
 
     expect($preorder->refresh()->arrived_at)->not->toBeNull()
         ->and(($this->held)($wall))->toBe(1.0)
         ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials)
         ->and($this->dennis->notifications()->where('type', 'preorder.arrived')->exists())->toBeTrue();
-});
-
-test('finished furniture is ordered from its brand, checked when it arrives, and ordered again when damaged', function () {
-    $type = FurnitureType::query()->create(['slug' => 'wardrobe', 'name' => 'Wardrobe']);
-    $wardrobe = Product::query()->create(['type' => ProductType::Furniture, 'name' => 'Walk-in wardrobe', 'slug' => 'walk-in-wardrobe']);
-    $wardrobe->furniture()->create(['furniture_type_id' => $type->id, 'is_finished' => true]);
-    $piece = ($this->itemOf)($this->inquiry, $wardrobe, 1);
-    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($piece, ['unit' => 'pc', 'quantity' => '1', 'is_preorder' => true, 'expected_on' => now()->addDays(30)->toDateString()])]]);
-    ($this->toRelease)();
-    $preorder = $piece->preorders()->sole();
-    $this->actingAs($this->mario);
-
-    expect($preorder->ordered_at)->toBeNull();
-    $this->post(route('supply.preorders.arrived', $preorder), ['checked' => true])->assertInertiaFlash('toast.message', 'Mark Walk-in wardrobe as ordered first.');
-    $this->post(route('supply.preorders.ordered', $preorder));
-    $this->post(route('supply.preorders.arrived', $preorder))->assertSessionHasErrors(['checked' => 'Check the piece before you mark it as arrived.']);
-    $this->post(route('supply.preorders.arrived', $preorder), ['checked' => true])->assertSessionHasNoErrors();
-
-    expect(StockItem::query()->where('product_id', $wardrobe->id)->exists())->toBeFalse()
-        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
-
-    $this->post(route('supply.preorders.reorder', $preorder), ['reason' => 'A door is scratched.'])->assertSessionHasNoErrors();
-    expect($preorder->refresh()->arrived_at)->toBeNull()
-        ->and($preorder->ordered_at)->toBeNull();
 });
 
 test('a released slab that breaks is replaced, or becomes a preorder when there is none', function () {
@@ -432,6 +445,10 @@ test('a released slab that breaks is replaced, or becomes a preorder when there 
     expect(($this->out)($this->vanity))->toBe(0.0)
         ->and(($this->held)($this->vanity))->toBe(1.0)
         ->and(StockMovement::query()->where('type', StockMovementType::Damaged)->sole()->inquiry_item_id)->toBe($this->vanity->id);
+    // The order is past material release, and its replacement still has to go out.
+    $this->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
+        ->has('waiting', 1)
+        ->where('waiting.0.amount', '1 slab to release'));
 
     // With the rest gone, the next break makes it a preorder.
     $second = collect(StockLevels::forInquiryItems([$this->vanity->id]))->firstWhere('reserved', '>', 0)['stock_item_id'];
@@ -455,24 +472,21 @@ test('a cancelled order whose materials went out waits at For refund until Suppl
     $refunds->decide($refund, staff(Role::Owner), RefundDecision::Approved);
 
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForRefund)
-        ->and($this->mario->notifications()->where('type', 'stock.returns')->sole()->data['url'])->toBe(route('supply.returns.show', $this->inquiry, absolute: false));
+        ->and($this->mario->notifications()->where('type', 'stock.returns')->sole()->data['url'])->toBe(route('supply.releases.show', $this->inquiry, absolute: false));
 
-    $this->actingAs($this->mario)->get(route('supply.releases', ['tab' => 'returns']))->assertInertia(fn (Assert $page) => $page
-        ->where('tabs.2.count', 1)
-        ->where('releases.0.action', 'Check returns'));
-    $this->get(route('supply.returns.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
-        ->component('supply/returns')
-        ->where('order.waiting', true)
-        ->where('order.stone.0.name', "Taj Mahal, {$slabs[0]->code}"));
+    $this->actingAs($this->mario)->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
+        ->where('waiting.0.amount', '1 slab to check')
+        ->where('returns.waiting', true)
+        ->where('returns.stone.0.name', "Taj Mahal I, {$slabs[0]->code}"));
+    $this->get(route('supply.returns.show', $this->inquiry))->assertRedirect(route('supply.releases.show', $this->inquiry));
 
     $this->post(route('supply.returns.store', $this->inquiry), [
-        'stone' => [['inquiry_item_id' => $this->vanity->id, 'stock_item_id' => $slabs[0]->id, 'back' => 1, 'damaged' => 0, 'location' => 'Rack B-03']],
+        'stone' => [['inquiry_item_id' => $this->vanity->id, 'stock_item_id' => $slabs[0]->id, 'back' => 1, 'damaged' => 0]],
         'note' => 'Not cut yet.',
-    ])->assertRedirect(route('supply.releases', ['tab' => 'returns']));
+    ])->assertRedirect(route('supply.releases'));
 
     expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled)
         ->and(StockLevels::available($slabs->pluck('id')->all()))->toBe([$slabs[0]->id => 1.0, $slabs[1]->id => 1.0])
-        ->and($slabs[0]->refresh()->location->name)->toBe('Rack B-03')
         ->and(AuditLog::query()->where('event', 'stock.returns_checked')->sole()->reason)->toBe('Not cut yet.');
 });
 
@@ -495,7 +509,8 @@ test('Supply Operations reads a paid order and its materials', function () {
     paidBy($this->inquiry, $this->carla);
     $this->get(route('supply.inquiries'))->assertInertia(fn (Assert $page) => $page
         ->component('supply/inquiries')
-        ->where('inquiries.0.reference', $this->inquiry->reference));
+        ->where('inquiries.0.reference', $this->inquiry->reference)
+        ->where('inquiries.0.materials_url', null));
     $this->get(route('supply.inquiries.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
         ->component('supply/inquiry')
         ->where('supply.url', null)
@@ -510,7 +525,10 @@ function supplyInStock(Product $product): float
 test('the Reports page shows the stock on hand, the preorders and the late arrivals', function () {
     ($this->slabs)($this->taj, 3);
     $pebbles = ($this->stone)('River Pebbles', 'Diameter 2–5 cm');
-    $this->stock->addQuantity($pebbles, $this->mario, ['unit' => QuotationUnit::SquareMetre, 'quantity' => '12.5']);
+    ($this->counted)($pebbles, '12.5');
+    $table = Product::query()->create(['type' => ProductType::Furniture, 'name' => 'Duo Table', 'slug' => 'duo-table']);
+    $table->furniture()->create(['furniture_type_id' => FurnitureType::query()->create(['slug' => 'tables', 'name' => 'Tables'])->id, 'is_finished' => true]);
+    $this->stock->addPiece($table, $this->mario, ['width' => '1', 'length' => '1']);
     $grout = $this->stock->newSupply($this->mario, 'Grout, warm gray, 5 kg bag', 5);
     $this->stock->addQuantity($grout, $this->mario, ['quantity' => '3']);
     $onyx = ($this->stone)('Prisma Onyx');
@@ -523,7 +541,7 @@ test('the Reports page shows the stock on hand, the preorders and the late arriv
         ->where('stock.slabs', 1)
         ->where('stock.stones', 1)
         ->where('stock.held', 2)
-        ->where('stock.other', ['12.5 sqm'])
+        ->where('stock.furniture', 1)
         ->where('stock.supplies', 1)
         ->where('stock.low', [['name' => 'Grout, warm gray, 5 kg bag', 'left' => '3', 'level' => 5]])
         ->where('preorders.waiting', 1)
@@ -547,27 +565,326 @@ test('the demo data fills every Supply Operations page', function () {
     Http::preventStrayRequests();
     $this->seed();
     $this->seed(SupplyDemoSeeder::class);
+    clearStockPhotos();
     $mario = User::query()->where('email', 'supply@example.com')->sole();
 
     $this->actingAs($mario)->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
-        ->where('tabs.0.count', 4)
-        ->where('releases', fn ($rows) => collect($rows)->pluck('client')->sort()->values()->all() === ['Carmen Lopez', 'Dante Flores', 'Mia Reyes', 'Paula Santos']));
+        ->where('waiting', fn ($rows) => collect($rows)->pluck('who')->filter(fn ($who) => str($who)->startsWith(['Carmen Lopez', 'Dante Flores', 'Mia Reyes', 'Paula Santos']))->count() === 4));
     $this->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
-        ->where('stats.available', 11)
-        ->where('stats.reserved', 3)
-        ->where('stats.low', 1)
-        ->where('stats.preorders', 1));
-
-    foreach (['supply.preorders', 'supply.inquiries'] as $page) {
-        $this->get(route($page))->assertOk();
-    }
+        ->where('paging.total', 19)
+        ->where('rows.1.name', 'Aurora Gold')
+        ->where('rows.1.on_website', false)
+        ->where('rows.1.pieces.0.label', 'Aurora Gold I'));
+    $this->get(route('supply.inquiries'))->assertOk();
 
     $carmen = Inquiry::query()->whereHas('client', fn ($client) => $client->where('full_name', 'Carmen Lopez'))->sole();
     $this->get(route('supply.releases.show', $carmen))->assertInertia(fn (Assert $page) => $page
-        ->where('order.projects.0.lines.0.state.label', 'To pick'));
+        ->where('order.projects.0.lines.0.state.label', 'To release'));
 
     // A second time adds nothing.
     $count = StockMovement::query()->count();
     $this->seed(SupplyDemoSeeder::class);
     expect(StockMovement::query()->count())->toBe($count);
+});
+
+/** A revision the client approved, with its job order updated when that is needed. */
+function revised(object $test, array $lines): void
+{
+    acceptedFor($test->inquiry->refresh(), $test->paolo, ['items' => $lines]);
+
+    if (JobOrderService::needsUpdate($test->inquiry->refresh()->load(JobOrderService::LOAD))) {
+        app(JobOrderService::class)->save($test->inquiry->refresh(), $test->dennis, [], UploadedFile::fake()->create('JO2.pdf', 40, 'application/pdf'), true);
+    }
+
+    $test->inquiry->refresh();
+}
+
+test('a preorder stone that arrived stays held through a revision, and a waiting one follows it', function () {
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 2);
+    $line = fn (int $days, array $more = []): array => ($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays($days)->toDateString(), ...$more]);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [$line(10)]]);
+    ($this->toRelease)();
+
+    // More slabs, later.
+    $wall->update(['quantity' => 3]);
+    revised($this, [$line(30)]);
+    $preorder = $wall->preorders()->sole();
+    expect($preorder->quantity)->toBe('3.00')
+        ->and($preorder->expected_at->toDateString())->toBe(now()->addDays(30)->toDateString());
+
+    // A date Supply Operations set stays when the revision changes only the price.
+    $this->travel(1)->minutes();
+    $this->release->changeDate($preorder, $this->mario, now()->addDays(45)->toDateString(), 'Late boat.');
+    $this->travel(1)->minutes();
+    revised($this, [$line(30, ['unit_price' => '19000'])]);
+    expect($preorder->refresh()->expected_at->toDateString())->toBe(now()->addDays(45)->toDateString());
+
+    $this->release->arrived($preorder, $this->mario, ['width' => '3', 'length' => '2', 'thickness' => '20']);
+    revised($this, [$line(31, ['unit_price' => '20000'])]);
+    expect(($this->held)($wall))->toBe(3.0)
+        ->and($wall->preorders()->whereNull('arrived_at')->exists())->toBeFalse()
+        ->and($this->inquiry->status)->toBe(InquiryStatus::PreparingMaterials);
+});
+
+test('a revision that drops the last preorder moves the order on from Sourcing', function () {
+    ($this->slabs)($this->taj, 2);
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity), ($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()])]]);
+    ($this->toRelease)();
+    expect($this->inquiry->status)->toBe(InquiryStatus::Sourcing);
+
+    revised($this, [($this->line)($this->vanity)]);
+    expect($this->inquiry->status)->toBe(InquiryStatus::PreparingMaterials)
+        ->and($this->mario->notifications()->where('type', 'job_order.updated')->count())->toBe(1);
+
+    $ids = collect(StockLevels::forInquiryItems([$this->vanity->id]))->pluck('stock_item_id')->all();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, $ids, $this->mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+});
+
+test('a count covers what is held too, and a held slab that is gone is replaced or reported', function () {
+    $pebbles = ($this->stone)('River Pebbles', 'Diameter 2–5 cm');
+    $row = ($this->counted)($pebbles, '10');
+    $slabs = ($this->slabs)($this->taj, 3);
+    $floor = ($this->itemOf)($this->inquiry, $pebbles, 1);
+    $this->stock->record($row, StockMovementType::Reserved, 4, $this->mario, 'Held for the order.', $floor);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($floor, ['quantity' => '4']), ($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->actingAs($this->mario);
+
+    $this->post(route('supply.inventory.count', $row), ['counted' => '10', 'reason' => 'Same.'])->assertInertiaFlash('toast.message', 'The count matches the stock, so nothing changes.');
+    $this->post(route('supply.inventory.count', $row), ['counted' => '9', 'reason' => 'One less.']);
+    expect(StockLevels::available([$row->id])[$row->id])->toBe(5.0)->and(($this->held)($floor))->toBe(4.0);
+
+    // The third slab takes the place of a lost one. Then there is none left.
+    $this->post(route('supply.inventory.count', $slabs[0]), ['counted' => '0', 'reason' => 'Not on the rack.']);
+    expect(($this->held)($this->vanity))->toBe(2.0)
+        ->and($this->paolo->notifications()->where('type', 'stock.short')->count())->toBe(0);
+    $this->post(route('supply.inventory.damaged', $slabs[1]), ['reason' => 'It fell.']);
+    expect(($this->held)($this->vanity))->toBe(1.0)
+        ->and($this->paolo->notifications()->where('type', 'stock.short')->count())->toBe(1);
+
+    // The lost slab turned up.
+    $this->post(route('supply.inventory.count', $slabs[0]), ['counted' => '1', 'reason' => 'Behind the rack.']);
+    expect(StockLevels::available([$slabs[0]->id])[$slabs[0]->id])->toBe(1.0);
+    $this->post(route('supply.inventory.count', $slabs[1]), ['counted' => '1', 'reason' => 'Oops.'])->assertInertiaFlash('toast.type', 'error');
+});
+
+test('stone and supplies the order needs no more come back', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, $slabs->pluck('id')->all(), $this->mario);
+    $this->actingAs($this->mario);
+    $back = ['item_id' => $this->vanity->id, 'stock_item_id' => $slabs[0]->id, 'quantity' => 1];
+    $this->post(route('supply.releases.take-back-stone', $this->inquiry), $back)->assertSessionHasErrors(['quantity' => 'The order still needs it.']);
+
+    $this->vanity->update(['quantity' => 1]);
+    revised($this, [($this->line)($this->vanity, ['quantity' => '5.7'])]);
+    $this->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page
+        ->has('waiting', 1)
+        ->where('waiting.0.amount', '1 material to take back')
+        ->where('order.projects.0.lines.0.extra', 1));
+
+    $this->post(route('supply.releases.take-back-stone', $this->inquiry), $back)->assertSessionHasNoErrors()->assertRedirect(route('supply.releases.show', $this->inquiry));
+    expect(StockLevels::available([$slabs[0]->id])[$slabs[0]->id])->toBe(1.0)->and(($this->out)($this->vanity))->toBe(1.0);
+    $this->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page->has('waiting', 0));
+
+    // The installers lowered a supply that already went out.
+    $grout = $this->stock->newSupply($this->mario, 'Grout', null);
+    $this->stock->addQuantity($grout, $this->mario, ['quantity' => '5']);
+    $supply = ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $grout->id, 'quantity' => '4', 'added_by' => $this->mario->id, 'created_at' => now()]);
+    $this->release->releaseSupply($this->inquiry, $supply, $this->mario);
+    $supply->update(['quantity' => '1']);
+    $this->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page->where('order.box.note', 'Grout'));
+});
+
+test('stone taken out of the order still shows until it is back', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity), ($this->line)($wall)]]);
+    ($this->toRelease)();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, $slabs->pluck('id')->all(), $this->mario);
+    revised($this, [($this->line)($wall)]);
+
+    $this->actingAs($this->mario)->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.projects.0.lines.1.need', 'Not in the order now')
+        ->where('order.projects.0.lines.1.extra', 2)
+        ->has('order.projects.0.lines.1.released', 2));
+});
+
+test('a stopped order is not offered for release, and a finished one holds nothing', function () {
+    ($this->slabs)($this->taj, 2);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->inquiry->update(['status' => InquiryStatus::OnHold]);
+
+    $this->actingAs($this->mario)->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page->has('waiting', 0));
+    $this->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.kind.label', 'On hold')
+        ->where('order.can_release', false)
+        ->where('order.can_correct', false));
+
+    app(InquiryService::class)->changeStatus($this->inquiry, InquiryStatus::Completed, $this->mario);
+    expect(($this->held)($this->vanity))->toBe(0.0);
+    $this->get(route('supply.releases'))->assertInertia(fn (Assert $page) => $page->has('waiting', 0));
+});
+
+test('damage can be reported while a revision is open, and the same return never counts twice', function () {
+    $slabs = ($this->slabs)($this->taj, 3);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, [$slabs[0]->id, $slabs[1]->id], $this->mario);
+    offeredFor($this->inquiry->refresh(), $this->paolo, ['items' => [($this->line)($this->vanity, ['unit_price' => '17000'])]]);
+    $this->release->damaged($this->inquiry->refresh(), $this->vanity, $slabs[1], 1, 'It cracked.', $this->mario, null);
+    expect(($this->held)($this->vanity))->toBe(1.0);
+
+    $refunds = app(RefundService::class);
+    $refunds->decide($refunds->request($this->inquiry->refresh(), $this->paolo, 0, 'Moving.'), staff(Role::Owner), RefundDecision::Approved);
+    $row = ['inquiry_item_id' => $this->vanity->id, 'stock_item_id' => $slabs[0]->id, 'back' => 1, 'damaged' => 0];
+    $this->actingAs($this->mario)->post(route('supply.returns.store', $this->inquiry), ['stone' => [$row, $row]])->assertInertiaFlash('toast.type', 'error');
+    expect(StockLevels::available([$slabs[0]->id])[$slabs[0]->id])->toBe(0.0)
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForRefund);
+});
+
+test('stone another order takes while this one waits for it is short, and the payment goes on', function () {
+    ($this->slabs)($this->taj);
+    $this->vanity->update(['quantity' => 1]);
+    $other = qualifiedFor($this->paolo, 'Marco Reyes');
+    $theirs = ($this->itemOf)($other, $this->taj, 1);
+    $isTaken = false;
+    // What the other payment saved shows only once this one has the lock.
+    DB::listen(function (QueryExecuted $query) use (&$isTaken, $theirs): void {
+        if (! $isTaken && str_contains($query->sql, '"stock_items"') && str_ends_with($query->sql, 'for update')) {
+            $isTaken = true;
+            $this->stock->record(StockItem::query()->sole(), StockMovementType::Reserved, 1, $this->mario, 'Held first.', $theirs);
+        }
+    });
+
+    expect($this->stock->hold($this->vanity, 1, $this->mario, 'Held for the order.'))->toBe(1.0)
+        ->and($isTaken)->toBeTrue()
+        ->and(($this->held)($theirs))->toBe(1.0)
+        ->and(($this->held)($this->vanity))->toBe(0.0);
+});
+
+test('an old preorder of furniture does not keep an order at Sourcing', function () {
+    $chair = Product::query()->create(['type' => ProductType::Furniture, 'name' => 'Lounge chair', 'slug' => 'lounge-chair']);
+    $item = ($this->itemOf)($this->inquiry, $chair, 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($item)]]);
+    ($this->toRelease)();
+    $preorder = $item->preorders()->create(['quantity' => 1, 'ordered_at' => now(), 'expected_at' => now()->subDay()]);
+    $this->inquiry->update(['status' => InquiryStatus::Sourcing]);
+
+    expect(app(SupplyWork::class)->waitingPreorders()->exists())->toBeFalse();
+    $this->actingAs($this->mario)->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page->where('order.can_confirm', true));
+    $this->post(route('supply.releases.confirm', $this->inquiry))->assertSessionHasNoErrors();
+
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted)
+        ->and($this->inquiry->statusHistory()->where('reason', 'It waits for no preorder now.')->exists())->toBeTrue()
+        ->and($preorder->refresh()->arrived_at)->toBeNull();
+});
+
+test('the migration turns a waiting preorder counted by its unit into pieces', function () {
+    $pebbles = ($this->stone)('River Pebbles', 'Diameter 2–5 cm');
+    $preorder = fn (InquiryItem $item, array $more = []): Preorder => $item->preorders()->create(['quantity' => '12.5', 'ordered_at' => now(), ...$more]);
+    $waiting = $preorder(($this->itemOf)($this->inquiry, $pebbles, 3));
+    $none = $preorder(($this->itemOf)($this->inquiry, $pebbles, 0));
+    $arrived = $preorder(($this->itemOf)($this->inquiry, $pebbles, 3), ['arrived_at' => now()]);
+    $slab = $preorder($this->vanity);
+    $started = ($this->itemOf)($this->inquiry, $pebbles, 3);
+    $this->stock->record(($this->counted)($pebbles, '5'), StockMovementType::Reserved, 5, $this->mario, 'Held.', $started);
+    $rest = $preorder($started);
+
+    $migration = require database_path('migrations/2026_12_28_000001_keep_every_stone_as_one_piece.php');
+    $migration->down();
+    $migration->up();
+
+    expect(array_map(fn (Preorder $one): string => $one->refresh()->quantity, [$waiting, $none, $arrived, $slab, $rest]))->toBe(['3.00', '1.00', '12.50', '12.50', '12.50']);
+});
+
+test('a revision of a line priced by the piece changes how many the order holds, waits for and gives back', function () {
+    ($this->slabs)($this->taj, 5);
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    $lines = fn (string $slabs, string $onyx): array => [
+        ($this->line)($this->vanity, ['unit' => 'pc', 'quantity' => $slabs]),
+        ($this->line)($wall, ['unit' => 'pc', 'quantity' => $onyx, 'is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()]),
+    ];
+    acceptedFor($this->inquiry, $this->paolo, ['items' => $lines('2', '1')]);
+    ($this->toRelease)();
+    // The larger initial payment has to come in before more stock is held.
+    revised($this, $lines('2.5', '3'));
+    paidBy($this->inquiry, $this->carla);
+    $this->inquiry->refresh();
+    expect(($this->held)($this->vanity))->toBe(3.0)
+        ->and($wall->preorders()->sole()->quantity)->toBe('3.00');
+
+    $ids = collect(StockLevels::forInquiryItems([$this->vanity->id]))->pluck('stock_item_id')->all();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, $ids, $this->mario);
+    revised($this, $lines('2', '3'));
+    expect(MaterialReleaseService::extraStone($this->inquiry->load(MaterialReleaseService::LOAD)))->toBe([$this->vanity->id => 1.0]);
+    $this->actingAs($this->mario)->get(route('supply.releases.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('order.projects.0.lines.0.need', '2 slabs')
+        ->where('order.projects.0.lines.0.extra', 1));
+
+    // Any other unit goes by what the inquiry asks for.
+    expect(StockService::need($this->vanity, new QuotationItem(['unit' => 'sqm', 'quantity' => '11.4']), false))->toBe(2.0)
+        ->and(StockService::need($this->vanity, null, false))->toBe(2.0);
+});
+
+test('a replacement on its way does not stop the approval of a revision', function () {
+    $slab = ($this->slabs)($this->taj)->sole();
+    $this->vanity->update(['quantity' => 1]);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, [$slab->id], $this->mario);
+    $this->release->damaged($this->inquiry->refresh(), $this->vanity, $slab, 1, 'It cracked.', $this->mario, now()->addDays(14)->toDateString());
+
+    revised($this, [($this->line)($this->vanity, ['unit_price' => '19000'])]);
+    expect($this->vanity->preorders()->sole()->quantity)->toBe('1.00');
+
+    // The Project Coordinator plans around it, so they hear when its date moves.
+    $ana = staff(Role::ProjectCoordinator, 'Ana Cruz');
+    $this->release->changeDate($this->vanity->preorders()->sole(), $this->mario, now()->addDays(20)->toDateString(), 'Late boat.');
+    expect($ana->notifications()->where('type', 'preorder.date_changed')->sole()->data['body'])->toBe('Late boat.');
+});
+
+test('the date Supply Operations gave a preorder goes into the next revision and the job order', function () {
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()])]]);
+    ($this->toRelease)();
+    $ana = staff(Role::ProjectCoordinator, 'Ana Cruz');
+    $preorder = $wall->preorders()->sole();
+    $stock = fn (string $note, ?string $latest) => $this->actingAs($this->dennis)->get(route('operations.job-orders.show', $this->inquiry))->assertInertia(fn (Assert $page) => $page
+        ->where('job_order.projects.0.lines.0.stock.note', $note)
+        ->where('job_order.site.preorder', $latest));
+    $this->travel(1)->minutes();
+    $this->release->changeDate($preorder, $this->mario, now()->addDays(20)->toDateString(), 'Late boat.');
+    $day = now()->addDays(20);
+    $stock('Arrives '.$day->format('M j, Y'), $day->format('M j, Y'));
+    expect($ana->notifications()->count())->toBe(0);
+
+    $this->travel(1)->minutes();
+    $revision = app(QuotationService::class)->open($this->inquiry->refresh(), $this->paolo, 'The price changed.');
+    expect($revision->items()->where('inquiry_item_id', $wall->id)->sole()->expected_on->toDateString())->toBe($day->toDateString());
+
+    // One more change while the revision is being decided is newer than the date in it.
+    $this->travel(1)->minutes();
+    $this->release->changeDate($preorder, $this->mario, now()->addDays(25)->toDateString(), 'Later boat.');
+    revised($this, [($this->line)($wall, ['is_preorder' => true, 'expected_on' => $day->toDateString()])]);
+    expect($preorder->refresh()->expected_at->toDateString())->toBe(now()->addDays(25)->toDateString());
+
+    $this->release->arrived($preorder, $this->mario, ['width' => '3.02', 'length' => '1.91', 'thickness' => '20']);
+    $stock('Arrived '.LocalTime::now()->format('M j, Y'), null);
+});
+
+test('Supply Operations gets a link only to an order it can open', function () {
+    $notifier = app(WorkNotifier::class);
+    expect($notifier->inquiryUrl($this->mario, $this->inquiry))->toBeNull();
+
+    ($this->slabs)($this->taj, 2);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    paidBy($this->inquiry, $this->carla);
+    expect($notifier->inquiryUrl($this->mario, $this->inquiry->refresh()))->toBe(route('supply.inquiries.show', $this->inquiry, absolute: false));
+    $this->actingAs($this->mario)->get(route('supply.inquiries.show', $this->inquiry))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('histories.inventory', 'Inventory'));
 });
