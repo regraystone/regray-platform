@@ -30,10 +30,16 @@ class ReleaseController extends Controller
         return $this->page(null);
     }
 
-    public function show(Inquiry $inquiry): Response
+    public function show(Inquiry $inquiry): Response|RedirectResponse
     {
         $inquiry->load('statusHistory');
         Gate::authorize('view', $inquiry);
+
+        // Its preorder arrived early, so a notice about it still has something to open.
+        if (! MaterialReleaseService::reached($inquiry) && $inquiry->projects()->whereHas('items.preorders')->exists() && ! $this->work->onPreorder()->whereKey($inquiry->id)->exists()) {
+            return to_route('supply.inquiries.show', $inquiry);
+        }
+
         // A preorder can arrive before the order gets here.
         abort_unless(MaterialReleaseService::reached($inquiry) || $this->work->onPreorder()->whereKey($inquiry->id)->exists(), 404);
 
@@ -112,10 +118,10 @@ class ReleaseController extends Controller
         $data = $request->validate([
             'item_id' => ['required', 'integer'],
             'stock_item_id' => ['required', 'integer'],
-            'quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'],
+            'quantity' => [StockItem::query()->find($request->integer('stock_item_id'))?->isPiece() === false ? 'required' : 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999'],
             'reason' => ['required', 'string', 'max:500'],
             'expected_at' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
-        ], ['reason.required' => 'Say what happened.', 'expected_at.after_or_equal' => 'Pick today or a later date.']);
+        ], ['quantity.required' => 'Enter how much is damaged.', 'reason.required' => 'Say what happened.', 'expected_at.after_or_equal' => 'Pick today or a later date.']);
 
         $item = InquiryItem::query()->findOrFail($request->integer('item_id'));
         $stock = StockItem::query()->findOrFail($request->integer('stock_item_id'));

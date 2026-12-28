@@ -30,6 +30,11 @@ class RecordedAnswers
 
     public function record(Quotation|SiteVisit|Schedule $subject, User $by, CarbonInterface $at, UploadedFile $proof): void
     {
+        // Before the transaction, which would take back the notice to Sales when it stops.
+        if ($subject instanceof Quotation) {
+            $this->quotations->checkStock($subject);
+        }
+
         DB::transaction(function () use ($subject, $by, $at, $proof): void {
             $file = $this->files->store($proof, 'answers', $by);
 

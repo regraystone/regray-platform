@@ -1,10 +1,14 @@
 <?php
 
 use App\Enums\InquiryStatus;
+use App\Enums\ProductType;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
 use App\Enums\SiteVisitState;
 use App\Models\AuditLog;
+use App\Models\FurnitureType;
+use App\Models\InquiryItem;
+use App\Models\Product;
 use App\Models\QuotationResponse;
 use App\Services\PrivateFiles;
 use App\Services\SiteVisitService;
@@ -182,4 +186,24 @@ test('a client who can answer in their account leaves nothing to record', functi
     $this->artisan('work:remind');
 
     expect($this->tess->notifications()->whereIn('type', ['answer.waiting', 'reminder.answer'])->count())->toBe(0);
+});
+
+test('a recorded approval that stops for lack of stock tells Sales once, and nobody else', function () {
+    $mario = staff(Role::SupplyOperations, 'Mario Pascual');
+    $table = Product::query()->create(['type' => ProductType::Furniture, 'name' => 'Duo Table', 'slug' => 'duo-table']);
+    $table->furniture()->create(['furniture_type_id' => FurnitureType::query()->create(['slug' => 'tables-test', 'name' => 'Tables'])->id, 'is_finished' => true]);
+    $item = InquiryItem::query()->create(['inquiry_project_id' => $this->inquiry->projects->first()->id, 'position' => 1, 'product_id' => $table->id, 'quantity' => 1]);
+    $quotation = offeredFor($this->inquiry, $this->paolo, ['items' => [['inquiry_project_id' => $item->inquiry_project_id, 'inquiry_item_id' => $item->id, 'name' => 'Duo Table', 'unit' => 'pc', 'quantity' => '1', 'unit_price' => '18000']]]);
+    ($this->later)();
+    $record = fn () => $this->actingAs($this->tess)->post(route('records.approvals.store'), [
+        'item' => "quotation-{$quotation->id}", 'date' => $this->earlier->format('Y-m-d'), 'time' => $this->earlier->format('H:i'), 'proof' => ($this->proof)(), 'checks' => ['0', '1'],
+    ])->assertInertiaFlash('toast.message', 'Duo Table is no longer in stock for this order. Sales will send a revision without it.');
+
+    $record();
+    $record();
+
+    expect($quotation->refresh()->response)->toBeNull()
+        ->and($this->paolo->notifications()->where('type', 'stock.short')->sole()->data['body'])->toStartWith('Nora Castro could not approve R1: Duo Table is no longer in stock.')
+        // The order is not paid, so they cannot open it.
+        ->and($mario->notifications()->count())->toBe(0);
 });

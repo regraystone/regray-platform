@@ -28,7 +28,6 @@ import {
     releasable,
     ReleaseDialog,
     ReturnsDialog,
-    shortOf,
     TakeBackDialog,
 } from '@/components/staff/supply-dialogs';
 import {
@@ -222,6 +221,7 @@ function Order({
             size="bar"
             variant={index === 0 ? 'solid' : 'outline'}
             disabled={disabled}
+            aria-describedby={disabled ? 'release-blocker' : undefined}
             onClick={() => setOpened(opens)}
         >
             {label}
@@ -302,7 +302,10 @@ function Order({
                     )}
                 >
                     {order.blocker && !returns && (
-                        <p className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 lg:px-5">
+                        <p
+                            id="release-blocker"
+                            className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 lg:px-5"
+                        >
                             <TriangleAlert
                                 aria-hidden={true}
                                 className="mt-0.5 size-5 shrink-0"
@@ -717,7 +720,7 @@ function Supply({
     canTakeBack: boolean;
     open: Open;
 }) {
-    const short = supply.left > 0 ? shortOf(supply) : 0;
+    const { short } = supply;
 
     return (
         <Material
@@ -728,20 +731,7 @@ function Supply({
             }
             name={supply.name}
             text={`Needs ${supply.need}${supply.left > 0 ? `, ${supply.in_stock} in stock` : ''}. Listed by ${supply.added_by}, ${supply.added}`}
-            badges={
-                supply.extra > 0 ? (
-                    <Badge
-                        label={`${supply.extra} to take back`}
-                        tone="amber"
-                    />
-                ) : supply.left <= 0 ? (
-                    <Badge label="Released" tone="green" />
-                ) : short > 0 ? (
-                    <Badge label={`${short} short`} tone="rose" />
-                ) : (
-                    <Badge label="To release" tone="amber" />
-                )
-            }
+            badges={<Badge {...supply.state} />}
         >
             {supply.out > 0 && (
                 <Detail
@@ -764,7 +754,11 @@ function Supply({
             {canCorrect && short > 0 && (
                 <Detail
                     title={`${short} more needed`}
-                    text="Add it to the inventory first, then release it."
+                    text={
+                        supply.left <= supply.in_stock
+                            ? 'What is in stock covers another project. Add more to the inventory to release both.'
+                            : 'Add it to the inventory first, then release it.'
+                    }
                 >
                     <OpenInventory />
                 </Detail>

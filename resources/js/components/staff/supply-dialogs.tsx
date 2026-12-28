@@ -53,7 +53,9 @@ export function ArrivalDialog({
         width: preorder.width,
         length: preorder.length,
         thickness: preorder.thickness,
+        count: String(preorder.count),
     });
+    const isMany = preorder.count > 1;
 
     return (
         <FormDialog
@@ -62,12 +64,15 @@ export function ArrivalDialog({
             description={`What came in for ${reference}.`}
             confirm="Record arrival"
             processing={form.processing}
-            onSubmit={() =>
+            onSubmit={() => {
+                form.transform(({ count, ...size }) =>
+                    isMany ? { ...size, count } : size,
+                );
                 form.submit(arrived(preorder.id), {
                     preserveScroll: true,
                     onSuccess: unlessBlocked(() => onOpenChange(false)),
-                })
-            }
+                });
+            }}
         >
             <Subject
                 photo={line.photo}
@@ -78,6 +83,16 @@ export function ArrivalDialog({
                     ['Expected', preorder.expected ?? 'No date'],
                 ]}
             />
+            {isMany && (
+                <AmountField
+                    id="arrived-count"
+                    label="How many arrived"
+                    hint={`Up to ${preorder.count}. The rest keeps waiting.`}
+                    value={form.data.count}
+                    onChange={(value) => form.setData('count', value)}
+                    error={form.errors.count}
+                />
+            )}
             {line.kind === 'slab' && (
                 <div>
                     <div className="grid grid-cols-3 gap-3">
@@ -186,8 +201,7 @@ const choicesOf = (line: ReleaseLine) =>
               (option) => option.held || line.preorders.length === 0,
           );
 
-const isReady = (supply: ReleaseSupply) =>
-    supply.left > 0 && supply.in_stock + 0.001 >= supply.left;
+const isReady = (supply: ReleaseSupply) => supply.left > 0 && supply.short <= 0;
 
 /** Whether the order has stone, or only supplies, that can go out. */
 export function releasable(order: ReleaseOrder) {
@@ -227,35 +241,79 @@ export function ReleaseDialog({
     const lines = order.projects
         .flatMap((project) => project.lines)
         .filter((line) => choicesOf(line).length > 0);
-    const form = useForm({
-        slabs: lines
-            .filter((line) => line.kind === 'slab')
-            .map((line) => ({
-                item_id: line.item_id,
-                slabs: choicesOf(line)
-                    .filter((option) => option.held)
-                    .slice(0, line.left)
-                    .map((option) => option.id),
-            })),
-        quantities: lines
-            .filter((line) => line.kind === 'quantity')
-            .map((line) => {
-                const first = choicesOf(line)[0];
+    const slabLines = lines.filter((line) => line.kind === 'slab');
+    const quantityLines = lines.filter((line) => line.kind === 'quantity');
+    const waiting = order.projects
+        .flatMap((project) => project.supplies)
+        .filter((supply) => supply.left > 0);
+    const amountOf = (line: ReleaseLine) => {
+        const first = choicesOf(line)[0];
 
-                return {
-                    item_id: line.item_id,
-                    stock_item_id: first.id,
-                    quantity: String(Math.min(line.left, first.available)),
-                    on: true,
-                };
-            }),
-        supplies: order.projects
-            .flatMap((project) => project.supplies)
-            .filter(isReady)
-            .map((supply) => supply.id),
+        return {
+            item_id: line.item_id,
+            stock_item_id: first.id,
+            quantity: String(Math.min(line.left, first.available)),
+            on: true,
+        };
+    };
+    const form = useForm({
+        slabs: slabLines.map((line) => ({
+            item_id: line.item_id,
+            slabs: choicesOf(line)
+                .filter((option) => option.held)
+                .slice(0, line.left)
+                .map((option) => option.id),
+        })),
+        quantities: quantityLines.map(amountOf),
+        supplies: waiting.filter(isReady).map((supply) => supply.id),
     });
-    const { data } = form;
+    // The order can change while the window is open, so only what it still offers counts as picked.
+    const data = {
+        slabs: slabLines.map((line) => ({
+            item_id: line.item_id,
+            slabs: (
+                form.data.slabs.find((row) => row.item_id === line.item_id)
+                    ?.slabs ?? []
+            ).filter((id) => choicesOf(line).some((one) => one.id === id)),
+        })),
+        quantities: quantityLines.map((line) => {
+            const row = form.data.quantities.find(
+                (one) => one.item_id === line.item_id,
+            );
+
+            return row &&
+                choicesOf(line).some((one) => one.id === row.stock_item_id)
+                ? row
+                : { ...amountOf(line), on: false };
+        }),
+        supplies: waiting
+            .map((supply) => supply.id)
+            .filter((id) => form.data.supplies.includes(id)),
+    };
     const { stone, supplies } = releasable(order);
+    const isPicked = (supply: ReleaseSupply) =>
+        data.supplies.includes(supply.id);
+    /** What the ticked supplies leave in stock for this one. Projects can need the same supply. */
+    const stockFor = (supply: ReleaseSupply) =>
+        waiting
+            .filter(
+                (other) =>
+                    other.id !== supply.id &&
+                    other.product_id === supply.product_id &&
+                    isPicked(other),
+            )
+            .reduce((stock, other) => stock - other.left, supply.in_stock);
+    const supplyText = (supply: ReleaseSupply) => {
+        const stock = Math.round(Math.max(0, stockFor(supply)) * 100) / 100;
+
+        if (stock >= supply.left) {
+            return `${supply.left} to release, ${stock} in stock`;
+        }
+
+        return supply.in_stock >= supply.left
+            ? `Needs ${supply.left}. What is in stock is picked for another project.`
+            : `Needs ${supply.left}, ${stock} left in stock. ${Math.round((supply.left - stock) * 100) / 100} short.`;
+    };
     const slabs = data.slabs.reduce((sum, row) => sum + row.slabs.length, 0);
     const amounts = data.quantities.filter((row) => row.on).length;
     const count = slabs + amounts + data.supplies.length;
@@ -275,14 +333,15 @@ export function ReleaseDialog({
         ];
 
     const submit = () => {
-        form.transform((current) => ({
-            slabs: current.slabs.filter((row) => row.slabs.length > 0),
-            quantities: current.quantities.filter((row) => row.on),
-            supplies: current.supplies,
+        form.transform(() => ({
+            slabs: data.slabs.filter((row) => row.slabs.length > 0),
+            quantities: data.quantities.filter((row) => row.on),
+            supplies: data.supplies,
         }));
         form.submit(release(order.reference), {
             preserveScroll: true,
-            onSuccess: unlessBlocked(() => onOpenChange(false)),
+            // Also when it was blocked: the stock changed, so it starts again from what is there now.
+            onSuccess: () => onOpenChange(false),
         });
     };
 
@@ -306,8 +365,8 @@ export function ReleaseDialog({
                 const open = project.lines.filter((line) =>
                     lines.includes(line),
                 );
-                const listed = project.supplies.filter(
-                    (supply) => supply.left > 0,
+                const listed = project.supplies.filter((supply) =>
+                    waiting.includes(supply),
                 );
 
                 return (
@@ -345,6 +404,13 @@ export function ReleaseDialog({
                                                             line.item_id,
                                                     )?.slabs ?? []
                                                 }
+                                                elsewhere={data.slabs.flatMap(
+                                                    (row) =>
+                                                        row.item_id ===
+                                                        line.item_id
+                                                            ? []
+                                                            : row.slabs,
+                                                )}
                                                 onPick={(picked) =>
                                                     form.setData(
                                                         'slabs',
@@ -395,16 +461,19 @@ export function ReleaseDialog({
                                         <LineLegend
                                             name="Supplies"
                                             text="For the installers"
-                                            aside={`${listed.filter((supply) => data.supplies.includes(supply.id)).length} of ${listed.length} picked`}
+                                            aside={`${listed.filter(isPicked).length} of ${listed.length} picked`}
                                         />
                                         <div className="grid gap-2 sm:grid-cols-2">
                                             {listed.map((supply) => (
                                                 <Choice
                                                     key={supply.id}
-                                                    checked={data.supplies.includes(
-                                                        supply.id,
-                                                    )}
-                                                    disabled={!isReady(supply)}
+                                                    checked={isPicked(supply)}
+                                                    disabled={
+                                                        !isPicked(supply) &&
+                                                        stockFor(supply) +
+                                                            0.001 <
+                                                            supply.left
+                                                    }
                                                     onChange={(on) =>
                                                         form.setData(
                                                             'supplies',
@@ -421,11 +490,7 @@ export function ReleaseDialog({
                                                         )
                                                     }
                                                     title={supply.name}
-                                                    text={
-                                                        isReady(supply)
-                                                            ? `${supply.left} to release, ${supply.in_stock} in stock`
-                                                            : `Needs ${supply.left}, ${supply.in_stock} in stock. ${shortOf(supply)} short.`
-                                                    }
+                                                    text={supplyText(supply)}
                                                 />
                                             ))}
                                         </div>
@@ -436,23 +501,18 @@ export function ReleaseDialog({
                     )
                 );
             })}
-            {supplies &&
-                order.projects.some((project) =>
-                    project.supplies.some(
-                        (supply) => supply.left > 0 && !isReady(supply),
-                    ),
-                ) && (
-                    <p className="text-sm text-quiet">
-                        Short on something?{' '}
-                        <Link
-                            href={inventory()}
-                            className="font-semibold text-neutral-950 underline underline-offset-4"
-                        >
-                            Add it to the inventory
-                        </Link>{' '}
-                        first.
-                    </p>
-                )}
+            {supplies && waiting.some((supply) => !isReady(supply)) && (
+                <p className="text-sm text-quiet">
+                    Short on something?{' '}
+                    <Link
+                        href={inventory()}
+                        className="font-semibold text-neutral-950 underline underline-offset-4"
+                    >
+                        Add it to the inventory
+                    </Link>{' '}
+                    first.
+                </p>
+            )}
             <OtherErrors
                 errors={errors}
                 shown={/^quantities\.\d+\.quantity$/}
@@ -486,29 +546,31 @@ function LineLegend({
     );
 }
 
-/** How many more of a supply the inventory needs. */
-export const shortOf = (supply: ReleaseSupply) =>
-    Math.round((supply.left - supply.in_stock) * 100) / 100;
-
 function SlabChoices({
     line,
     picked,
+    elsewhere,
     onPick,
 }: {
     line: ReleaseLine;
     picked: number[];
+    /** Picked for the other lines. One slab goes to one of them. */
+    elsewhere: number[];
     onPick: (picked: number[]) => void;
 }) {
     return (
         <div className="grid gap-2 sm:grid-cols-2">
             {choicesOf(line).map((option) => {
                 const on = picked.includes(option.id);
+                const isTaken = elsewhere.includes(option.id);
 
                 return (
                     <Choice
                         key={option.id}
                         checked={on}
-                        disabled={!on && picked.length >= line.left}
+                        disabled={
+                            !on && (isTaken || picked.length >= line.left)
+                        }
                         onChange={(checked) =>
                             onPick(
                                 checked
@@ -517,7 +579,11 @@ function SlabChoices({
                             )
                         }
                         title={option.label}
-                        note={option.held && 'Held for this order'}
+                        note={
+                            isTaken
+                                ? 'Picked for another line'
+                                : option.held && 'Held for this order'
+                        }
                         text={[option.size, option.finish]
                             .filter(Boolean)
                             .join(', ')}
@@ -748,7 +814,6 @@ export function DamageDialog({
     stock: ReleasedStock;
     onOpenChange: (open: boolean) => void;
 }) {
-    const spare = line.options.some((option) => !option.held);
     const form = useForm({
         item_id: line.item_id,
         stock_item_id: stock.stock_item_id,
@@ -756,6 +821,10 @@ export function DamageDialog({
         reason: '',
         expected_at: '',
     });
+    const broke = Number(form.data.quantity) || stock.max;
+    // How much has to be replaced, the same as the server works out.
+    const lacks = Math.round(Math.min(broke, broke - line.surplus) * 100) / 100;
+    const isCovered = lacks <= line.spare;
 
     return (
         <FormDialog
@@ -798,7 +867,8 @@ export function DamageDialog({
                 onChange={(value) => form.setData('reason', value)}
                 error={form.errors.reason}
             />
-            {((!spare && !line.returned) || form.errors.expected_at) && (
+            {((lacks > 0 && !isCovered && !line.returned) ||
+                form.errors.expected_at) && (
                 <DateField
                     id="damage-expected"
                     label="When a replacement arrives"
@@ -808,11 +878,15 @@ export function DamageDialog({
                 />
             )}
             <Next>
-                {spare
-                    ? 'A replacement from the inventory is held for this order. Release it after.'
-                    : line.returned
-                      ? 'It was the only one, so nothing replaces it. Sales is told.'
-                      : 'There is no replacement in stock, so it becomes a preorder.'}
+                {lacks <= 0
+                    ? 'The order has enough without it, so no replacement is needed.'
+                    : isCovered
+                      ? 'A replacement from the inventory is held for this order. Release it after.'
+                      : line.returned
+                        ? 'It was the only one, so nothing replaces it. Sales is told.'
+                        : line.spare > 0
+                          ? 'There is not enough in stock to replace all of it, so the rest becomes a preorder.'
+                          : 'There is no replacement in stock, so it becomes a preorder.'}
             </Next>
         </FormDialog>
     );

@@ -8,6 +8,8 @@ export type PreorderBrief = {
     late: boolean;
     /** "2 slabs". */
     quantity: string;
+    /** How many slabs have not arrived. Always 1 for stone counted by its unit. */
+    count: number;
     /** The size the client asked for, which the arrival form starts with. */
     width: string;
     length: string;
@@ -47,6 +49,10 @@ export type ReleaseLine = {
     left: number;
     /** Released, but the order needs less now. It can come back. */
     extra: number;
+    /** In stock for no order, so it can replace one that breaks. */
+    spare: number;
+    /** Released, held or on preorder beyond what the order needs. Below 0 when some is missing. */
+    surplus: number;
     state: StatusBadge;
     released: ReleasedStock[];
     options: StockOption[];
@@ -55,6 +61,7 @@ export type ReleaseLine = {
 
 export type ReleaseSupply = {
     id: number;
+    product_id: number;
     name: string;
     need: string;
     released: string;
@@ -62,7 +69,11 @@ export type ReleaseSupply = {
     /** Out, but no longer on the materials list. */
     extra: number;
     out: number;
+    /** For every project together. */
     in_stock: number;
+    /** What is missing once the other supplies the stock covers went out. */
+    short: number;
+    state: StatusBadge;
     /** "Released by Mario Pascual, Dec 13, 2:00 PM". */
     released_by: string | null;
     added_by: string;
@@ -191,6 +202,8 @@ export type InventoryRow = {
     description: string | null;
     pieces: StockPiece[];
     history: StockHistory[];
+    /** What its stone type can be finished as. */
+    finishes: Option[];
 } & (
     | { kind: 'stone'; edit: StoneEdit | null }
     | { kind: 'furniture'; edit: FurnitureEdit | null }

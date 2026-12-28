@@ -40,9 +40,11 @@ class StockCatalog
     public function addStone(User $by, array $stone, array $piece): StockItem
     {
         return DB::transaction(function () use ($by, $stone, $piece): StockItem {
+            // Waits for anyone adding the same name, so the check below sees theirs.
+            $slug = Product::freeSlug($stone['name']);
             $this->checkName($stone['name']);
             $product = Product::query()->create([
-                'type' => ProductType::Stone, 'name' => $stone['name'], 'slug' => Product::freeSlug($stone['name']), 'brand_id' => $stone['brand_id'],
+                'type' => ProductType::Stone, 'name' => $stone['name'], 'slug' => $slug, 'brand_id' => $stone['brand_id'],
                 'is_active' => false, 'needs_check' => true,
             ]);
             $product->stone()->create(Arr::only($stone, ['stone_type_id', 'origin']));

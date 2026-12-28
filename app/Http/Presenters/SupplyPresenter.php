@@ -87,7 +87,7 @@ class SupplyPresenter
         }
 
         $stoneLeft = $lines->reject(fn (array $row): bool => self::isDone($row));
-        $suppliesLeft = $supplies->filter(fn (ProjectSupply $supply): bool => (float) $supply->quantity - ($out[$supply->id] ?? 0) > 0.001);
+        $suppliesLeft = $supplies->filter(fn (ProjectSupply $supply): bool => $supply->stillNeeded() - ($out[$supply->id] ?? 0) > 0.001);
         // Slabs are counted one by one. Anything else, or a mix, counts how many materials.
         [$total, $done, $unit] = match (true) {
             $supplies->isEmpty() && $lines->isNotEmpty() && $lines->every(fn (array $row): bool => $row['kind'] === 'slab') => [(float) $lines->sum('need'), (float) $lines->sum(fn (array $row): float => min($row['need'], $row['released'])), self::noun($lines)],
@@ -169,7 +169,7 @@ class SupplyPresenter
     {
         $items = $inquiry->projects->flatMap->items->keyBy('id');
         $stone = array_map(fn (int $id): string => $items[$id]->product->name, array_keys(MaterialReleaseService::extraStone($inquiry)));
-        $supplies = $inquiry->projects->flatMap->supplies->filter(fn (ProjectSupply $supply): bool => ($out[$supply->id] ?? 0) - (float) $supply->quantity > 0.001)
+        $supplies = $inquiry->projects->flatMap->supplies->filter(fn (ProjectSupply $supply): bool => ($out[$supply->id] ?? 0) - $supply->stillNeeded() > 0.001)
             ->map(fn (ProjectSupply $supply): string => $supply->product->name)->values()->all();
 
         return [...$stone, ...$supplies];
@@ -225,6 +225,7 @@ class SupplyPresenter
         $releases = StockMovement::query()->with('user')->where('type', StockMovementType::Released)->whereIn('inquiry_item_id', $itemIds)
             ->orderBy('moved_at')->get()->groupBy(fn (StockMovement $movement): string => $movement->inquiry_item_id.':'.$movement->stock_item_id);
         $inStock = self::suppliesInStock($supplies->pluck('product_id')->unique()->values()->all());
+        $short = self::shortSupplies($supplies, $releasedSupplies, $inStock);
         $suppliesOut = StockMovement::query()->with('user')->where('type', StockMovementType::Released)->whereIn('project_supply_id', $inquiry->projects->flatMap->supplies->pluck('id'))
             ->orderBy('moved_at')->get()->keyBy('project_supply_id');
         $outstanding = MaterialReleaseService::outstanding($inquiry);
@@ -232,7 +233,7 @@ class SupplyPresenter
         $summary = self::summary($inquiry);
         $days = self::days($inquiry);
         $done = $lines->filter(fn (array $row): bool => self::isDone($row))->count()
-            + $supplies->filter(fn (ProjectSupply $supply): bool => (float) $supply->quantity - ($releasedSupplies[$supply->id] ?? 0) <= 0.001)->count();
+            + $supplies->filter(fn (ProjectSupply $supply): bool => $supply->stillNeeded() - ($releasedSupplies[$supply->id] ?? 0) <= 0.001)->count();
 
         $projects = $inquiry->projects->map(fn (InquiryProject $project): array => [
             'id' => $project->id,
@@ -248,13 +249,16 @@ class SupplyPresenter
             // One removed from the list stays here until all of it is back.
             'supplies' => $project->supplies->filter(fn (ProjectSupply $supply): bool => $supply->isNeeded() || ($releasedSupplies[$supply->id] ?? 0) > 0)->map(fn (ProjectSupply $supply): array => [
                 'id' => $supply->id,
+                'product_id' => $supply->product_id,
                 'name' => $supply->product->name,
                 'need' => StockItem::number((float) $supply->quantity),
                 'released' => StockItem::number($releasedSupplies[$supply->id] ?? 0),
-                'left' => round(max(0, (float) $supply->quantity - ($releasedSupplies[$supply->id] ?? 0)), 2),
-                'extra' => round(max(0, ($releasedSupplies[$supply->id] ?? 0) - (float) $supply->quantity), 2),
+                'left' => round(max(0, $supply->stillNeeded() - ($releasedSupplies[$supply->id] ?? 0)), 2),
+                'extra' => round(max(0, ($releasedSupplies[$supply->id] ?? 0) - $supply->stillNeeded()), 2),
                 'out' => round($releasedSupplies[$supply->id] ?? 0, 2),
                 'in_stock' => round($inStock[$supply->product_id] ?? 0, 2),
+                'short' => $short[$supply->id] ?? 0,
+                'state' => self::supplyState($supply, $releasedSupplies[$supply->id] ?? 0, $short[$supply->id] ?? 0),
                 'added_by' => $supply->addedBy->name,
                 'added' => LocalTime::shortDay($supply->created_at),
                 'released_by' => ($last = $suppliesOut->get($supply->id)) === null ? null : "Released by {$last->user?->name}, ".LocalTime::shortDay($last->moved_at).', '.LocalTime::clock($last->moved_at),
@@ -282,7 +286,7 @@ class SupplyPresenter
             ],
             'blocker' => $blocker,
             'can_release' => $blocker === null && collect($projects)->contains(fn (array $project): bool => collect($project['lines'])->contains(fn (array $line): bool => $line['left'] > 0 && $line['options'] !== [] && ($line['preorders'] === [] || in_array(true, array_column($line['options'], 'held'), true)))
-                || collect($project['supplies'])->contains(fn (array $supply): bool => $supply['left'] > 0 && $supply['left'] <= $supply['in_stock'] + 0.001)),
+                || collect($project['supplies'])->contains(fn (array $supply): bool => $supply['left'] > 0 && $supply['short'] <= 0)),
             'outstanding' => $outstanding,
             'can_arrive' => ! in_array($inquiry->status, [InquiryStatus::Cancelled, InquiryStatus::ForRefund, InquiryStatus::Completed], true),
             'can_correct' => MaterialReleaseService::reached($inquiry) && MaterialReleaseService::stopped($inquiry) === null,
@@ -307,9 +311,8 @@ class SupplyPresenter
         $line = $row['line'];
         $left = round(max(0, $row['need'] - $row['released']), 2);
         $mine = $held->where('reserved', '>', 0)->pluck('stock_item_id')->all();
-        $candidates = $row['kind'] === 'furniture' || $row['waiting']->isNotEmpty() && $left > 0 && $mine === []
-            ? collect()
-            : StockService::candidates($item, $line, $row['kind'] === 'quantity');
+        $spare = $row['kind'] === 'furniture' ? collect() : StockService::candidates($item, $line, $row['kind'] === 'quantity');
+        $candidates = $row['waiting']->isNotEmpty() && $left > 0 && $mine === [] ? collect() : $spare;
         $options = StockItem::query()->with(['finish', 'product'])
             ->whereKey([...$candidates->keys()->all(), ...$mine])->get()
             // What it holds first, then the best fit.
@@ -330,6 +333,8 @@ class SupplyPresenter
             'unit' => $line->unit->value,
             'left' => $left,
             'extra' => $extra,
+            'spare' => round((float) $spare->sum(), 2),
+            'surplus' => round($row['released'] + $row['reserved'] + (float) $row['waiting']->sum('quantity') - $row['need'], 2),
             'state' => match (true) {
                 self::isDone($row) => ['label' => $row['kind'] === 'furniture' ? 'Made by Regray' : 'Released', 'tone' => $row['kind'] === 'furniture' ? 'slate' : 'green'],
                 $row['waiting']->isNotEmpty() => ['label' => 'Preorder', 'tone' => 'violet'],
@@ -396,6 +401,8 @@ class SupplyPresenter
             'unit' => $stock->get($held->first()['stock_item_id'] ?? 0)?->unit->value ?? 'slab',
             'left' => 0,
             'extra' => $extra,
+            'spare' => 0,
+            'surplus' => $extra,
             'state' => ['label' => 'Take back', 'tone' => 'amber'],
             'released' => self::released($item, $held, $stock, $releases),
             'options' => [],
@@ -430,6 +437,7 @@ class SupplyPresenter
             'expected_value' => $preorder->expected_at?->format('Y-m-d'),
             'late' => $preorder->isLate(),
             'quantity' => $unit === null ? self::amount([(float) $preorder->quantity, 'slab']) : StockItem::number((float) $preorder->quantity)." {$unit}",
+            'count' => $unit === null ? max(1, (int) round((float) $preorder->quantity)) : 1,
             'width' => $size === null ? '' : StockItem::number($size['width']),
             'length' => $size === null ? '' : StockItem::number($size['length']),
             'thickness' => $item->thicknessMm() === null ? '' : StockItem::number($item->thicknessMm()),
@@ -484,6 +492,47 @@ class SupplyPresenter
                     'max' => round($supplies[$supply->id] ?? 0, 2),
                 ])->values()->all(),
         ];
+    }
+
+    /**
+     * What is missing of each supply. It goes out whole, so each one the stock
+     * covers takes its share first, and the others get what is left.
+     *
+     * @param  Collection<int, ProjectSupply>  $supplies
+     * @param  array<int, float>  $out
+     * @param  array<int, float>  $inStock
+     * @return array<int, float>
+     */
+    private static function shortSupplies(Collection $supplies, array $out, array $inStock): array
+    {
+        $short = [];
+
+        foreach ([true, false] as $isCovered) {
+            foreach ($supplies as $supply) {
+                $left = max(0, $supply->stillNeeded() - ($out[$supply->id] ?? 0));
+                $stock = $inStock[$supply->product_id] ?? 0;
+
+                if (! isset($short[$supply->id]) && $isCovered === ($left <= $stock + 0.001)) {
+                    $short[$supply->id] = round($isCovered ? 0 : $left - $stock, 2);
+                    $inStock[$supply->product_id] = max(0, $stock - $left);
+                }
+            }
+        }
+
+        return $short;
+    }
+
+    /** @return array{label: string, tone: string} */
+    private static function supplyState(ProjectSupply $supply, float $out, float $short): array
+    {
+        $extra = $out - $supply->stillNeeded();
+
+        return match (true) {
+            $extra > 0.001 => ['label' => StockItem::number(round($extra, 2)).' to take back', 'tone' => 'amber'],
+            $extra >= -0.001 => $out > 0 ? ['label' => 'Released', 'tone' => 'green'] : ['label' => 'Came back', 'tone' => 'slate'],
+            $short > 0 => ['label' => StockItem::number($short).' short', 'tone' => 'rose'],
+            default => ['label' => 'To release', 'tone' => 'amber'],
+        };
     }
 
     /**

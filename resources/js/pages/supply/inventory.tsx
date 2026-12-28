@@ -600,12 +600,7 @@ export default function Inventory({
                 <EditDetails
                     piece={opened.piece}
                     name={opened.row.name}
-                    finishes={
-                        choices.stones.find(
-                            (stone) =>
-                                stone.value === String(opened.row.product_id),
-                        )?.finishes ?? []
-                    }
+                    finishes={opened.row.finishes}
                     onOpenChange={close}
                 />
             )}

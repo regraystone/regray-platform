@@ -35,12 +35,22 @@ use Illuminate\Database\Eloquent\Builder;
  * Coordinator about an order to check or an approval to record, the Operations Coordinator about a
  * job order to submit or update, and the Installation Coordinator about an
  * order still waiting for its installer, its materials list or a new check. Supply
- * Operations hears about materials to release, returns to check and, with Sales,
- * a preorder that is late. Once for each.
+ * Operations hears about materials to release or take back, returns to check and,
+ * with Sales, a preorder that is late. Once for each.
  */
 class WaitingWorkReminder
 {
     public const int HOURS = 24;
+
+    /** When the materials an order needs, or the stock held for it or with it, last changed. */
+    private const string MATERIALS_CHANGED_AT = "greatest(
+        (select max(l.created_at) from audit_logs l where l.subject_type = ? and l.subject_id = inquiries.id
+            and l.event in ('supply.added', 'supply.changed', 'supply.removed', 'job_order.updated', 'installer.checked')),
+        (select max(m.moved_at) from stock_movements m
+            left join inquiry_items i on i.id = m.inquiry_item_id
+            left join project_supplies ps on ps.id = m.project_supply_id
+            join inquiry_projects p on p.id = coalesce(i.inquiry_project_id, ps.inquiry_project_id)
+            where p.inquiry_id = inquiries.id))";
 
     public function __construct(private readonly WorkNotifier $notifier, private readonly ApprovalBackups $backups, private readonly AccountingWork $accounting, private readonly RecordsWork $records, private readonly OperationsWork $operations, private readonly InstallationWork $installation, private readonly ProjectWork $project, private readonly SupplyWork $supply) {}
 
@@ -284,12 +294,21 @@ class WaitingWorkReminder
                 "{$inquiry->reference} still waits for its materials",
                 "{$inquiry->title()} for {$inquiry->client->full_name}.",
                 route('supply.releases.show', $inquiry, absolute: false),
-                "inquiry:{$inquiry->id}:release",
+                // One that goes back to a preorder and returns waits anew.
+                "inquiry:{$inquiry->id}:release:{$inquiry->statusHistory->where('status', InquiryStatus::PreparingMaterials)->max('changed_at')?->getTimestamp()}",
             ));
         }
 
-        foreach ($this->supply->returns()->with(['client', 'projects', 'refunds.payments'])->get() as $inquiry) {
-            $paid = $inquiry->refunds->flatMap->payments->whereNull('failed_at')->max('paid_at');
+        $left = Inquiry::query()->where(fn (Builder $any) => $any
+            ->whereIn('id', $this->supply->suppliesLeft()->select('id'))
+            ->orWhereIn('id', $this->supply->stoneLeft()->select('id')));
+        $sent += $this->laterMaterials($left, $before, 'materials to release', needsRelease: true);
+        $sent += $this->laterMaterials($this->supply->toTakeBack(), $before, 'materials to take back', needsRelease: false);
+
+        foreach ($this->supply->returns()->with(['client', 'projects'])->get() as $inquiry) {
+            $refund = MaterialReleaseService::refundOf($inquiry);
+            // A refund of nothing has no payments, so it was settled when the owner decided.
+            $paid = $refund?->payments->whereNull('failed_at')->max('paid_at') ?? $refund?->decided_at;
 
             if ($paid === null || $paid->gt($before)) {
                 continue;
@@ -298,7 +317,7 @@ class WaitingWorkReminder
             $sent += $this->notifier->remindOnce($supply, new WorkNotice(
                 'reminder.returns',
                 "{$inquiry->reference} still has returns to check",
-                "{$inquiry->title()} for {$inquiry->client->full_name}. Its refund is paid.",
+                "{$inquiry->title()} for {$inquiry->client->full_name}. Choose which released materials go back to stock.",
                 route('supply.releases.show', $inquiry, absolute: false),
                 "inquiry:{$inquiry->id}:returns",
             ));
@@ -320,6 +339,36 @@ class WaitingWorkReminder
             );
             $sent += $this->notifier->remindOnce($supply, $notice(route('supply.releases.show', $inquiry, absolute: false)));
             $sent += $sales === null ? 0 : $this->notifier->remindOnce([$sales], $notice($this->notifier->inquiryUrl($sales, $inquiry)));
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Materials to release or take back after the order went past material release.
+     *
+     * @param  Builder<Inquiry>  $orders
+     */
+    private function laterMaterials(Builder $orders, CarbonInterface $before, string $what, bool $needsRelease): int
+    {
+        $sent = 0;
+        $orders = $orders->select('inquiries.*')->selectRaw(self::MATERIALS_CHANGED_AT.' as materials_changed_at', [(new Inquiry)->getMorphClass()])
+            ->withCasts(['materials_changed_at' => 'datetime'])->with(MaterialReleaseService::LOAD)->get();
+
+        foreach ($orders as $inquiry) {
+            $changed = $inquiry->getAttribute('materials_changed_at');
+
+            if ($changed === null || $changed->gt($before) || ($needsRelease && MaterialReleaseService::blocker($inquiry) !== null)) {
+                continue;
+            }
+
+            $sent += $this->notifier->remindOnce($this->notifier->supply(), new WorkNotice(
+                'reminder.release',
+                "{$inquiry->reference} still has {$what}",
+                "{$inquiry->title()} for {$inquiry->client->full_name}.",
+                route('supply.releases.show', $inquiry, absolute: false),
+                "inquiry:{$inquiry->id}:{$what}:{$changed->getTimestamp()}",
+            ));
         }
 
         return $sent;

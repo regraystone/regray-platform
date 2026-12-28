@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Fulfillment;
 use App\Enums\InquiryStatus;
 use App\Enums\Permission;
 use App\Enums\ProductType;
@@ -13,24 +14,30 @@ use App\Models\AuditLog;
 use App\Models\FurnitureType;
 use App\Models\Inquiry;
 use App\Models\InquiryItem;
+use App\Models\Installer;
+use App\Models\Payment;
 use App\Models\Preorder;
 use App\Models\Product;
 use App\Models\ProjectSupply;
 use App\Models\QuotationItem;
+use App\Models\Service;
 use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Models\StoneType;
 use App\Models\User;
 use App\Queries\SupplyWork;
 use App\Services\InquiryService;
+use App\Services\InstallerService;
 use App\Services\JobOrderService;
 use App\Services\MaterialReleaseService;
 use App\Services\OrderVerificationService;
+use App\Services\PaymentService;
 use App\Services\QuotationService;
 use App\Services\RefundService;
 use App\Services\StockService;
 use App\Services\WorkNotifier;
 use App\Support\LocalTime;
+use App\Support\Money;
 use App\Support\StockLevels;
 use Database\Seeders\SupplyDemoSeeder;
 use Illuminate\Database\Events\QueryExecuted;
@@ -342,7 +349,8 @@ test('a preorder can arrive before its order reaches material release', function
         ->where('order.reference', $this->inquiry->reference));
     $this->post(route('supply.preorders.arrived', $wall->preorders()->sole()), ['width' => '3.1', 'length' => '1.9', 'thickness' => '20'])->assertSessionHasNoErrors();
     expect(($this->held)($wall))->toBe(1.0);
-    $this->get(route('supply.releases.show', $this->inquiry))->assertNotFound();
+    // The notice about the preorder still opens something.
+    $this->followingRedirects()->get(route('supply.releases.show', $this->inquiry))->assertOk()->assertInertia(fn (Assert $page) => $page->component('supply/inquiry'));
 });
 
 test('a slab held for another order cannot be picked', function () {
@@ -887,4 +895,207 @@ test('Supply Operations gets a link only to an order it can open', function () {
     expect($notifier->inquiryUrl($this->mario, $this->inquiry->refresh()))->toBe(route('supply.inquiries.show', $this->inquiry, absolute: false));
     $this->actingAs($this->mario)->get(route('supply.inquiries.show', $this->inquiry))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('histories.inventory', 'Inventory'));
+});
+
+test('a revision that raises the initial payment holds the release until it is paid', function () {
+    ($this->slabs)($this->taj, 2);
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    $one = fn (string $price): array => ($this->line)($this->vanity, ['unit' => 'pc', 'quantity' => '1', 'unit_price' => $price]);
+    $onyx = ($this->line)($wall, ['unit' => 'pc', 'quantity' => '1', 'is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()]);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [$one('18000')]]);
+    ($this->toRelease)();
+    $unpaid = 'more of the initial payment first.';
+
+    // The preorder only starts with the payment, which makes the order Sourcing.
+    revised($this, [$one('18000'), $onyx]);
+    $slab = collect(StockLevels::forInquiryItems([$this->vanity->id]))->sole()['stock_item_id'];
+    expect($this->inquiry->status)->toBe(InquiryStatus::PreparingMaterials)
+        ->and(fn () => $this->release->releaseSlabs($this->inquiry, $this->vanity, [$slab], $this->mario))->toThrow($unpaid);
+    $asked = $this->inquiry->replicate()->setRelations([])->forceFill(['id' => $this->inquiry->id, 'status' => InquiryStatus::AssigningInstallers]);
+    expect(InstallerService::blocker($asked->load(InstallerService::LOAD)))->toContain($unpaid);
+    paidBy($this->inquiry, $this->carla);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Sourcing);
+
+    // Damage and an arrival are recorded while the next one is unpaid.
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, [$slab], $this->mario);
+    revised($this, [$one('90000'), $onyx]);
+    $this->release->damaged($this->inquiry, $this->vanity, StockItem::query()->findOrFail($slab), 1, 'It cracked.', $this->mario, null);
+    $this->release->arrived($wall->preorders()->sole(), $this->mario, ['width' => '3.02', 'length' => '1.91', 'thickness' => '20']);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials)
+        ->and(($this->held)($wall))->toBe(1.0);
+    paidBy($this->inquiry, $this->carla);
+    $next = collect(StockLevels::forInquiryItems([$this->vanity->id]))->firstWhere('reserved', '>', 0)['stock_item_id'];
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, [$next], $this->mario);
+
+    // Without the onyx nothing is left to release, and the payment is all it waits for.
+    revised($this, [$one('180000')]);
+    expect($this->inquiry->status)->toBe(InquiryStatus::PreparingMaterials);
+    paidBy($this->inquiry, $this->carla);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+});
+
+test('a tool that came back after the release is not asked for again', function () {
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [['inquiry_project_id' => $this->project->id, 'name' => 'Labor', 'unit' => 'pc', 'quantity' => '1', 'unit_price' => '5000']]]);
+    ($this->toRelease)();
+    $saw = $this->stock->newSupply($this->mario, 'Wet saw', null);
+    $this->stock->addQuantity($saw, $this->mario, ['quantity' => '9']);
+    $supply = ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $saw->id, 'quantity' => '3', 'added_by' => $this->mario->id, 'created_at' => now()]);
+    $other = ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $saw->id, 'quantity' => '1', 'added_by' => $this->mario->id, 'created_at' => now()]);
+    $waits = fn (): bool => app(SupplyWork::class)->waiting()->whereKey($this->inquiry->id)->exists();
+    $left = fn (): array => MaterialReleaseService::outstanding($this->inquiry->refresh()->load(MaterialReleaseService::LOAD));
+
+    // Before everything is out, what comes back still has to go out.
+    $this->release->releaseSupply($this->inquiry, $supply, $this->mario);
+    $this->release->takeBack($this->inquiry, $supply, 1, $this->mario);
+    expect($supply->refresh()->stillNeeded())->toBe(3.0);
+    $this->release->releaseSupply($this->inquiry, $supply, $this->mario);
+    $this->release->releaseSupply($this->inquiry, $other, $this->mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+
+    $this->release->takeBack($this->inquiry, $supply, 2, $this->mario);
+    expect($supply->refresh()->stillNeeded())->toBe(1.0)
+        ->and($left())->toBe([])->and($waits())->toBeFalse()
+        ->and(fn () => $this->release->releaseSupply($this->inquiry, $supply, $this->mario))->toThrow('Wet saw is already released.');
+
+    // The list can ask for more again, and what it no longer needs comes back first.
+    $this->project->update(['service_id' => Service::query()->where('fulfillment', Fulfillment::Installed)->value('id')]);
+    $this->inquiry->statusHistory()->create(['status' => InquiryStatus::AssigningInstallers, 'changed_at' => now()->subDay()]);
+    $installers = app(InstallerService::class);
+    $installers->assign($this->inquiry, Installer::create(['name' => 'Ramon Cruz', 'phone' => null]), $this->dennis);
+    $installers->check($this->inquiry, $this->project, true, $this->dennis);
+    $change = function (string $quantity) use ($installers, $supply, $saw): string {
+        $installers->updateSupply($this->inquiry, $supply->refresh(), $saw, $quantity, $this->dennis, 'The plan changed.');
+
+        return $supply->refresh()->came_back;
+    };
+    expect($change('2'))->toBe('1.00')->and($left())->toBe([]);
+    expect($change('4'))->toBe('1.00')->and($left())->toBe(['Wet saw is not released'])->and($waits())->toBeTrue();
+    $this->release->releaseSupply($this->inquiry, $supply, $this->mario);
+    expect($change('2'))->toBe('0.00')->and(app(SupplyWork::class)->toTakeBack()->exists())->toBeTrue();
+    $this->release->takeBack($this->inquiry, $supply, 2, $this->mario);
+    expect($supply->refresh()->came_back)->toBe('1.00')->and($left())->toBe([])->and($waits())->toBeFalse();
+});
+
+test('stone that broke is replaced only as far as the order needs it', function () {
+    $slabs = ($this->slabs)($this->taj, 3);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, [$slabs[0]->id, $slabs[1]->id], $this->mario);
+    $this->vanity->update(['quantity' => 1]);
+    revised($this, [($this->line)($this->vanity, ['quantity' => '5.7'])]);
+
+    $this->release->damaged($this->inquiry, $this->vanity, $slabs[0], 1, 'It cracked.', $this->mario, null);
+    expect(($this->held)($this->vanity))->toBe(0.0)
+        ->and(AuditLog::query()->where('event', 'stock.damaged')->sole()->values()->where('field', 'replacement')->value('new_value'))->toBe('Not needed');
+
+    // The last one is needed, and its replacement already on order is enough.
+    $this->vanity->preorders()->create(['quantity' => 1, 'ordered_at' => now(), 'expected_at' => now()->addDays(9)]);
+    $this->release->damaged($this->inquiry, $this->vanity, $slabs[1], 1, 'It cracked too.', $this->mario, null);
+    expect(($this->held)($this->vanity))->toBe(0.0)->and($this->vanity->preorders()->count())->toBe(1);
+});
+
+test('a cancelled order with returns to check gives nothing back one by one', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $grout = $this->stock->newSupply($this->mario, 'Grout', null);
+    $this->stock->addQuantity($grout, $this->mario, ['quantity' => '2']);
+    $supply = ProjectSupply::query()->create(['inquiry_project_id' => $this->project->id, 'product_id' => $grout->id, 'quantity' => '2', 'added_by' => $this->mario->id, 'created_at' => now()]);
+    $this->release->releaseSupply($this->inquiry, $supply, $this->mario);
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, [$slabs[0]->id], $this->mario);
+    $refunds = app(RefundService::class);
+    $refunds->decide($refunds->request($this->inquiry->refresh(), $this->paolo, 0, 'Moving.'), staff(Role::Owner), RefundDecision::Approved);
+
+    expect(fn () => $this->release->takeBack($this->inquiry, $supply, 2, $this->mario))->toThrow('Check its returns instead.')
+        ->and(fn () => $this->release->takeBackStone($this->inquiry, $this->vanity, $slabs[0], 1, $this->mario))->toThrow('Check its returns instead.');
+
+    // A slab is one piece, so half of it cannot come back.
+    $row = ['inquiry_item_id' => $this->vanity->id, 'stock_item_id' => $slabs[0]->id];
+    $this->actingAs($this->mario)->post(route('supply.returns.store', $this->inquiry), ['stone' => [[...$row, 'back' => 0.5, 'damaged' => 0.5]]])->assertInertiaFlash('toast.type', 'error');
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::ForRefund);
+    $this->post(route('supply.returns.store', $this->inquiry), ['stone' => [[...$row, 'back' => 1, 'damaged' => 0]]]);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Cancelled);
+});
+
+test('an order past its release that needs stone nobody holds stays in the queue', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, $slabs->pluck('id')->all(), $this->mario);
+    $waits = fn (): bool => app(SupplyWork::class)->stoneLeft()->whereKey($this->inquiry->id)->exists();
+    expect($waits())->toBeFalse();
+
+    $this->release->damaged($this->inquiry->refresh(), $this->vanity, $slabs[0], 1, 'It cracked.', $this->mario, now()->addDays(9)->toDateString());
+    expect($waits())->toBeFalse();
+    $this->vanity->preorders()->delete();
+    expect($waits())->toBeTrue();
+});
+
+test('part of a preorder can arrive, and the rest still waits', function () {
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 3);
+    $line = ($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()]);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [$line]]);
+    ($this->toRelease)();
+    $preorder = $wall->preorders()->sole();
+    $size = ['width' => '3.02', 'length' => '1.91', 'thickness' => '20'];
+    $this->actingAs($this->mario);
+    $locks = [];
+    DB::listen(function (QueryExecuted $query) use (&$locks): void {
+        if (str_ends_with($query->sql, 'for update')) {
+            $locks[] = $query->sql;
+        }
+    });
+
+    $this->post(route('supply.preorders.arrived', $preorder), [...$size, 'count' => 4])->assertSessionHasErrors(['count' => 'Up to 3 can arrive.']);
+    // The order is locked first, as a payment does.
+    expect($locks[0])->toContain('"inquiries"')->and($locks[1])->toContain('"preorders"');
+
+    $this->post(route('supply.preorders.arrived', $preorder), [...$size, 'count' => 2])->assertSessionHasNoErrors();
+    expect(($this->held)($wall))->toBe(2.0)
+        ->and($preorder->refresh()->quantity)->toBe('1.00')
+        ->and($preorder->arrived_at)->toBeNull()
+        ->and($wall->preorders()->whereNotNull('arrived_at')->sole()->quantity)->toBe('2.00')
+        ->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::Sourcing);
+
+    // What arrived can go out, and a revision keeps both parts.
+    revised($this, [[...$line, 'unit_price' => '17000']]);
+    expect(($this->held)($wall))->toBe(2.0)->and($preorder->refresh()->quantity)->toBe('1.00');
+    $this->release->releaseSlabs($this->inquiry, $wall, collect(StockLevels::forInquiryItems([$wall->id]))->pluck('stock_item_id')->all(), $this->mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::Sourcing);
+
+    $this->post(route('supply.preorders.arrived', $preorder), $size)->assertSessionHasNoErrors();
+    expect(($this->held)($wall))->toBe(1.0)->and($this->inquiry->refresh()->status)->toBe(InquiryStatus::PreparingMaterials);
+});
+
+test('a slab that does not fit the order is refused, but one already held goes out', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    $small = ($this->slabs)($this->taj, 1, ['width' => '1', 'length' => '1'])->sole();
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity)]]);
+    ($this->toRelease)();
+
+    expect(fn () => $this->release->releaseSlabs($this->inquiry, $this->vanity, [$small->id], $this->mario))->toThrow("{$small->title()} does not fit this order.");
+    $slabs[0]->update(['width' => '1']);
+    $this->release->releaseSlabs($this->inquiry, $this->vanity, $slabs->pluck('id')->all(), $this->mario);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::NotStarted);
+});
+
+test('an initial payment that bounced frees the stock, and holds it again once it is corrected', function () {
+    $slabs = ($this->slabs)($this->taj, 2);
+    $wall = ($this->itemOf)($this->inquiry, ($this->stone)('Prisma Onyx'), 1);
+    acceptedFor($this->inquiry, $this->paolo, ['items' => [($this->line)($this->vanity), ($this->line)($wall, ['is_preorder' => true, 'expected_on' => now()->addDays(10)->toDateString()])]]);
+    $check = paidBy($this->inquiry, $this->carla);
+    expect(($this->held)($this->vanity))->toBe(2.0)->and($wall->preorders()->count())->toBe(1);
+    $payments = app(PaymentService::class);
+    $fix = fn (Payment $payment, int $amount): Payment => $payments->correct($payment, $this->carla, ['amount' => $amount, 'reference_number' => 'CHK-1', 'received_on' => LocalTime::now()->format('Y-m-d'), 'reason' => 'Checked with the bank.']);
+
+    $bounced = $fix($check, 0);
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::AwaitingPayment)
+        ->and(($this->held)($this->vanity))->toBe(0.0)
+        ->and(array_sum(StockLevels::available($slabs->pluck('id')->all())))->toBe(2.0)
+        ->and($wall->preorders()->count())->toBe(0);
+
+    $fix($bounced, Money::centavos($check->amount));
+    expect($this->inquiry->refresh()->status)->toBe(InquiryStatus::PartiallyPaid)
+        ->and(($this->held)($this->vanity))->toBe(2.0)
+        ->and($wall->preorders()->count())->toBe(1);
 });

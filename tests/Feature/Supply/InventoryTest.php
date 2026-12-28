@@ -17,6 +17,7 @@ use App\Models\InquiryItem;
 use App\Models\Product;
 use App\Models\StockItem;
 use App\Models\StoneType;
+use App\Models\User;
 use App\Services\JobOrderService;
 use App\Services\MaterialReleaseService;
 use App\Services\OrderVerificationService;
@@ -25,6 +26,7 @@ use App\Services\QuotationService;
 use App\Services\StockPhotos;
 use App\Services\StockService;
 use App\Support\StockLevels;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -418,4 +420,93 @@ test('the type of a new stone cannot change to one that does not come in the fin
     StockItem::query()->sole()->update(['finish_id' => $this->honed->id]);
     $save('Aurora')->assertSessionHasNoErrors();
     expect($aurora->stone()->sole()->stone_type_id)->toBe($granite->id);
+});
+
+test('a held stone that breaks while its order lets go is not made available again', function () {
+    $broken = ($this->piece)();
+    $item = ($this->ask)($this->calacatta);
+    ($this->pay)($item);
+    $other = ($this->piece)();
+    $isBroken = false;
+    // The damage saved by someone else shows only once this one has the lock.
+    DB::listen(function (QueryExecuted $query) use (&$isBroken, $broken): void {
+        if (! $isBroken && str_contains($query->sql, 'group by "m"."inquiry_item_id"')) {
+            $isBroken = true;
+            $this->stock->damage($broken, $this->mario, 1, 'It fell.');
+        }
+    });
+
+    $this->stock->letGo($item, 1, $this->mario, 'The order is completed.');
+
+    expect($isBroken)->toBeTrue()
+        ->and(StockLevels::available([$broken->id, $other->id]))->toBe([$broken->id => 0.0, $other->id => 1.0])
+        ->and(StockLevels::forInquiryItems([$item->id]))->toBe([]);
+});
+
+test('damage of a material needs how much, and a stone does not', function () {
+    $grout = $this->stock->addQuantity($this->stock->newSupply($this->mario, 'Grout', null), $this->mario, ['quantity' => '3']);
+    $damage = fn (StockItem $item, array $more) => $this->post(route('supply.inventory.damaged', $item), ['reason' => 'It got wet.', ...$more]);
+
+    $damage($grout, [])->assertSessionHasErrors(['quantity' => 'Enter how much is damaged.']);
+    $damage($grout, ['quantity' => '0.001'])->assertSessionHasErrors('quantity');
+    expect(StockLevels::available([$grout->id])[$grout->id])->toBe(3.0);
+
+    $damage($grout, ['quantity' => '0.5'])->assertSessionHasNoErrors();
+    $stone = ($this->piece)();
+    $damage($stone, [])->assertSessionHasNoErrors();
+    expect(StockLevels::available([$grout->id, $stone->id]))->toBe([$grout->id => 2.5, $stone->id => 0.0]);
+});
+
+test('two people adding the same new name at once get one of it', function () {
+    $type = ProductType::Stone;
+    $isAdded = true;
+    // What the other one saved shows once this one has the lock.
+    DB::listen(function (QueryExecuted $query) use (&$isAdded, &$type): void {
+        if (! $isAdded && str_contains($query->sql, 'pg_advisory_xact_lock')) {
+            $isAdded = true;
+            Product::query()->create(['type' => $type, 'name' => 'Aurora Gold', 'slug' => 'aurora-gold']);
+        }
+    });
+
+    $isAdded = false;
+    $this->post(route('supply.inventory.stones.store'), ($this->newStone)())->assertSessionHasErrors(['name' => 'Aurora Gold is already in the list.']);
+
+    Product::query()->where('name', 'Aurora Gold')->delete();
+    [$type, $isAdded] = [ProductType::Supply, false];
+    $this->post(route('supply.inventory.materials.store'), ['name' => 'Aurora Gold', 'quantity' => '2'])->assertInertiaFlash('toast.message', 'Aurora Gold is already a supply.');
+});
+
+test('only supplies have low-stock alerts', function () {
+    $size = $this->calacatta->variants()->create(['low_stock_level' => 5, 'position' => 0]);
+    $stone = ($this->piece)();
+    $stone->update(['product_variant_id' => $size->id]);
+    $grout = $this->stock->addQuantity($this->stock->newSupply($this->mario, 'Grout', 5), $this->mario, ['quantity' => '6']);
+
+    $this->stock->damage($stone, $this->mario, 1, 'It fell.');
+    $this->stock->damage($grout, $this->mario, 1, 'It got wet.');
+
+    expect($this->mario->notifications()->where('type', 'stock.low')->sole()->data)->toMatchArray([
+        'title' => 'Grout is low', 'url' => route('supply.inventory', ['show' => 'materials', 'search' => 'Grout'], absolute: false),
+    ])->and(StockLevels::low()->pluck('product.name')->all())->toBe(['Grout']);
+});
+
+test('Supply Operations hears once that a paid order needs a stone ordered', function () {
+    $item = ($this->ask)($this->calacatta);
+    $line = fn (string $quantity): array => ['items' => [[...($this->line)($item), 'quantity' => $quantity, 'is_preorder' => true, 'expected_on' => '2027-06-01']]];
+    $told = fn () => $this->mario->notifications()->where('type', 'preorder.to_order')->get();
+    acceptedFor($this->inquiry, $this->paolo, $line('1'));
+    expect($told())->toHaveCount(0);
+
+    paidBy($this->inquiry, staff(Role::Accounting));
+    $notice = $told()->sole();
+    expect($notice->data['title'])->toBe("Order Calacatta, 1 slab for {$this->inquiry->reference}")
+        ->and($notice->data['body'])->toContain('The client was told it arrives Jun 1, 2027.')
+        ->and($notice->data['url'])->toBe(route('supply.releases.show', $this->inquiry, absolute: false));
+    // The order has not reached material release.
+    $this->get($notice->data['url'])->assertOk();
+
+    // The larger order pays the rest of its initial payment before it is followed.
+    acceptedFor($this->inquiry->refresh(), $this->paolo, $line('2'));
+    paidBy($this->inquiry, User::role(Role::Accounting->value)->first());
+    expect($item->preorders()->sole()->quantity)->toBe('2.00')->and($told())->toHaveCount(1);
 });

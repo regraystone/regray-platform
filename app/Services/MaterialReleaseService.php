@@ -123,7 +123,7 @@ class MaterialReleaseService
         $released = self::suppliesReleased($inquiry);
 
         foreach ($inquiry->projects->flatMap->supplies as $supply) {
-            if ((float) $supply->quantity - ($released[$supply->id] ?? 0) > 0.001) {
+            if ($supply->stillNeeded() - ($released[$supply->id] ?? 0) > 0.001) {
                 $left[] = "{$supply->product->name} is not released";
             }
         }
@@ -173,6 +173,12 @@ class MaterialReleaseService
 
         if ($deciding !== null) {
             return "Revision {$deciding->name()} is being decided. Release once the client approves it.";
+        }
+
+        $unpaid = PaymentService::initialLeft($inquiry);
+
+        if ($unpaid !== null) {
+            return $unpaid;
         }
 
         return InstallerService::needsCheck($inquiry)
@@ -261,6 +267,8 @@ class MaterialReleaseService
             $stock = StockItem::query()->with('product')->whereKey($slabs)->lockForUpdate()->get()->keyBy('id');
             $held = collect(StockLevels::forInquiryItems(StockLevels::holdersOf($stock->keys()->all())));
             $mine = $held->where('inquiry_item_id', $row['item']->id)->keyBy('stock_item_id');
+            $fits = StockService::candidates($row['item'], $row['line'], false);
+            $available = StockLevels::available($stock->keys()->all());
 
             foreach ($slabs as $id) {
                 $slab = $stock->get($id);
@@ -276,6 +284,10 @@ class MaterialReleaseService
                 }
 
                 if (($mine->get($slab->id)['reserved'] ?? 0) < 1) {
+                    if (! $fits->has($slab->id) && ($available[$slab->id] ?? 0) > 0) {
+                        throw new ActionBlocked("{$slab->title()} does not fit this order.");
+                    }
+
                     // Throws when the slab is not available, so one slab never goes to two projects.
                     $this->stock->record($slab, StockMovementType::Reserved, 1, $by, "Picked for {$inquiry->reference}.", $row['item']);
                 }
@@ -333,7 +345,7 @@ class MaterialReleaseService
         DB::transaction(function () use ($inquiry, $supply, $by): void {
             $inquiry = $this->lockOrder($inquiry);
             $supply = $this->supplyOf($inquiry, $supply);
-            $left = round((float) $supply->quantity - (self::suppliesReleased($inquiry)[$supply->id] ?? 0), 2);
+            $left = round($supply->stillNeeded() - (self::suppliesReleased($inquiry)[$supply->id] ?? 0), 2);
 
             if ($left <= 0) {
                 throw new ActionBlocked("{$supply->product->name} is already released.");
@@ -376,6 +388,12 @@ class MaterialReleaseService
 
             if ($quantity <= 0 || $quantity - $out > 0.001) {
                 throw ValidationException::withMessages(['quantity' => "Up to {$this->number($out)} can come back."]);
+            }
+
+            // Before everything is out, it still has to go out again. After, only what was extra does not count as back.
+            if (InstallerService::isAllReleased($inquiry)) {
+                $extra = max(0, $out - $supply->stillNeeded());
+                $supply->update(['came_back' => (float) $supply->came_back + max(0, $quantity - $extra)]);
             }
 
             $this->returnSupply($supply, $quantity, $by, "Back from {$supply->project->name}.");
@@ -446,7 +464,10 @@ class MaterialReleaseService
             }
 
             $this->stock->record($stock, StockMovementType::Damaged, $quantity, $by, $reason, $row['item']);
-            $missing = $this->stock->hold($row['item'], $quantity, $by, "Replaces {$stock->title()}, which was damaged.");
+            // A revision may need less now, and a replacement may be held or on its way.
+            $still = $row['need'] - ($row['released'] - $quantity) - $row['reserved'] - (float) $row['waiting']->sum('quantity');
+            $replace = round(min($quantity, max(0, $still)), 2);
+            $missing = $this->stock->hold($row['item'], $replace, $by, "Replaces {$stock->title()}, which was damaged.");
 
             $isStone = $row['item']->product->type === ProductType::Stone;
 
@@ -461,7 +482,12 @@ class MaterialReleaseService
             $this->audit->record($by, 'stock.damaged', $inquiry, [
                 'stock' => [null, $stock->title()],
                 'quantity' => [null, $this->stock->amount($stock, $quantity)],
-                'replacement' => [null, $missing > 0 && ! $isStone ? 'None in stock' : ($missing > 0 ? 'Preorder, arrives '.CarbonImmutable::parse((string) $expected)->format('M j, Y') : 'From the inventory')],
+                'replacement' => [null, match (true) {
+                    $replace <= 0 => 'Not needed',
+                    $missing <= 0 => 'From the inventory',
+                    $isStone => 'Preorder, arrives '.CarbonImmutable::parse((string) $expected)->format('M j, Y'),
+                    default => 'None in stock',
+                }],
             ], $reason);
 
             if ($missing > 0 && ! $isStone) {
@@ -503,10 +529,11 @@ class MaterialReleaseService
      * The preorder arrived. The stone goes into the inventory, held for its order.
      *
      * @param  array{width?: string|null, length?: string|null, thickness?: string|null}  $data
+     * @param  int|null  $count  How many pieces came. The rest still waits. Null for all.
      */
-    public function arrived(Preorder $preorder, User $by, array $data): void
+    public function arrived(Preorder $preorder, User $by, array $data, ?int $count = null): void
     {
-        DB::transaction(function () use ($preorder, $by, $data): void {
+        DB::transaction(function () use ($preorder, $by, $data, $count): void {
             [$preorder, $inquiry] = $this->lockPreorder($preorder);
             $item = $preorder->inquiryItem;
             $product = $item->product;
@@ -515,7 +542,14 @@ class MaterialReleaseService
                 throw new ActionBlocked("{$product->name} is not a preorder. Only stone is.");
             }
 
+            $came = $preorder;
+            $waiting = max(1, (int) round((float) $preorder->quantity));
+
             if (StockLevels::countedByUnit([$item->id]) !== []) {
+                if ($count !== null) {
+                    throw new ActionBlocked("{$product->name} is not kept piece by piece, so all of it arrives at once.");
+                }
+
                 $line = $inquiry->acceptedQuotation()?->items->firstWhere('inquiry_item_id', $item->id);
                 $this->stock->addQuantity($product, $by, [
                     'finish_id' => $item->finish_id,
@@ -529,7 +563,11 @@ class MaterialReleaseService
                     }
                 }
 
-                for ($i = 0; $i < max(1, (int) round((float) $preorder->quantity)); $i++) {
+                if ($count !== null && ($count < 1 || $count > $waiting)) {
+                    throw ValidationException::withMessages(['count' => "Up to {$waiting} can arrive."]);
+                }
+
+                for ($i = 0; $i < ($count ?? $waiting); $i++) {
                     $this->stock->addPiece($product, $by, [
                         'finish_id' => $item->finish?->is_advisory ? null : $item->finish_id,
                         'width' => (string) $data['width'],
@@ -539,8 +577,14 @@ class MaterialReleaseService
                 }
             }
 
-            $preorder->update(['arrived_at' => now()]);
-            $this->audit->record($by, 'preorder.arrived', $inquiry, ['item' => [null, $this->preorderName($preorder)]]);
+            if ($count !== null && $count < $waiting) {
+                // The part that came is a row of its own. The rest keeps its updated_at, which tells when its arrival date was set.
+                Preorder::withoutTimestamps(fn () => $preorder->update(['quantity' => $waiting - $count]));
+                $came = $preorder->replicate()->fill(['quantity' => $count]);
+            }
+
+            $came->fill(['arrived_at' => now()])->save();
+            $this->audit->record($by, 'preorder.arrived', $inquiry, ['item' => [null, $this->preorderName($came)]]);
             $this->notifier->preorderArrived($inquiry, $product->name, $by);
             $this->afterArrival($inquiry->refresh()->load(self::LOAD), $by);
         });
@@ -580,6 +624,10 @@ class MaterialReleaseService
                 $out[$key] = $released - $choice['back'] - $choice['damaged'];
                 $item = $items[$choice['inquiry_item_id']];
                 $stock = StockItem::query()->with('product')->lockForUpdate()->findOrFail($choice['stock_item_id']);
+
+                if ($stock->isPiece() && (floor($choice['back']) !== $choice['back'] || floor($choice['damaged']) !== $choice['damaged'])) {
+                    throw new ActionBlocked("{$stock->title()} is one piece, so all of it comes back or none.");
+                }
 
                 if ($choice['back'] > 0) {
                     $this->stock->record($stock, StockMovementType::Returned, $choice['back'], $by, "Back from {$inquiry->reference}, which was cancelled.", $item);
@@ -654,7 +702,7 @@ class MaterialReleaseService
             $this->inquiries->changeStatus($inquiry, InquiryStatus::PreparingMaterials, null, 'It waits for no preorder now.');
         }
 
-        if (self::outstanding($inquiry) !== [] || InstallerService::needsCheck($inquiry)) {
+        if (self::outstanding($inquiry) !== [] || self::changing($inquiry) !== null) {
             return;
         }
 
@@ -745,6 +793,11 @@ class MaterialReleaseService
             throw new ActionBlocked($blocker);
         }
 
+        // With everything taken back one by one, nothing would move it on to Cancelled.
+        if ($stoppedToo && self::returnsWaiting($inquiry)) {
+            throw new ActionBlocked("{$inquiry->reference} was cancelled. Check its returns instead.");
+        }
+
         return $inquiry;
     }
 
@@ -762,8 +815,9 @@ class MaterialReleaseService
     /** @return array{Preorder, Inquiry} */
     private function lockPreorder(Preorder $preorder): array
     {
-        $preorder = Preorder::query()->with(['inquiryItem.product', 'inquiryItem.finish', 'inquiryItem.project'])->lockForUpdate()->findOrFail($preorder->id);
+        // The order first, as a payment does, so the two never wait for each other.
         $inquiry = Inquiry::query()->lockForUpdate()->with([...self::LOAD, 'staff.user'])->findOrFail($preorder->inquiryItem->project->inquiry_id);
+        $preorder = Preorder::query()->with(['inquiryItem.product', 'inquiryItem.finish', 'inquiryItem.project'])->lockForUpdate()->findOrFail($preorder->id);
 
         if (in_array($inquiry->status, [InquiryStatus::Cancelled, InquiryStatus::ForRefund, InquiryStatus::Completed], true)) {
             throw new ActionBlocked("{$inquiry->reference} is at {$inquiry->status->label()}, so its preorders cannot change now.");

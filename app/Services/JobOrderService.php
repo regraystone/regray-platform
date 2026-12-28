@@ -13,7 +13,6 @@ use App\Models\JobOrderItem;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
-use App\Support\Money;
 use App\Support\PaymentLedger;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
@@ -164,13 +163,7 @@ class JobOrderService
         }
 
         // A revision that raised the initial payment holds the next step until it is paid.
-        $ledger = PaymentLedger::of($inquiry);
-
-        if (! $jobOrder?->isIssued() && $ledger->net() < $ledger->initial) {
-            return 'Accounting has to confirm '.Money::signed($ledger->initial - $ledger->net()).' more of the initial payment first.';
-        }
-
-        return null;
+        return $jobOrder?->isIssued() ? null : PaymentService::initialLeft($inquiry);
     }
 
     /** A revision after the approved quotation that is still being made or decided. Needs quotations. */

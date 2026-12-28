@@ -19,11 +19,11 @@ class SupplyWork
 
     /** A supply on the installers' list that is not all released. */
     private const string SUPPLY_LEFT = 'exists (select 1 from project_supplies ps join inquiry_projects p on p.id = ps.inquiry_project_id
-        where p.inquiry_id = inquiries.id and ps.quantity > (select '.StockLevels::RELEASED.' from stock_movements m where m.project_supply_id = ps.id))';
+        where p.inquiry_id = inquiries.id and greatest(0, ps.quantity - ps.came_back) > (select '.StockLevels::RELEASED.' from stock_movements m where m.project_supply_id = ps.id))';
 
     /** A supply that is out but no longer needed, or not as much. */
     private const string SUPPLY_BACK = 'exists (select 1 from project_supplies ps join inquiry_projects p on p.id = ps.inquiry_project_id
-        where p.inquiry_id = inquiries.id and ps.quantity < (select '.StockLevels::RELEASED.' from stock_movements m where m.project_supply_id = ps.id))';
+        where p.inquiry_id = inquiries.id and greatest(0, ps.quantity - ps.came_back) < (select '.StockLevels::RELEASED.' from stock_movements m where m.project_supply_id = ps.id))';
 
     /** A stone released to the order. */
     private const string STONE_OUT = 'exists (select 1 from inquiry_items i join inquiry_projects p on p.id = i.inquiry_project_id
@@ -32,6 +32,10 @@ class SupplyWork
     /** A stone held for the order and not released. */
     private const string STONE_HELD = 'exists (select 1 from inquiry_items i join inquiry_projects p on p.id = i.inquiry_project_id
         where p.inquiry_id = inquiries.id and (select '.StockLevels::RESERVED.' from stock_movements m where m.inquiry_item_id = i.id) > 0)';
+
+    /** A stone that broke after it was released to the order. */
+    private const string STONE_BROKE = "exists (select 1 from stock_movements m join inquiry_items i on i.id = m.inquiry_item_id join inquiry_projects p on p.id = i.inquiry_project_id
+        where p.inquiry_id = inquiries.id and m.type = 'damaged')";
 
     /** Where an order waits or ended, so nothing goes out. */
     private const array STOPPED = [InquiryStatus::OnHold, InquiryStatus::ForRefund, InquiryStatus::Cancelled];
@@ -59,14 +63,22 @@ class SupplyWork
     }
 
     /**
-     * Orders past material release with stone held for them: a replacement for
-     * one that broke, or a preorder that arrived after.
+     * Orders past material release with stone to go out: a replacement for one
+     * that broke, a preorder that arrived after, or stone they need with none
+     * held and none on its way.
      *
      * @return Builder<Inquiry>
      */
     public function stoneLeft(): Builder
     {
-        return $this->pastRelease()->whereRaw(self::STONE_HELD);
+        // Only damage or a revision makes an order need stone again. shortcut: these are checked one by one, move it to SQL when many orders have them.
+        $short = $this->pastRelease()
+            ->where(fn (Builder $any) => $any->has('quotations', '>', 1)->orWhereRaw(self::STONE_BROKE))
+            ->with(MaterialReleaseService::LOAD)->get()
+            ->filter(fn (Inquiry $inquiry): bool => MaterialReleaseService::lines($inquiry)->contains(fn (array $row): bool => $row['kind'] !== 'furniture'
+                && $row['waiting']->isEmpty() && $row['need'] - $row['released'] > 0.001))->pluck('id');
+
+        return $this->pastRelease()->where(fn (Builder $any) => $any->whereRaw(self::STONE_HELD)->orWhereIn('id', $short));
     }
 
     /**

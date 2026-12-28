@@ -265,13 +265,8 @@ class QuotationService
      */
     public function respond(Quotation $quotation, User $by, QuotationResponseDecision $decision, ?string $reason = null, ?File $proof = null, ?CarbonInterface $at = null): void
     {
-        // The stock is checked again: a stone or piece another order took stops the approval.
-        $gone = $decision === QuotationResponseDecision::Approved ? StockService::approvalBlocker($quotation) : null;
-
-        if ($gone !== null) {
-            $this->notifier->stockShort($quotation->inquiry, ["{$quotation->inquiry->client->full_name} could not approve {$quotation->name()}: {$gone->name} is no longer in stock"], [$gone]);
-
-            throw new ActionBlocked("{$gone->name} is no longer in stock for this order. Sales will send a revision ".($gone->type === ProductType::Furniture ? 'without it.' : 'with it as a preorder.'));
+        if ($decision === QuotationResponseDecision::Approved) {
+            $this->checkStock($quotation);
         }
 
         DB::transaction(function () use ($quotation, $by, $decision, $reason, $proof, $at): void {
@@ -333,6 +328,18 @@ class QuotationService
                 $this->notifier->inquiryCancelled($inquiry, null);
             }
         });
+    }
+
+    /** The stock is checked again: a stone or piece another order took stops the approval. */
+    public function checkStock(Quotation $quotation): void
+    {
+        $gone = StockService::approvalBlocker($quotation);
+
+        if ($gone !== null) {
+            $this->notifier->approvalStopped($quotation, $gone);
+
+            throw new ActionBlocked("{$gone->name} is no longer in stock for this order. Sales will send a revision ".($gone->type === ProductType::Furniture ? 'without it.' : 'with it as a preorder.'));
+        }
     }
 
     /** A paid order's held stock follows the revision the client approved. */

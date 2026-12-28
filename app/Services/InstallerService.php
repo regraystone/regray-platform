@@ -96,7 +96,7 @@ class InstallerService
     }
 
     /** It moved past material release. Reads statusHistory. */
-    private static function isAllReleased(Inquiry $inquiry): bool
+    public static function isAllReleased(Inquiry $inquiry): bool
     {
         return $inquiry->statusHistory->contains(fn ($row): bool => in_array($row->status, self::RELEASED, true));
     }
@@ -142,6 +142,12 @@ class InstallerService
 
         if ($deciding !== null) {
             return "Revision {$deciding->name()} is being decided. Submit the list once the client approves it.";
+        }
+
+        $unpaid = PaymentService::initialLeft($inquiry);
+
+        if ($unpaid !== null) {
+            return $unpaid;
         }
 
         if (self::current($inquiry) === null) {
@@ -310,10 +316,12 @@ class InstallerService
 
             // What went out stays on its own line, for Supply Operations to take back.
             if ($product->id !== $supply->product_id && self::hasLeft($supply)) {
-                $supply->update(['quantity' => 0]);
+                $supply->update(['quantity' => 0, 'came_back' => 0]);
                 $supply = $project->supplies()->create(['product_id' => $product->id, 'quantity' => $quantity, 'added_by' => $by->id, 'created_at' => now()]);
             } else {
-                $supply->update(['product_id' => $product->id, 'quantity' => $quantity]);
+                // What came back counts only as far as the new quantity is not still out.
+                $out = array_sum(array_column(StockLevels::forSupplies([$supply->id]), 'released'));
+                $supply->update(['product_id' => $product->id, 'quantity' => $quantity, 'came_back' => min((float) $supply->came_back, max(0, (float) $quantity - $out))]);
             }
 
             $now = self::supply($supply->refresh()->load('product'));
@@ -343,7 +351,7 @@ class InstallerService
             }
 
             // Its stock record needs the line, so one that went out stays with nothing needed.
-            self::hasLeft($supply) ? $supply->update(['quantity' => 0]) : $supply->delete();
+            self::hasLeft($supply) ? $supply->update(['quantity' => 0, 'came_back' => 0]) : $supply->delete();
             $this->audit->record($by, 'supply.removed', $inquiry, [
                 'supply' => [$was, null],
                 'project' => [null, $project->name],

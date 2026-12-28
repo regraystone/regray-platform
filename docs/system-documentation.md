@@ -175,7 +175,7 @@ How a preorder works:
 2. One inquiry can mix in-stock and preorder items.
 3. Sales confirms the expected arrival and price in the quotation.
 4. The inquiry waits at material release until the item arrives. Ordering the item from its supplier happens outside the system, and nothing about that order is entered here. If the arrival date changes, Supply Operations enters the new date and the reason, and the system notifies Sales and the client.
-5. When the item arrives, Supply Operations records it on the order in Material release. There is no separate page for preorders. When a stone arrives, Supply Operations adds it to the inventory, reserved for that inquiry. It is then released like any other stock.
+5. When the item arrives, Supply Operations records it on the order in Material release. There is no separate page for preorders. When a stone arrives, Supply Operations adds it to the inventory, reserved for that inquiry. It is then released like any other stock. When only some of the slabs arrive, Supply Operations records how many, and the rest still waits.
 
 ### Clients without an account
 
@@ -311,7 +311,7 @@ The examples use a first total of ₱100,000 and a quotation that asks for half 
 - The revision carries its own payment schedule. Steps already paid stay as they were, and the steps not yet billed take the revision's amounts.
 - A billing statement that is sent but not paid when the client approves a revision is cancelled. Accounting sends a new one with the revision's amount for that step.
 - The revision shows the new initial payment, and any amount the client must add or will get back.
-- When more initial payment is due, Accounting sends a billing statement for it. The inquiry keeps its status but cannot move to the next step until the payment is recorded.
+- When more initial payment is due, Accounting sends a billing statement for it. The inquiry keeps its status but cannot move to the next step until the payment is recorded. Until then, the materials list cannot be submitted and nothing is released, but damage and preorders that arrive can still be recorded.
 - When money is returned, the owner approves the revision and the refund together. After the client approves the revision, Accounting returns the money and attaches the proof.
 - Returning the difference does not move the inquiry to For refund, so the work continues.
 
@@ -344,7 +344,7 @@ Accounting bills the client one step of the payment schedule at a time. Each bil
 
 The browser returning from PayMongo never counts as payment. Only the signed PayMongo notification does.
 
-- A check counts when Accounting records it. If it bounces, Accounting corrects the payment to zero with a reason, and the step is open again.
+- A check counts when Accounting records it. If it bounces, Accounting corrects the payment to zero with a reason, and the step is open again. If this puts the inquiry back to Awaiting payment, its reserved stock is freed and its waiting preorders are removed, until the initial payment is in again.
 - A wrong entry is corrected with a new entry and a reason. The wrong one stays in the history. A payment confirmed by PayMongo cannot be corrected.
 - A failed or expired online payment leaves the billing statement open, so the client can try again.
 - If the client does not pay a billing statement, the system reminds them a day after it is sent and then once a week until it is paid, and Accounting can remind them sooner. A reminder goes in the app and by email, and is posted in the group chat as a card with the billing statement. A client with no account is reminded by email at the email on their client record.
@@ -408,11 +408,11 @@ Delivery-only and pickup orders need no installer, so they go from For job order
 
 A partial release is allowed. The inquiry stays at this step until nothing is outstanding.
 
-If the installer needs more supplies after that, or different ones, the Installation Coordinator changes the materials list with a reason. Supply Operations releases what was added and returns what was removed to the inventory. Released stone that a revision no longer needs is taken back the same way. The inquiry’s status does not change.
+If the installer needs more supplies after that, or different ones, the Installation Coordinator changes the materials list with a reason. Supply Operations releases what was added and returns what was removed to the inventory. Released stone that a revision no longer needs is taken back the same way. A tool or an unused supply that comes back after everything was released is not asked for again. The inquiry’s status does not change.
 
 Released does not mean the stone has left the warehouse. It means the stock now belongs to the project and can be cut, built into furniture or delivered as it is, depending on what the project needs.
 
-If a stone breaks during production or delivery, Supply Operations marks it damaged and releases a replacement. If there is none, the item becomes a preorder and the Project Coordinator marks the inquiry **Delayed**. Damage can be recorded while a revision is still being decided. A returned piece of furniture that is damaged cannot be ordered again, so it never becomes a preorder.
+If a stone breaks during production or delivery, Supply Operations marks it damaged and releases a replacement, unless the order no longer needs one. If there is none, the item becomes a preorder and the Project Coordinator marks the inquiry **Delayed**. Damage can be recorded while a revision is still being decided. A returned piece of furniture that is damaged cannot be ordered again, so it never becomes a preorder.
 
 ### Schedule and progress (Project Coordinator)
 
@@ -445,7 +445,7 @@ A client can cancel the inquiry themselves until they approve the quotation. Bet
 2. Sales proposes the refund amount, based on how far the work has gone: materials bought or cut, and delivery or installation already done.
 3. The owner approves or declines the amount. If declined, the inquiry returns to the status it had before.
 4. Accounting pays the refund and attaches the proof. Online payments go back to the same card or e-wallet through PayMongo. Other payments are refunded by bank transfer, check or cash. A cash refund needs a receipt the client signs, attached as the proof.
-5. Supply Operations decides which stock goes back to the inventory. Materials already cut or used cannot be returned. A finished piece of furniture that comes back and can be sold again is added to the inventory as returned furniture.
+5. Supply Operations decides which stock goes back to the inventory. Materials already cut or used cannot be returned. Everything is checked at once, and a slab comes back whole or not at all. A finished piece of furniture that comes back and can be sold again is added to the inventory as returned furniture.
 6. The inquiry moves to **Cancelled**, its installer is freed and the points it earned are removed.
 
 ### To be added later: custom slab sizes
@@ -690,7 +690,6 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 
 - **Price list** is a new page. A product price is set for a product size row and a unit, and a service price for a service and a unit, each from an effective date. A new price adds a row, so quotations keep the price they were made with. The AI quotation draft reads it.
 - **Returned furniture** is not added on these pages. Supply Operations adds it on the Inventory page. It needs no stones.
-- Each stone size row has a **low-stock level**, which sends the low-stock alert to Supply Operations.
 - The website’s stock label comes from the inventory, not from these pages.
 - **Supplies** are not on these pages. Supply Operations adds them on the Inventory page.
 - A new stone can also be added by Supply Operations on the Inventory page. It stays off the website and the inquiry form until the Administrator checks it.
@@ -818,7 +817,7 @@ Regray Stone & Furnitures Corp is responsible for the personal data, under the D
 - When an order is completed or cancelled, stone and furniture still held for it become available again.
 - Tools and unused supplies go back to the inventory as returned.
 - Stock can never go below zero, and the same stone or piece of furniture cannot be released to two projects.
-- Low-stock alerts go to Supply Operations.
+- Each supply can have a low-stock level. When its stock drops to that level, Supply Operations is told. Stones and returned furniture have none.
 - Preorders have no page of their own. The order in Material release shows the stone, the quantity and the expected arrival, and its arrival is recorded there. A preorder stone becomes stock only when it arrives.
 
 Coming next, decided but not built yet:
@@ -1026,7 +1025,7 @@ Laravel’s default tables, including `users`, sessions, jobs and notifications,
 | `stones`            | product\_id, stone\_type\_id, origin, size\_note                                                                          | Details only a stone has                                                                                                                              |
 | `furniture`         | product\_id, furniture\_type\_id, is\_finished, table\_shape\_option\_id, table\_base\_design\_option\_id                 | Details only furniture has. Finished means a returned piece, ready to sell. The shape and base design are options of its service’s questions          |
 | `product_images`    | product\_id, file\_id, position                                                                                           | Product photos                                                                                                                                        |
-| `product_variants`  | product\_id, size\_id, thickness\_id, low\_stock\_level                                                                   | The sizes a product is sold in, and when to send a low-stock alert                                                                                    |
+| `product_variants`  | product\_id, size\_id, thickness\_id, low\_stock\_level                                                                   | The sizes a product is sold in. For a supply, its low-stock level                                                                                     |
 | `product_prices`    | product\_variant\_id, unit, price, effective\_from                                                                        | Price list for products                                                                                                                               |
 | `service_prices`    | service\_id, unit, price, effective\_from                                                                                 | Price list for services                                                                                                                               |
 | `stock_items`       | product\_id, finish\_id, label, width, length, height, thickness, code, condition, condition\_note, returned\_inquiry\_id | One row per stone or returned piece of furniture, or one per kind of supply. An empty finish on a stone means not finished yet                        |
@@ -1143,7 +1142,7 @@ erDiagram
 | --------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `job_orders`                | inquiry\_id, number, file\_id, created\_by, issued\_at                                        | One job order per inquiry                                                          |
 | `job_order_items`           | job\_order\_id, inquiry\_item\_id, quantity, cutting\_notes                                   | What to prepare. The release itself is a stock movement                            |
-| `project_supplies`          | inquiry\_project\_id, product\_id, quantity, added\_by, created\_at                           | Supplies the installer needs for a project. The release itself is a stock movement |
+| `project_supplies`          | inquiry\_project\_id, product\_id, quantity, came\_back, added\_by, created\_at               | Supplies the installer needs for a project. The release itself is a stock movement |
 | `installers`                | name, phone (unique), is\_active                                                              | Installer list                                                                     |
 | `installer_assignments`     | inquiry\_id, installer\_id, starts\_on, ends\_on, assigned\_by, removed\_at, removal\_reason  | Who installs which inquiry and when. Only one per inquiry has no removed\_at       |
 | `installer_change_requests` | installer\_assignment\_id, requested\_by, reason, resolved\_at                                | Requests to reassign an installer                                                  |
@@ -1221,7 +1220,7 @@ Each handoff notifies the next role, and every change in the system is logged pe
 
 All of these appear in the app. Some also go by email, as listed under Email notifications.
 
-When a step waits for 24 hours, the system reminds the person or role it is waiting for. Supply Operations is reminded about materials to release and returns to check. A preorder that is past its arrival date reminds Supply Operations and Sales once, and again if a new date is missed.
+When a step waits for 24 hours, the system reminds the person or role it is waiting for. Supply Operations is reminded about materials to release, including those added or changed after the first release, materials to take back, and returns to check, once for each change. Returns are timed from when the refund was paid, or from the owner’s decision if nothing is paid back. A preorder that is past its arrival date reminds Supply Operations and Sales once, and again if a new date is missed.
 
 | Event                                                    | Who is notified                                                                                                                                            |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1240,10 +1239,13 @@ When a step waits for 24 hours, the system reminds the person or role it is wait
 | Job order updated after a revision                       | Installation Coordinator and Supply Operations, if the order reached them                                                                                  |
 | Installer assigned and materials list submitted          | Supply Operations                                                                                                                                          |
 | Supplies added, changed or removed after the release     | Supply Operations                                                                                                                                          |
+| Payment or revision creates a preorder                   | Supply Operations                                                                                                                                          |
 | Preorder arrival date changed                            | Client, Sales                                                                                                                                              |
 | A saved stone is back in stock                           | Every client who saved it                                                                                                                                  |
 | Preorder item arrived                                    | Operations Coordinator, Sales                                                                                                                              |
 | Held piece damaged or missing, with none to replace it   | Sales, Supply Operations                                                                                                                                   |
+| Client cannot approve because the stock is gone          | Sales, and Supply Operations if the order is paid, once for each quotation                                                                                 |
+| Supply at or below its low-stock level                   | Supply Operations                                                                                                                                          |
 | Preorder past its arrival date                           | Supply Operations, Sales                                                                                                                                   |
 | Materials released                                       | Project Coordinator                                                                                                                                        |
 | Schedule set or changed                                  | Client, Installation Coordinator, Sales                                                                                                                    |

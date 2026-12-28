@@ -11,6 +11,7 @@ use App\Models\File;
 use App\Models\Inquiry;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
+use App\Models\Preorder;
 use App\Models\User;
 use App\Support\LocalTime;
 use App\Support\Money;
@@ -39,7 +40,18 @@ class PaymentService
         private readonly BillingStatement $statement,
         private readonly OpenRequests $openRequests,
         private readonly StockService $stock,
+        private readonly MaterialReleaseService $release,
     ) {}
+
+    /** What the client still has to pay of the initial payment, such as after a revision raised it, or null when it is paid. Needs PaymentLedger::LOAD. */
+    public static function initialLeft(Inquiry $inquiry): ?string
+    {
+        $ledger = PaymentLedger::of($inquiry);
+
+        return $ledger->net() < $ledger->initial
+            ? 'Accounting has to confirm '.Money::signed($ledger->initial - $ledger->net()).' more of the initial payment first.'
+            : null;
+    }
 
     /**
      * Bills the client the next step of the payment schedule, with the
@@ -195,6 +207,14 @@ class PaymentService
             ], $data['reason']);
             $this->settle($inquiry, $before->status(), isCorrection: true);
 
+            // Without its initial payment it holds no stock and waits for no preorder.
+            if ($inquiry->status === InquiryStatus::AwaitingPayment) {
+                $this->stock->letGoAll($inquiry, $by, 'The initial payment did not come in.');
+                Preorder::query()->waiting()->whereRelation('inquiryItem.project', 'inquiry_id', $inquiry->id)->delete();
+            }
+
+            $this->holdOncePaid($inquiry, $before, $after, $by);
+
             return $correction;
         });
     }
@@ -260,14 +280,20 @@ class PaymentService
 
         $this->notifier->paymentConfirmed($payment, $inquiry, $after, $by, $completesInitial);
 
-        // The initial payment holds the order's stock, so no other client is promised the same slab.
-        if ($before->net() < $before->initial && $after->net() >= $after->initial && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled], true)) {
-            $this->stock->holdFor($inquiry, $by);
-        }
+        $this->holdOncePaid($inquiry, $before, $after, $by);
 
         // Nobody can pay the same request twice.
         if ($after->request?->id !== $payment->payment_request_id) {
             CloseCheckouts::dispatch($payment->payment_request_id)->afterCommit();
+        }
+    }
+
+    /** The initial payment holds the order's stock, so no other client is promised the same slab. One a revision raised may start a preorder, or be all a released order waited for. */
+    private function holdOncePaid(Inquiry $inquiry, PaymentLedger $before, PaymentLedger $after, ?User $by): void
+    {
+        if ($before->net() < $before->initial && $after->net() >= $after->initial && ! in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled], true)) {
+            $this->stock->holdFor($inquiry, $by);
+            $this->release->orderChanged($inquiry);
         }
     }
 

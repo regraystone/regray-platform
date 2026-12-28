@@ -21,4 +21,12 @@ abstract class TestCase extends BaseTestCase
         // While `npm run dev` runs, every page would ask it to draw the page first.
         config(['inertia.ssr.enabled' => false]);
     }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        // The audit export sets a time limit, which would stop the rest of the suite.
+        set_time_limit(0);
+    }
 }
