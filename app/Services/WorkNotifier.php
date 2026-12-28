@@ -86,7 +86,7 @@ class WorkNotifier
     public function inquiryCancelled(Inquiry $inquiry, ?User $by): void
     {
         $this->tell([$inquiry->client->lead?->owner, ...$this->team($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}.", $by);
-        $this->tell([...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}. It needs no more work.", $by);
+        $this->tell([...$this->operationsOf($inquiry), ...$this->installationOf($inquiry), ...$this->projectOf($inquiry)], $inquiry, 'inquiry.cancelled', "{$inquiry->reference} was cancelled", "{$inquiry->title()} for {$inquiry->client->full_name}. It needs no more work.", $by);
 
         // The reason is the staff's own and the client never sees it.
         $this->tellClient($inquiry, $by, 'inquiry.cancelled', 'Your inquiry was cancelled', "{$inquiry->reference}, {$inquiry->title()}.");
@@ -211,6 +211,7 @@ class WorkNotifier
     public function jobOrderChanged(Inquiry $inquiry, JobOrder $jobOrder, Quotation $quotation, array $changes, bool $lostFile): void
     {
         $this->tell($this->operations(), $inquiry, 'job_order.changed', "Update {$jobOrder->number}: {$inquiry->client->full_name} approved {$quotation->name()}", implode('. ', $changes).'.'.($lostFile ? ' The file was taken off the draft. Upload one with these changes.' : ''));
+        $this->tell($this->projectOf($inquiry), $inquiry, 'job_order.changed', "{$inquiry->client->full_name} approved {$quotation->name()} for {$inquiry->reference}", implode('. ', $changes).'. Work on these waits for the updated job order.');
     }
 
     /** The client always gets this by email, with the billing statement. */
@@ -231,6 +232,7 @@ class WorkNotifier
     public function jobOrderUpdated(Inquiry $inquiry, JobOrder $jobOrder, array $changes, User $by): void
     {
         $this->tell($this->installationOf($inquiry), $inquiry, 'job_order.updated', "{$jobOrder->number} for {$inquiry->reference} was updated", implode('. ', $changes).'. Ask the installer to check it again.', $by);
+        $this->tell($this->projectOf($inquiry), $inquiry, 'job_order.updated', "{$jobOrder->number} for {$inquiry->reference} was updated", implode('. ', $changes).'. Check if the dates still fit.', $by);
 
         if (MaterialReleaseService::reached($inquiry->loadMissing('statusHistory'))) {
             $this->tell($this->supply(), $inquiry, 'job_order.updated', "{$jobOrder->number} for {$inquiry->reference} was updated", implode('. ', $changes).'. Check what to release or take back.', $by);
@@ -275,7 +277,7 @@ class WorkNotifier
         $delivery = 'Delivery '.ScheduleService::deliveryText($schedule).'.';
 
         $this->tell([$inquiry->assigned(Role::Sales), ...$this->installation()], $inquiry, $changed ? 'schedule.changed' : 'schedule.set', $changed ? "The schedule of {$inquiry->reference} changed" : "{$inquiry->reference} has a schedule", trim("{$delivery}{$done} ".($schedule->reason ?? '').' It waits for the client’s approval.'), $by);
-        $this->tellClient($inquiry, $by, $changed ? 'schedule.changed' : 'schedule.set', $changed ? 'Approve your new schedule' : 'Approve your schedule', "{$inquiry->reference}, {$inquiry->title()}. {$delivery}{$done} Approve the dates, or ask for another date.");
+        $this->tellClient($inquiry, $by, $changed ? 'schedule.changed' : 'schedule.set', $changed ? 'Approve your new schedule' : 'Approve your schedule', "{$inquiry->reference}, {$inquiry->title()}. {$delivery}{$done} Approve the dates, or ask for another date.", url: route('client.schedules.show', $inquiry, absolute: false));
         $this->answerToRecord($schedule, 'answer.waiting', "{$inquiry->client->full_name}’s schedule needs a recorded approval");
     }
 
@@ -297,7 +299,7 @@ class WorkNotifier
             return $this->answerToRecord($schedule, 'reminder.answer', "{$inquiry->client->full_name}’s approval of the schedule is still not recorded");
         }
 
-        return $this->remindOnce([$client], new WorkNotice('schedule.reminder', 'Your schedule is waiting for your approval', "{$inquiry->reference}, {$inquiry->title()}. Work starts only after you approve the dates. Delivery ".ScheduleService::deliveryText($schedule).'.', subject: "schedule:{$schedule->id}:{$day}", alwaysMail: true));
+        return $this->remindOnce([$client], new WorkNotice('schedule.reminder', 'Your schedule is waiting for your approval', "{$inquiry->reference}, {$inquiry->title()}. Work starts only after you approve the dates. Delivery ".ScheduleService::deliveryText($schedule).'.', route('client.schedules.show', $inquiry, absolute: false), "schedule:{$schedule->id}:{$day}", alwaysMail: true));
     }
 
     /**
@@ -307,7 +309,7 @@ class WorkNotifier
      */
     public function dateComing(Inquiry $inquiry, string $what, string $when, string $subject): int
     {
-        $staff = [$inquiry->assigned(Role::Sales), ...$this->projectCoordinators()];
+        $staff = [$inquiry->assigned(Role::Sales), $inquiry->assigned(Role::Draftsman), ...$this->projectCoordinators()];
         $sent = 0;
 
         foreach (collect($staff)->filter()->unique('id') as $user) {
@@ -325,13 +327,37 @@ class WorkNotifier
         $this->tell($this->installation(), $inquiry, 'installer.change_requested', "Reassign {$assignment->installer->name} on {$inquiry->reference}", "{$by->name} asks for another installer for {$inquiry->title()}. {$reason}", $by);
     }
 
-    /** A target date will be missed. The client sees the status, and the staff's reason too. */
+    /** The work moved on, paused or resumed. Only the client hears it here, and never why. */
+    public function statusChanged(Inquiry $inquiry, ?User $by): void
+    {
+        $this->tellClient($inquiry, $by, 'inquiry.status_changed', "Your project moved to {$inquiry->status->clientLabel()}", "{$inquiry->reference}, {$inquiry->title()}.".($inquiry->status === InquiryStatus::OnHold ? ' Your sales person can tell you more.' : ''));
+    }
+
+    /** Only the installer's days changed, so the client is not asked. */
+    public function installerDaysChanged(Inquiry $inquiry, string $installer, string $days, User $by): void
+    {
+        $this->tell($this->installation(), $inquiry, 'installer.dates', "{$installer} has other days on {$inquiry->reference}", "{$days}, for {$inquiry->title()}. The client’s dates did not change.", $by);
+    }
+
+    /**
+     * Someone else is the installer now, with the same dates.
+     *
+     * @param  array{reference: string, days: string}|null  $clash  Where the new one is already booked on those days.
+     */
+    public function installerReplaced(Inquiry $inquiry, string $was, string $now, ?array $clash, User $by): void
+    {
+        $this->tell($this->projectOf($inquiry), $inquiry, 'installer.replaced', "{$now} replaces {$was} on {$inquiry->reference}", $clash === null
+            ? "The new installer for {$inquiry->title()}. No other order has them on the same days."
+            : "{$now} is also booked on {$clash['days']} for {$clash['reference']}. Move the dates of one of the two orders.", $by);
+    }
+
+    /** A target date will be missed. The reason is the staff's own and the client never sees it. */
     public function inquiryDelayed(Inquiry $inquiry, User $by, string $reason): void
     {
         $owners = User::role(Role::Owner->value)->active()->get();
 
         $this->tell([$inquiry->assigned(Role::Sales), ...$owners], $inquiry, 'inquiry.delayed', "{$inquiry->reference} is delayed", "{$inquiry->title()} for {$inquiry->client->full_name}. {$reason}", $by);
-        $this->tellClient($inquiry, $by, 'inquiry.delayed', 'Your project is delayed', "{$inquiry->reference}, {$inquiry->title()}. {$reason}");
+        $this->tellClient($inquiry, $by, 'inquiry.delayed', 'Your project is delayed', "{$inquiry->reference}, {$inquiry->title()}. Your sales person can tell you more.");
     }
 
     /** A material was added, changed or removed after the list went to Supply Operations. */
@@ -425,7 +451,7 @@ class WorkNotifier
 
     public function preorderArrived(Inquiry $inquiry, string $name, User $by): void
     {
-        $this->tell([$inquiry->assigned(Role::Sales), ...$this->operationsOf($inquiry)], $inquiry, 'preorder.arrived', "{$name} arrived for {$inquiry->reference}", "{$inquiry->client->full_name}, {$inquiry->title()}.", $by);
+        $this->tell([$inquiry->assigned(Role::Sales), ...$this->operationsOf($inquiry), ...$this->projectOf($inquiry)], $inquiry, 'preorder.arrived', "{$name} arrived for {$inquiry->reference}", "{$inquiry->client->full_name}, {$inquiry->title()}.", $by);
     }
 
     /** The refund of a cancelled order is paid, and some of its materials were released. */
@@ -487,7 +513,7 @@ class WorkNotifier
         ));
 
         // The work waits for the owner's decision.
-        $this->tell([...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'refund.requested', "Stop work on {$inquiry->reference}", "{$by->name} asked to cancel it and refund {$inquiry->client->full_name}. Wait for the owner's decision.", $by);
+        $this->tell([...$this->operationsOf($inquiry), ...$this->installationOf($inquiry), ...$this->projectOf($inquiry)], $inquiry, 'refund.requested', "Stop work on {$inquiry->reference}", "{$by->name} asked to cancel it and refund {$inquiry->client->full_name}. Wait for the owner's decision.", $by);
     }
 
     public function refundDecided(Refund $refund, User $by, RefundDecision $decision, ?string $reason): void
@@ -496,7 +522,7 @@ class WorkNotifier
         $amount = Money::pesos($refund->amount);
 
         if ($decision === RefundDecision::Declined) {
-            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->supply(), ...$this->operationsOf($inquiry), ...$this->installationOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
+            $this->tell([$inquiry->assigned(Role::Sales), ...$this->accounting(), ...$this->supply(), ...$this->operationsOf($inquiry), ...$this->installationOf($inquiry), ...$this->projectOf($inquiry)], $inquiry, 'refund.declined', "{$by->name} declined the refund for {$inquiry->client->full_name}", trim("Work on {$inquiry->reference} continues. {$reason}"), $by);
             // The reason is the staff's own and the client never sees it.
             $this->tellClient($inquiry, $by, 'refund.declined', 'Your refund was not approved', "Work on {$inquiry->reference}, {$inquiry->title()}, continues. Your sales person can tell you more.");
 
@@ -798,10 +824,10 @@ class WorkNotifier
      *
      * @param  bool  $toEmailOnRecord  A client with no account is emailed at the address on their client record.
      */
-    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, ?int $fileId = null, bool $toEmailOnRecord = false): void
+    private function tellClient(Inquiry $inquiry, ?User $by, string $kind, string $title, string $body, ?int $fileId = null, bool $toEmailOnRecord = false, ?string $url = null): void
     {
         $client = $inquiry->client->user;
-        $notice = new WorkNotice($kind, $title, $body, subject: "inquiry:{$inquiry->id}", alwaysMail: true, fileId: $fileId);
+        $notice = new WorkNotice($kind, $title, $body, $url, subject: "inquiry:{$inquiry->id}", alwaysMail: true, fileId: $fileId);
 
         if ($client !== null && $client->isNot($by)) {
             $client->notify($notice);

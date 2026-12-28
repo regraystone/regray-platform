@@ -125,6 +125,8 @@ export type ProgressProject = {
     photos: { id: number; name: string; url: string; is_image: boolean }[];
     can_start: boolean;
     can_finish: boolean;
+    can_undo_start: boolean;
+    can_undo_finish: boolean;
 };
 
 /** The progress page: each project, the status and completing the order. */
@@ -135,6 +137,10 @@ export type ProgressData = {
     state: { label: string; tone: StatusBadge['tone']; text: string };
     choices: { value: string; label: string; needs_reason: boolean }[];
     back_to: string | null;
+    /** Why work cannot move forward, while the initial payment is unpaid. */
+    unpaid: string | null;
+    /** Every project is finished, but the order cannot be completed yet, and why. */
+    blocked: string | null;
     can_complete: boolean;
     left: number;
     projects: ProgressProject[];

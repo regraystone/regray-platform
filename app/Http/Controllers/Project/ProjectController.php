@@ -26,12 +26,16 @@ class ProjectController extends Controller
 {
     public function __construct(private readonly ProjectWork $work) {}
 
-    /** The first order that waits, else the first with the client, or none. */
-    public function index(): Response
+    /**
+     * Opens the first order that waits, else the first with the client. At its
+     * own address, so a refresh never changes it to another order.
+     */
+    public function index(): Response|RedirectResponse
     {
         $lists = $this->work->lists();
+        $first = $lists['waiting']->first() ?? $lists['with_client']->first();
 
-        return $this->page($lists['waiting']->first() ?? $lists['with_client']->first(), $lists);
+        return $first === null ? $this->page(null, $lists) : to_route('project.projects.show', $first);
     }
 
     public function show(Inquiry $inquiry): Response
@@ -75,7 +79,13 @@ class ProjectController extends Controller
         abort_unless($project->inquiry_id === $inquiry->id, 404);
 
         $request->validate([
-            'photos' => ['array', 'max:'.PrivateFiles::MAX_FILES],
+            'photos' => ['array', 'max:'.PrivateFiles::MAX_FILES, function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                $bytes = array_sum(array_map(fn (UploadedFile $file): int => (int) $file->getSize(), array_filter((array) $request->file('photos'))));
+
+                if ($bytes > PrivateFiles::MAX_TOTAL_BYTES) {
+                    $fail('The photos can be up to 50 MB together. Take some off, or add smaller ones.');
+                }
+            }],
             'photos.*' => ['file', 'mimes:png,jpg,jpeg', 'max:10240'],
         ], [
             'photos.max' => 'Add up to '.PrivateFiles::MAX_FILES.' photos.',
@@ -96,6 +106,28 @@ class ProjectController extends Controller
         return back(303);
     }
 
+    public function undoStart(Request $request, Inquiry $inquiry, InquiryProject $project, ProgressService $progress): RedirectResponse
+    {
+        $this->open($inquiry);
+        abort_unless($project->inquiry_id === $inquiry->id, 404);
+
+        $progress->undoStart($inquiry, $project, $request->user(), $this->reason($request));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$project->name} is not started again."]);
+
+        return back(303);
+    }
+
+    public function undoFinish(Request $request, Inquiry $inquiry, InquiryProject $project, ProgressService $progress): RedirectResponse
+    {
+        $this->open($inquiry);
+        abort_unless($project->inquiry_id === $inquiry->id, 404);
+
+        $progress->undoFinish($inquiry, $project, $request->user(), $this->reason($request));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$project->name} is in progress again."]);
+
+        return back(303);
+    }
+
     public function complete(Request $request, Inquiry $inquiry, ProgressService $progress): RedirectResponse
     {
         $this->open($inquiry);
@@ -104,6 +136,12 @@ class ProjectController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} is completed. Accounting asks for any balance."]);
 
         return back(303);
+    }
+
+    /** Why a start or a finish is undone. */
+    private function reason(Request $request): string
+    {
+        return $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why you undo this.'])['reason'];
     }
 
     private function open(Inquiry $inquiry): void

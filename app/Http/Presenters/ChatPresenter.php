@@ -13,22 +13,34 @@ use App\Models\Message;
 use App\Models\Payment;
 use App\Models\PaymentRequest;
 use App\Models\Quotation;
+use App\Models\Schedule;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Services\PrivateFiles;
+use App\Services\ScheduleService;
 use App\Support\LocalTime;
 use App\Support\Money;
 use App\Support\SalesStep;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /** Chats as the inbox shows them. */
 class ChatPresenter
 {
-    /** What message() reads. */
-    public const array MESSAGE = [
-        'sender.roles', 'files', 'replyTo.sender', 'replyTo.files', 'card.subject',
-    ];
+    /**
+     * What message() reads.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function load(): array
+    {
+        return [
+            'sender.roles', 'files', 'replyTo.sender', 'replyTo.files',
+            // The answer to a schedule, and whether a newer one replaced it.
+            'card.subject' => fn (MorphTo $subject) => $subject->morphWith([Schedule::class => ['projects', 'response', 'inquiry.projects', 'inquiry.schedules.projects', 'inquiry.schedules.response']]),
+        ];
+    }
 
     /**
      * Needs client, inquiry.projects, inquiry.client, members.user,
@@ -81,7 +93,7 @@ class ChatPresenter
     }
 
     /**
-     * Needs MESSAGE, and the members of the chat.
+     * Needs load(), and the members of the chat.
      *
      * @return array<string, mixed>
      */
@@ -173,7 +185,7 @@ class ChatPresenter
     }
 
     /**
-     * The quotation, site visit, payment request or payment a card shows, as it is now.
+     * The quotation, site visit, schedule, payment request or payment a card shows, as it is now.
      *
      * @return array<string, mixed>|null
      */
@@ -206,6 +218,24 @@ class ChatPresenter
                 'title' => LocalTime::day($subject->starts_at).', '.LocalTime::clock($subject->starts_at).' to '.LocalTime::clock($subject->ends_at),
                 'text' => $subject->inquiry->address?->line() ?? '',
                 'badges' => [['label' => $state->label(), 'tone' => $state->tone()]],
+                'file' => null,
+            ];
+        }
+
+        if ($subject instanceof Schedule) {
+            $ends = $subject->endsOn();
+
+            return [
+                'kind' => 'schedule',
+                'title' => LocalTime::day($subject->delivery_starts_at).', '.LocalTime::clock($subject->delivery_starts_at),
+                'text' => $ends === null ? '' : 'Done by '.$ends->format('D, M j').'.',
+                'badges' => [match (true) {
+                    $subject->inquiry->approvedSchedule()?->is($subject) === true => ['label' => 'Approved', 'tone' => 'green'],
+                    $subject->inquiry->latestSchedule()?->is($subject) !== true => ['label' => 'Replaced', 'tone' => 'slate'],
+                    $subject->response !== null => ['label' => 'Another date asked', 'tone' => 'rose'],
+                    ScheduleService::lapsed($subject->inquiry) => ['label' => 'Dates passed', 'tone' => 'rose'],
+                    default => ['label' => 'Waiting for the client', 'tone' => 'amber'],
+                }],
                 'file' => null,
             ];
         }

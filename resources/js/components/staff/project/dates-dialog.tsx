@@ -89,6 +89,12 @@ export function DatesDialog({
     );
     const plan = planOf(schedule, data, follows);
     const { calendar, person, span } = plan;
+    // They cannot follow projects that began before today, unless they did already.
+    const canSwitch =
+        span !== null &&
+        (follows ||
+            span.start >= today ||
+            span.start === saved.installer?.starts_on);
     const was = planOf(schedule, saved).done;
     const arrives = arrival(data, max_hours);
 
@@ -110,7 +116,7 @@ export function DatesDialog({
         const hasStarted =
             stage === 'work' &&
             !progress.projects.some(
-                (one) => one.id === row.id && one.can_start,
+                (one) => one.id === row.id && one.state.label === 'Not started',
             );
         const dates = plan.projects.get(row.id);
         const outside = dates
@@ -214,7 +220,9 @@ export function DatesDialog({
                 stage === 'schedule'
                     ? `${client} approves them or asks for another date.`
                     : stage === 'another'
-                      ? `${client} asked for another date${note ? `: ${note.text}` : '.'}`
+                      ? note
+                          ? `${note.title}: ${note.text}`
+                          : `${client} asked for another date.`
                       : schedule.needs_reason
                         ? `The approved dates stay in force until ${client} accepts the new ones.`
                         : `${client} is still checking the last dates. New ones take their place.`
@@ -460,18 +468,20 @@ export function DatesDialog({
                                 </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4">
-                                {follows && plan.installer && span && (
+                                {plan.installer && canSwitch && (
                                     <button
                                         type="button"
                                         onClick={() => {
                                             change({
                                                 installer: plan.installer,
                                             });
-                                            setFollows(false);
+                                            setFollows(!follows);
                                         }}
                                         className={linkClass}
                                     >
-                                        Change days
+                                        {follows
+                                            ? 'Change days'
+                                            : 'Follow the projects'}
                                     </button>
                                 )}
                                 {installer.change_asked ? (

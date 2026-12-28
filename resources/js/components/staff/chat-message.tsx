@@ -185,10 +185,11 @@ function FileMessage({ file }: { file: PrivateFile }) {
     );
 }
 
-/** A quotation or a site visit the system posted. It always shows how it stands now. */
+/** A quotation, a site visit or a schedule the system posted. It always shows how it stands now. */
 const cardIcons = {
     quotation: FileText,
     visit: CalendarDays,
+    schedule: CalendarDays,
     payment: Wallet,
 };
 

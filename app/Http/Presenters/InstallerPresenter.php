@@ -2,7 +2,6 @@
 
 namespace App\Http\Presenters;
 
-use App\Enums\InquiryStatus;
 use App\Models\AuditLog;
 use App\Models\Holiday;
 use App\Models\Inquiry;
@@ -68,9 +67,10 @@ class InstallerPresenter
     public static function of(Installer $installer, ?string $month = null): array
     {
         $assignments = Collection::make($installer->assignments()->with(self::WORK)->orderByRaw('starts_on asc nulls last')->orderBy('id')->get()->all());
-        $open = $assignments->filter(fn (InstallerAssignment $one): bool => $one->removed_at === null && in_array($one->inquiry->status, InquiryStatus::open(), true))->values();
+        $open = $assignments->filter(fn (InstallerAssignment $one): bool => $one->isBooked())->values();
         $past = $assignments->reject(fn (InstallerAssignment $one): bool => $open->contains($one))->sortByDesc('id')->values();
-        $finished = $past->filter(fn (InstallerAssignment $one): bool => $one->removed_at === null && $one->inquiry->status === InquiryStatus::Completed)->values();
+        // Their part is done, even when the order itself is not completed yet.
+        $finished = $past->whereNull('removed_at')->values();
         $working = self::working($open);
         $free = self::freeFrom($open);
         $undated = $open->first(fn (InstallerAssignment $one): bool => $one->starts_on === null && $one->inquiry->target_date !== null);

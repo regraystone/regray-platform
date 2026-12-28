@@ -22,6 +22,7 @@ void createInertiaApp({
             case name === 'public/not-found':
                 return null;
             case name.startsWith('public/'):
+            case name.startsWith('client/'):
                 return PublicLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;

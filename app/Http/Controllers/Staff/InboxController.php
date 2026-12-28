@@ -179,7 +179,7 @@ class InboxController extends Controller
     private function present(Conversation $chat, User $user, int $show): array
     {
         $show = max(self::MESSAGES, min(self::MOST_MESSAGES, $show));
-        $messages = $chat->messages()->with(ChatPresenter::MESSAGE)->latest('id')->limit($show + 1)->get();
+        $messages = $chat->messages()->with(ChatPresenter::load())->latest('id')->limit($show + 1)->get();
         $canSend = $user->can('send', $chat);
         $mine = $chat->members->firstWhere('user_id', $user->id);
 

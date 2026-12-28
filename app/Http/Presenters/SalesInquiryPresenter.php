@@ -440,7 +440,7 @@ class SalesInquiryPresenter
             $add('hold', 'On hold', 'Pause the work. It comes back to this status when you resume it.', 'Why is it on hold?');
         }
 
-        if ($inquiry->status === InquiryStatus::OnHold) {
+        if ($inquiry->status === InquiryStatus::OnHold && ! $inquiry->isHeldWork()) {
             $add('resume', $inquiry->statusBefore(InquiryStatus::OnHold)->label(), 'Resume the work at the status it had.');
         }
 

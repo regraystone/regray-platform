@@ -26,7 +26,14 @@ import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { cn } from '@/lib/utils';
 import { shortDay } from '@/lib/working-days';
 import { change } from '@/routes/project/installers';
-import { complete, finish, start, status } from '@/routes/project/projects';
+import {
+    complete,
+    finish,
+    start,
+    status,
+    undoFinish,
+    undoStart,
+} from '@/routes/project/projects';
 import type {
     Booking,
     ProgressData,
@@ -36,6 +43,7 @@ import type {
 
 const MAX_PHOTOS = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 
 const greyRows = 'rounded-md bg-neutral-100 px-3.5 py-2';
 
@@ -192,13 +200,7 @@ export function StatusDialog({
                 }
                 optional={!isRequired}
                 error={form.errors.reason}
-                hint={
-                    !isRequired
-                        ? undefined
-                        : choice?.value === 'delayed'
-                          ? 'Required. The client, Sales and the owner see it.'
-                          : 'Required. Only staff see it.'
-                }
+                hint={isRequired ? 'Required. Only staff see it.' : undefined}
             >
                 <textarea
                     id="status-reason"
@@ -290,7 +292,10 @@ export function FinishDialog({
                   ? 'Add JPG or PNG photos.'
                   : files.some((file) => file.size > MAX_BYTES)
                     ? 'Each photo can be up to 10 MB.'
-                    : null;
+                    : next.reduce((sum, file) => sum + file.size, 0) >
+                        MAX_TOTAL_BYTES
+                      ? 'The photos can be up to 50 MB together. Take some off, or add smaller ones.'
+                      : null;
         setProblem(wrong);
 
         if (!wrong) {
@@ -302,7 +307,7 @@ export function FinishDialog({
     return (
         <ActionDialog
             title={`Mark ${project.name} as finished?`}
-            description={`Add photos of the finished work.${progress.left === 1 ? ' It is the last project, so you can complete the inquiry after this.' : ''}`}
+            description={`${project.photos.length > 0 ? 'Its photos are kept, and you can add more.' : 'Add photos of the finished work.'}${progress.left === 1 ? ' It is the last project, so you can complete the inquiry after this.' : ''}`}
             confirm="Mark as finished"
             disabled={
                 form.processing ||
@@ -332,7 +337,7 @@ export function FinishDialog({
                     Add photos of the finished {project.name.toLowerCase()}
                 </span>
                 <span className="text-[13px] text-quiet">
-                    JPG or PNG, up to 10 MB each
+                    JPG or PNG, up to 10 MB each and 50 MB together
                 </span>
                 <input
                     id={id}
@@ -397,6 +402,56 @@ export function FinishDialog({
                     : `At least one photo, up to ${MAX_PHOTOS}.`}{' '}
                 The client sees them.
             </p>
+        </ActionDialog>
+    );
+}
+
+/** Takes back a start or a finish that was marked by mistake. */
+export function UndoDialog({
+    reference,
+    project,
+    onClose,
+}: {
+    reference: string;
+    project: ProgressProject;
+    onClose: () => void;
+}) {
+    const form = useForm({ reason: '' });
+    const isFinish = project.can_undo_finish;
+    const undo = isFinish ? undoFinish : undoStart;
+
+    return (
+        <ActionDialog
+            title={`Undo ${isFinish ? 'finished' : 'started'} for ${project.name}?`}
+            description={
+                isFinish
+                    ? 'It is in progress again, and its photos stay.'
+                    : 'It is not started again.'
+            }
+            confirm={isFinish ? 'Undo finished' : 'Undo started'}
+            disabled={form.processing || form.data.reason.trim() === ''}
+            onConfirm={() =>
+                form.submit(undo({ inquiry: reference, project: project.id }), {
+                    preserveScroll: true,
+                    onSuccess: unlessBlocked(onClose),
+                })
+            }
+            onClose={onClose}
+        >
+            <Field id="undo-reason" label="Why" error={form.errors.reason}>
+                <textarea
+                    id="undo-reason"
+                    rows={3}
+                    required
+                    maxLength={500}
+                    value={form.data.reason}
+                    onChange={(event) =>
+                        form.setData('reason', event.target.value)
+                    }
+                    aria-invalid={!!form.errors.reason}
+                    className={inputClass}
+                />
+            </Field>
         </ActionDialog>
     );
 }

@@ -177,7 +177,8 @@ export function Timeline({
                 </div>
             </div>
             <p className="px-5 py-2.5 text-[13px] text-quiet">
-                Grey days are Sundays and holidays. No work on them.
+                Grey days are Sundays and holidays. The team works only on those
+                you added.
             </p>
         </Panel>
     );

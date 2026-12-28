@@ -174,7 +174,21 @@ class InquiryService
                 $this->stock->letGoAll($inquiry, $by, 'The order is completed.');
                 $this->notifier->inquiryCompleted($inquiry, $by);
             }
+
+            if (self::clientHears($old, $status)) {
+                $this->notifier->statusChanged($inquiry, $by);
+            }
         });
+    }
+
+    /** Whether the client gets a notice of the new status alone. The others, such as Delayed or a declined refund, send their own. */
+    private static function clientHears(InquiryStatus $old, InquiryStatus $new): bool
+    {
+        return $old !== $new && $old !== InquiryStatus::ForRefund && match ($new) {
+            InquiryStatus::Production, InquiryStatus::ForDelivery, InquiryStatus::ForInstallation, InquiryStatus::Ongoing, InquiryStatus::OnHold => true,
+            InquiryStatus::NotStarted => in_array($old, [InquiryStatus::Delayed, InquiryStatus::OnHold], true),
+            default => false,
+        };
     }
 
     /** A cancelled inquiry lets its installer go. The assignment stays on it, with why it ended. */
@@ -217,6 +231,11 @@ class InquiryService
     {
         DB::transaction(function () use ($inquiry, $by, $note): void {
             $inquiry = $this->locked($inquiry, [InquiryStatus::OnHold]);
+
+            if ($inquiry->isHeldWork()) {
+                throw new ActionBlocked("The Project Coordinator put {$inquiry->reference} on hold, and resumes it.");
+            }
+
             $this->changeStatus($inquiry, $inquiry->statusBefore(InquiryStatus::OnHold), $by, $note);
         });
     }

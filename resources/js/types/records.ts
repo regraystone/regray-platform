@@ -43,7 +43,7 @@ export type OrderCheck = {
     verified: { by: string; when: string; note: string | null } | null;
 };
 
-/** A yes of a client with no account that waits to be recorded, with what the proof has to match. */
+/** An answer of a client that waits to be recorded, with what the proof has to match. */
 export type OpenAnswer = {
     /** "quotation-12" or "visit-5". */
     key: string;
@@ -65,6 +65,7 @@ export type OpenAnswer = {
         count: number;
         photo: string | null;
         sales: string | null;
+        has_account: boolean;
         status: StatusBadge;
     };
     /** The title of the window. */
@@ -72,6 +73,8 @@ export type OpenAnswer = {
     checks: { title: string; detail: string }[];
     after: string;
     history: string;
+    /** The same for a client who wants other dates, which only a schedule has. */
+    another: { question: string; after: string; history: string } | null;
     letter: string | null;
     files: PrivateFile[];
 };
