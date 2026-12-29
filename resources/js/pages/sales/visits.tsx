@@ -21,7 +21,7 @@ type Props = {
     waiting: WaitingVisit[];
     /** What the address opens in a modal, one at a time. */
     showroom: ShowroomVisit | null;
-    site: (SiteVisitRow & { needs_date: boolean; note: string | null }) | null;
+    site: SiteVisitRow | null;
     booking: { inquiries: SiteVisitChoice[]; picked: string } | null;
     times: Option[];
     durations: Option[];
@@ -38,7 +38,7 @@ export default function Visits({
 }: Props) {
     const at = (query: Record<string, string | number> = {}) =>
         visitsPage.url({
-            query: { day: calendar.day, view: calendar.view, ...query },
+            query: { day: calendar.day, ...query },
         });
 
     // Closing a modal takes it out of the address, without asking the server again.
@@ -55,11 +55,15 @@ export default function Visits({
             preserveState: true,
         });
 
-    const book = (
-        <>
+    const book = (size: 'tap' | 'base' | 'bar') => (
+        <Link
+            href={at({ book: 1 })}
+            preserveScroll
+            className={staffButton({ size })}
+        >
             <Plus aria-hidden={true} className="size-4" />
             Book a site visit
-        </>
+        </Link>
     );
 
     return (
@@ -67,20 +71,18 @@ export default function Visits({
             <Head title="Calendar" />
             <PageHead
                 title="Calendar"
-                action={
-                    <Link
-                        href={at({ book: 1 })}
-                        preserveScroll
-                        className={staffButton()}
-                    >
-                        {book}
-                    </Link>
-                }
+                action={waiting.length === 0 ? book('base') : undefined}
             >
-                Your visits and your clients’ target dates in one place.
+                Your showroom visits, and the schedules of the inquiries
+                assigned to you.
             </PageHead>
 
-            <WaitingVisits visits={waiting} href={at} />
+            <WaitingVisits
+                visits={waiting}
+                times={times}
+                durations={durations}
+                action={book('tap')}
+            />
             <VisitCalendar calendar={calendar} />
 
             {showroom && (
@@ -108,15 +110,8 @@ export default function Visits({
                 />
             )}
 
-            <ActionBar>
-                <Link
-                    href={at({ book: 1 })}
-                    preserveScroll
-                    className={staffButton({ size: 'bar' })}
-                >
-                    {book}
-                </Link>
-            </ActionBar>
+            {/* Beside the cards when there are any. */}
+            {waiting.length === 0 && <ActionBar>{book('bar')}</ActionBar>}
         </>
     );
 }

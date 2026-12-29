@@ -126,7 +126,8 @@ final readonly class PaymentLedger
         }
 
         $isWorkedOn = in_array($this->inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled, ...InquiryStatus::beforeApproval()], true)
-            && $this->inquiry->status !== InquiryStatus::Quoted;
+            && $this->inquiry->status !== InquiryStatus::Quoted
+            && ! $this->inquiry->isHeldWork();
 
         if ($this->quotation === null || $this->balance() === 0 || $isWorkedOn) {
             return null;

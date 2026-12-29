@@ -33,6 +33,7 @@ import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
 import * as admin from '@/routes/admin';
 import { products as catalogProducts } from '@/routes/admin/catalog';
+import * as client from '@/routes/client';
 import * as draftsman from '@/routes/draftsman';
 import * as installation from '@/routes/installation';
 import * as marketing from '@/routes/marketing';
@@ -281,7 +282,7 @@ const projectMenu: MenuItem[] = [
         title: 'Projects',
         href: project.projects(),
         icon: FolderKanban,
-        pages: ['project/projects', 'project/project', 'project/schedule'],
+        pages: ['project/projects'],
         count: 'projects',
     },
     {
@@ -293,6 +294,15 @@ const projectMenu: MenuItem[] = [
     calendarItem,
     inboxItem,
     profileItem,
+];
+
+/** The only page clients have here so far. */
+const clientMenu: MenuItem[] = [
+    {
+        ...calendarItem,
+        href: client.calendar(),
+        pages: ['client/calendar'],
+    },
 ];
 
 const draftsmanMenu: MenuItem[] = [
@@ -461,6 +471,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return projectMenu;
         case 'Draftsman':
             return draftsmanMenu;
+        case 'Client':
+            return clientMenu;
         default:
             return [
                 {

@@ -1,0 +1,414 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-28T03:34:36.000Z"
+ },
+ "title": "Project Coordinator: pages",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 933,
+   "title": "1. Projects: an order to schedule",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ScheduleSent.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1044,
+   "title": "2. Projects: dates sent, waiting for the client",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ScheduleAnother.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1126,
+   "title": "3. Projects: the client asked for another date",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Project.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1308,
+   "title": "4. Projects: work in progress",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ProjectDelayed.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 1004,
+   "title": "5. Projects: delayed",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ProjectReady.dc.html": {
+   "x": 7600,
+   "y": 0,
+   "w": 1440,
+   "h": 1328,
+   "title": "6. Projects: every project finished",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ProjectsNone.dc.html": {
+   "x": 9120,
+   "y": 0,
+   "w": 1440,
+   "h": 358,
+   "title": "7. Projects: nothing waits",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "SetDates.dc.html": {
+   "x": 0,
+   "y": 1808,
+   "w": 680,
+   "h": 673,
+   "title": "Window: Set the dates, installer already booked",
+   "is_interactive": true
+  },
+  "NewDates.dc.html": {
+   "x": 760,
+   "y": 1808,
+   "w": 680,
+   "h": 546,
+   "title": "Window: Set new dates",
+   "is_interactive": true
+  },
+  "ChangeDates.dc.html": {
+   "x": 1520,
+   "y": 1808,
+   "w": 680,
+   "h": 678,
+   "title": "Window: Change approved dates",
+   "is_interactive": true
+  },
+  "AskInstaller.dc.html": {
+   "x": 2280,
+   "y": 1808,
+   "w": 512,
+   "h": 310,
+   "title": "Window: Ask for another installer",
+   "is_interactive": true
+  },
+  "UpdateStatus.dc.html": {
+   "x": 2872,
+   "y": 1808,
+   "w": 512,
+   "h": 441,
+   "title": "Window: Update the status",
+   "is_interactive": true
+  },
+  "StartProject.dc.html": {
+   "x": 3464,
+   "y": 1808,
+   "w": 512,
+   "h": 290,
+   "title": "Window: Mark a project as started",
+   "is_interactive": true
+  },
+  "FinishProject.dc.html": {
+   "x": 4056,
+   "y": 1808,
+   "w": 512,
+   "h": 420,
+   "title": "Window: Mark a project as finished",
+   "is_interactive": true
+  },
+  "Complete.dc.html": {
+   "x": 4648,
+   "y": 1808,
+   "w": 512,
+   "h": 290,
+   "title": "Window: Complete the inquiry",
+   "is_interactive": true
+  },
+  "Inquiries.dc.html": {
+   "x": 0,
+   "y": 2966,
+   "w": 1440,
+   "h": 629,
+   "title": "9. Inquiries",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiriesMenu.dc.html": {
+   "x": 1520,
+   "y": 2966,
+   "w": 1440,
+   "h": 629,
+   "title": "Inquiries: the row menu open",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Inquiry.dc.html": {
+   "x": 3040,
+   "y": 2966,
+   "w": 1440,
+   "h": 1643,
+   "title": "5. View an inquiry: Overview",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiryProjects.dc.html": {
+   "x": 4560,
+   "y": 2966,
+   "w": 1440,
+   "h": 1223,
+   "title": "View an inquiry: Projects",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiryQuotations.dc.html": {
+   "x": 6080,
+   "y": 2966,
+   "w": 1440,
+   "h": 1194,
+   "title": "View an inquiry: Quotations",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiryPayments.dc.html": {
+   "x": 7600,
+   "y": 2966,
+   "w": 1440,
+   "h": 1158,
+   "title": "View an inquiry: Payments",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiryMaterials.dc.html": {
+   "x": 9120,
+   "y": 2966,
+   "w": 1440,
+   "h": 770,
+   "title": "View an inquiry: Materials",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiryDocuments.dc.html": {
+   "x": 10640,
+   "y": 2966,
+   "w": 1440,
+   "h": 1214,
+   "title": "View an inquiry: Documents",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InquiryActivity.dc.html": {
+   "x": 12160,
+   "y": 2966,
+   "w": 1440,
+   "h": 5213,
+   "title": "View an inquiry: Activity",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Notifications.dc.html": {
+   "x": 0,
+   "y": 8659,
+   "w": 1440,
+   "h": 933,
+   "title": "Notifications: the popover from the bell",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Calendar.dc.html": {
+   "x": 1520,
+   "y": 8659,
+   "w": 1440,
+   "h": 1284,
+   "title": "Calendar",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Inbox.dc.html": {
+   "x": 3040,
+   "y": 8659,
+   "w": 1440,
+   "h": 900,
+   "title": "Inbox",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Profile.dc.html": {
+   "x": 4560,
+   "y": 8659,
+   "w": 1440,
+   "h": 1064,
+   "title": "Profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneProjects.dc.html": {
+   "x": 0,
+   "y": 10423,
+   "w": 390,
+   "h": 1642,
+   "title": "Phone: an order to schedule",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneSetDates.dc.html": {
+   "x": 470,
+   "y": 10423,
+   "w": 390,
+   "h": 994,
+   "title": "Phone window: Set the dates",
+   "is_interactive": true
+  },
+  "PhoneProject.dc.html": {
+   "x": 940,
+   "y": 10423,
+   "w": 390,
+   "h": 2259,
+   "title": "Phone: work in progress",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneFinish.dc.html": {
+   "x": 1410,
+   "y": 10423,
+   "w": 390,
+   "h": 452,
+   "title": "Phone window: Mark a project as finished",
+   "is_interactive": true
+  },
+  "PhoneInquiries.dc.html": {
+   "x": 1880,
+   "y": 10423,
+   "w": 390,
+   "h": 946,
+   "title": "Phone: Inquiries",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneInquiry.dc.html": {
+   "x": 2350,
+   "y": 10423,
+   "w": 390,
+   "h": 2931,
+   "title": "Phone: View an inquiry",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneNotifications.dc.html": {
+   "x": 2820,
+   "y": 10423,
+   "w": 390,
+   "h": 1642,
+   "title": "Phone: the notifications popover",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneCalendar.dc.html": {
+   "x": 3290,
+   "y": 10423,
+   "w": 390,
+   "h": 1837,
+   "title": "Phone: Calendar",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneInbox.dc.html": {
+   "x": 3760,
+   "y": 10423,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: Inbox",
+   "is_interactive": true,
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "ScheduleSent.dc.html",
+  "ScheduleAnother.dc.html",
+  "Project.dc.html",
+  "ProjectDelayed.dc.html",
+  "ProjectReady.dc.html",
+  "ProjectsNone.dc.html",
+  "SetDates.dc.html",
+  "NewDates.dc.html",
+  "ChangeDates.dc.html",
+  "AskInstaller.dc.html",
+  "UpdateStatus.dc.html",
+  "StartProject.dc.html",
+  "FinishProject.dc.html",
+  "Complete.dc.html",
+  "Inquiries.dc.html",
+  "InquiriesMenu.dc.html",
+  "Inquiry.dc.html",
+  "InquiryProjects.dc.html",
+  "InquiryQuotations.dc.html",
+  "InquiryPayments.dc.html",
+  "InquiryMaterials.dc.html",
+  "InquiryDocuments.dc.html",
+  "InquiryActivity.dc.html",
+  "Notifications.dc.html",
+  "Calendar.dc.html",
+  "Inbox.dc.html",
+  "Profile.dc.html",
+  "PhoneProjects.dc.html",
+  "PhoneSetDates.dc.html",
+  "PhoneProject.dc.html",
+  "PhoneFinish.dc.html",
+  "PhoneInquiries.dc.html",
+  "PhoneInquiry.dc.html",
+  "PhoneNotifications.dc.html",
+  "PhoneCalendar.dc.html",
+  "PhoneInbox.dc.html"
+ ],
+ "notes": {
+  "row-0": {
+   "x": 0,
+   "y": -240,
+   "kind": "title1",
+   "maxW": 10560,
+   "text": "Projects, like the owner’s approvals"
+  },
+  "row-1": {
+   "x": 0,
+   "y": 1568,
+   "kind": "title1",
+   "maxW": 5160,
+   "text": "Windows, one for each action"
+  },
+  "row-2": {
+   "x": 0,
+   "y": 2726,
+   "kind": "title1",
+   "maxW": 13600,
+   "text": "Inquiries, like the other roles"
+  },
+  "row-3": {
+   "x": 0,
+   "y": 8419,
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "Shared with the other roles"
+  },
+  "row-4": {
+   "x": 0,
+   "y": 10183,
+   "kind": "title1",
+   "maxW": 4150,
+   "text": "Phone"
+  }
+ },
+ "designSystems": []
+}

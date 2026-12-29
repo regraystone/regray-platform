@@ -45,11 +45,21 @@ class MarketingWork
             ->orderBy('starts_at');
     }
 
+    /**
+     * The visits of the user's own leads that need a sales person.
+     *
+     * @return Builder<ShowroomBooking>
+     */
+    public function visitsToAssign(User $user): Builder
+    {
+        return $this->visitsToAct($user)->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id));
+    }
+
     /** @return array{leads: int, visits: int, inbox: int} */
     public function counts(User $user): array
     {
         return [
-            'leads' => Lead::query()->unclaimed()->count(),
+            'leads' => Lead::query()->unclaimed()->count() + $this->visitsToAssign($user)->count(),
             'visits' => $this->visitsToAct($user)->count(),
             'inbox' => $this->unread->total($user),
         ];

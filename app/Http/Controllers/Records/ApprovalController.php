@@ -30,6 +30,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,7 +38,7 @@ use Inertia\Response;
 /**
  * Where the Records Coordinator records a yes that a client gave outside the
  * app: a client with no account, to a quotation or a site visit date, and any
- * client to their schedule. Proof is required.
+ * client to their schedule, who may also ask for another date. Proof is required.
  */
 class ApprovalController extends Controller
 {
@@ -67,10 +68,13 @@ class ApprovalController extends Controller
             'time' => ['required', 'date_format:H:i'],
             'proof' => ['required', ...PaymentDetails::file()],
             'checks' => ['required', 'array', 'size:2'],
+            'decision' => ['nullable', Rule::enum(ScheduleDecision::class)],
+            'reason' => ['nullable', 'required_if:decision,'.ScheduleDecision::AnotherDate->value, 'string', 'max:500'],
         ], [
             'item.*' => 'Choose what they approved.',
             'proof.required' => 'Attach the proof.',
             'checks.*' => 'Tick both lines once you have compared the proof.',
+            'reason.required_if' => 'Write down which dates suit them better.',
         ], ['date' => 'date', 'time' => 'time']);
 
         [$kind, $id] = explode('-', $data['item']);
@@ -100,9 +104,12 @@ class ApprovalController extends Controller
             throw ValidationException::withMessages(['date' => 'They answered after it was sent to them, on '.LocalTime::shortDay($since).' at '.LocalTime::clock($since).'.']);
         }
 
-        $this->answers->record($subject, $request->user(), $at, $data['proof']);
+        // Only dates can be answered with other ones.
+        $another = $subject instanceof Schedule && ($data['decision'] ?? null) === ScheduleDecision::AnotherDate->value ? $data['reason'] : null;
+        $this->answers->record($subject, $request->user(), $at, $data['proof'], $another);
         Inertia::flash('toast', ['type' => 'success', 'message' => match (true) {
             $subject instanceof Quotation => "Recorded. {$subject->inquiry->reference} now waits for the initial payment.",
+            $another !== null => 'Recorded. The Project Coordinator sends new dates.',
             $subject instanceof Schedule => 'Recorded. Work can start on the approved dates.',
             default => 'Recorded. The site visit goes ahead.',
         }]);
@@ -197,6 +204,7 @@ class ApprovalController extends Controller
                 'count' => $inquiry->projects->count(),
                 'photo' => $inquiry->projects->map(fn ($project): ?string => QuotationPresenter::photo($project))->filter()->first(),
                 'sales' => $inquiry->assigned(Role::Sales)?->name,
+                'has_account' => $inquiry->client->user_id !== null,
                 'status' => InquiryPresenter::status($inquiry),
             ],
             ...match (true) {
@@ -217,6 +225,7 @@ class ApprovalController extends Controller
         $files = fn (iterable $files): array => array_values(collect($files)->map(fn (File $file): array => PrivateFiles::present($file))->all());
 
         return [
+            'another' => null,
             'title' => "{$quotation->inquiry->reference}, quotation {$name}",
             'sent' => $approval === null ? null : 'approved by the owner '.LocalTime::shortDay($approval->decided_at),
             'total' => ['value' => $total, 'label' => 'Total, VAT included'],
@@ -245,6 +254,7 @@ class ApprovalController extends Controller
         $time = LocalTime::clock($visit->starts_at);
 
         return [
+            'another' => null,
             'title' => "{$visit->inquiry->reference}, site visit",
             'sent' => 'booked '.LocalTime::shortDay($visit->created_at),
             'total' => ['value' => LocalTime::shortDay($visit->starts_at), 'label' => "{$time}, ".rtrim(rtrim(number_format($hours, 1), '0'), '.').' '.str('hour')->plural((int) ceil($hours))],
@@ -268,6 +278,11 @@ class ApprovalController extends Controller
         $done = $schedule->endsOn()?->format('D, M j, Y');
 
         return [
+            'another' => [
+                'question' => "Record that {$client} wants another date?",
+                'after' => 'The Project Coordinator is told, and sends new dates.',
+                'history' => "{$client} asked for another date for {$schedule->name()}",
+            ],
             'title' => "{$schedule->inquiry->reference}, {$schedule->name()}",
             'sent' => 'sent '.LocalTime::shortDay($schedule->sent_at),
             'total' => ['value' => $done ?? $delivery, 'label' => 'Done by'],
@@ -280,7 +295,7 @@ class ApprovalController extends Controller
             'question' => "Record {$client}’s approval of the schedule?",
             'checks' => [
                 ['title' => "The proof is for these dates, delivery {$delivery}", 'detail' => 'The dates '.$schedule->createdBy->name.' sent'],
-                ['title' => "It comes from {$client}", 'detail' => 'A text or email from them, or a note of the call, that approves the dates'],
+                ['title' => "It comes from {$client}", 'detail' => 'A text or email from them, or a note of the call, that repeats their answer'],
             ],
             'after' => 'Work can start on these dates. The Project Coordinator, the Installation Coordinator and Sales are told.',
             'history' => "{$schedule->name()} approved by {$client}",
@@ -292,10 +307,10 @@ class ApprovalController extends Controller
     /** @return list<array<string, mixed>> */
     private function recorded(): array
     {
-        // Only a yes. Sales once noted other answers of such clients.
+        // Sales once noted other answers to quotations and visits, so only a yes shows for those.
         $quotations = QuotationResponse::query()->whereNotNull('recorded_by')->where('decision', QuotationResponseDecision::Approved)->with(['proof', 'quotation.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
         $visits = SiteVisitResponse::query()->whereNotNull('recorded_by')->where('decision', SiteVisitDecision::Confirmed)->with(['proof', 'visit.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
-        $schedules = ScheduleResponse::query()->whereNotNull('recorded_by')->where('decision', ScheduleDecision::Approved)->with(['proof', 'schedule.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
+        $schedules = ScheduleResponse::query()->whereNotNull('recorded_by')->with(['proof', 'schedule.inquiry.client'])->latest('responded_at')->limit(self::RECORDED)->get();
 
         return array_values(Collection::make([...$quotations->all(), ...$visits->all(), ...$schedules->all()])
             ->sortByDesc(fn (QuotationResponse|SiteVisitResponse|ScheduleResponse $row): int => $row->responded_at->getTimestamp())
@@ -318,7 +333,7 @@ class ApprovalController extends Controller
                         $row instanceof QuotationResponse => "Quotation {$row->quotation->name()}",
                         $row instanceof ScheduleResponse => $row->schedule->name(),
                         default => 'Site visit',
-                    }." for {$inquiry->reference}",
+                    }.($row instanceof ScheduleResponse && $row->decision === ScheduleDecision::AnotherDate ? ', another date asked' : '')." for {$inquiry->reference}",
                     'client' => $inquiry->client->full_name,
                     'proof' => $row->proof === null ? null : ['name' => $row->proof->original_name, 'url' => PrivateFiles::link($row->proof)],
                 ];

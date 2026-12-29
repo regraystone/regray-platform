@@ -26,7 +26,9 @@ use Inertia\Response;
 /** A sales person's calendar: their visits, and the target dates of their inquiries. */
 class VisitController extends Controller
 {
-    private const array SITE = ['inquiry.client', 'inquiry.staff.user', 'inquiry.address.barangay.city.province', 'response'];
+    private const array SITE = ['inquiry.client', 'inquiry.projects', 'inquiry.staff.user', 'inquiry.address.barangay.city.province', 'response'];
+
+    private const array SHOWROOM = ['lead.client', 'lead.owner', 'lead.inquiries.staff.user'];
 
     public function index(Request $request, SalesWork $work, CalendarPresenter $calendar): Response
     {
@@ -81,35 +83,57 @@ class VisitController extends Controller
     /**
      * The bars above the calendar: what the user still has to answer, mark or move.
      *
-     * @return list<array{kind: string, id: int, title: string, text: string}>
+     * @return list<array<string, mixed>>
      */
     private function waiting(User $user, SalesWork $work): array
     {
         return [
-            ...$work->visitsToAnswer($user)->with('lead.client')->get()->map(fn (ShowroomBooking $visit): array => [
+            ...$work->visitsToAnswer($user)->with(self::SHOWROOM)->get()->map(fn (ShowroomBooking $visit): array => [
                 'kind' => 'answer',
                 'id' => $visit->id,
                 'title' => "{$visit->lead->client->full_name} wants to visit the showroom.",
                 'text' => $this->when($visit),
+                'visit' => $this->brief($visit, $user),
             ]),
-            ...$work->visitsToMark($user)->with('lead.client')->get()->map(fn (ShowroomBooking $visit): array => [
+            ...$work->visitsToMark($user)->with(self::SHOWROOM)->get()->map(fn (ShowroomBooking $visit): array => [
                 'kind' => 'attendance',
                 'id' => $visit->id,
                 'title' => "Did {$visit->lead->client->full_name} come?",
                 'text' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).', showroom visit',
+                'visit' => $this->brief($visit, $user),
             ]),
-            ...$work->siteVisitsToMark($user)->with('inquiry.client')->get()->map(fn (SiteVisit $visit): array => [
+            ...$work->siteVisitsToMark($user)->with(self::SITE)->get()->map(fn (SiteVisit $visit): array => [
                 'kind' => 'visited',
                 'id' => $visit->id,
                 'title' => "Did you visit {$visit->inquiry->client->full_name}’s site?",
                 'text' => ucfirst(LocalTime::since($visit->starts_at)).' at '.LocalTime::clock($visit->starts_at).", site visit, {$visit->inquiry->reference}",
+                'visit' => $this->siteBrief($visit, false),
             ]),
-            ...$work->siteVisitsToMove($user)->with(['inquiry.client', 'response'])->get()->map(fn (SiteVisit $visit): array => [
+            ...$work->siteVisitsToMove($user)->with(self::SITE)->get()->map(fn (SiteVisit $visit): array => [
                 'kind' => 'move',
                 'id' => $visit->id,
                 'title' => $visit->inquiry->client->full_name.($visit->state() === SiteVisitState::AnotherDate ? ' asked for another date.' : ' did not confirm in time.'),
-                'text' => 'Site visit, '.$this->when($visit),
+                'text' => 'Site visit, '.$this->when($visit).", {$visit->inquiry->reference}",
+                'visit' => $this->siteBrief($visit, true),
             ]),
+        ];
+    }
+
+    /**
+     * What the windows that confirm an answer to a showroom visit say.
+     *
+     * @return array<string, mixed>
+     */
+    private function brief(ShowroomBooking $visit, User $user): array
+    {
+        return [
+            'id' => $visit->id,
+            'client' => $visit->lead->client->full_name,
+            'hours' => LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).' to '.LocalTime::clock($visit->ends_at),
+            'inquiry' => $visit->inquiry()?->reference,
+            'owner' => $visit->lead->owner?->name,
+            'has_account' => $visit->lead->client->user_id !== null,
+            'day' => $visit->status === BookingStatus::AwaitingSales && $visit->starts_at->isFuture() ? $this->otherVisits($visit, $user) : null,
         ];
     }
 
@@ -120,7 +144,7 @@ class VisitController extends Controller
      */
     private function showroomVisit(User $user, SalesWork $work, int $id): ?array
     {
-        $visit = $work->showroomVisits($user)->with(['lead.client', 'lead.owner', 'lead.inquiries.staff.user'])->find($id);
+        $visit = $work->showroomVisits($user)->with(self::SHOWROOM)->find($id);
 
         if ($visit === null) {
             return null;
@@ -131,9 +155,7 @@ class VisitController extends Controller
         $canMark = $visit->status === BookingStatus::Confirmed && $hasStarted;
 
         return [
-            'id' => $visit->id,
-            'client' => $visit->lead->client->full_name,
-            'when' => $this->when($visit),
+            ...$this->brief($visit, $user),
             'status' => match (true) {
                 $canAnswer => ['label' => 'Waiting for you', 'tone' => 'amber'],
                 $canMark => ['label' => 'To mark', 'tone' => 'amber'],
@@ -142,11 +164,8 @@ class VisitController extends Controller
                 $visit->status === BookingStatus::Cancelled => ['label' => 'Cancelled', 'tone' => 'rose'],
                 default => ['label' => 'Expired', 'tone' => 'slate'],
             },
-            'inquiry' => $visit->inquiry()?->reference,
             'notes' => $visit->notes,
-            'owner' => $visit->lead->owner?->name,
             'assigned' => $visit->assigned_at === null ? null : LocalTime::since($visit->assigned_at),
-            'day' => $canAnswer ? $this->otherVisits($visit, $user) : null,
             'can_answer' => $canAnswer,
             'can_mark' => $canMark,
         ];
@@ -161,15 +180,22 @@ class VisitController extends Controller
     {
         $visit = $work->siteVisits($user)->with(self::SITE)->find($id);
 
-        if ($visit === null) {
-            return null;
-        }
+        return $visit === null ? null : $this->siteBrief($visit, $work->siteVisitsToMove($user)->whereKey($id)->exists());
+    }
 
-        $needsDate = $work->siteVisitsToMove($user)->whereKey($id)->exists();
-
+    /**
+     * What the windows about a site visit say.
+     *
+     * @return array<string, mixed>
+     */
+    private function siteBrief(SiteVisit $visit, bool $needsDate): array
+    {
         return [
             ...SalesInquiryPresenter::visit($visit),
-            'can_change' => $needsDate || SiteVisitService::isComing($visit),
+            'title' => $visit->inquiry->title(),
+            'has_account' => $visit->inquiry->client->user_id !== null,
+            'moves_inquiry' => $visit->inquiry->status === InquiryStatus::Negotiation,
+            'can_change' => $needsDate || SiteVisitService::isOpen($visit),
             'needs_date' => $needsDate,
             'note' => match (true) {
                 $visit->state() !== SiteVisitState::Waiting => null,

@@ -62,7 +62,7 @@ class AuditPresenter
             'booking.created', 'booking.assigned', 'booking.approved', 'booking.declined', 'booking.moved', 'booking.cancelled', 'booking.attended', 'booking.missed', 'booking.expired',
             'site_visit.booked', 'site_visit.moved', 'site_visit.cancelled', 'site_visit.visited',
             'installer.added', 'installer.updated', 'installer.assigned', 'installer.lead', 'installer.removed', 'installer.reassigned', 'installer.checked', 'installer.unchecked',
-            'schedule.sent', 'installer.dates', 'installer.change_requested', 'project.started', 'project.finished',
+            'schedule.sent', 'installer.dates', 'installer.change_requested', 'project.started', 'project.start_undone', 'project.finished', 'project.finish_undone',
         ],
         'inventory' => [
             'stock.received', 'stock.adjusted', 'stock.moved', 'stock.updated', 'stock.returned', 'stock.damaged', 'stock.returns_checked', 'supply.created', 'supply.updated',
@@ -279,6 +279,8 @@ class AuditPresenter
             'schedule.approved' => [($new['schedule'] ?? 'Schedule').' approved by the client', $given],
             'schedule.another_date' => ['Client asked for another date for '.($new['schedule'] ?? 'the schedule'), null],
             'project.started' => ["{$project} started", null],
+            'project.start_undone' => ["Start of {$project} undone", null],
+            'project.finish_undone' => ["{$project} is in progress again", 'It was marked finished'],
             'project.finished' => ["{$project} finished", isset($new['photos']) ? $new['photos'].' '.str('photo')->plural((int) $new['photos']) : null],
             'supply.added' => ['Material added', "{$new['supply']} for {$project}"],
             'supply.changed' => ['Material changed', "{$old['supply']} to {$new['supply']} for {$project}"],

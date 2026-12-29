@@ -1,21 +1,12 @@
-import { router } from '@inertiajs/react';
-import { Check } from 'lucide-react';
-import { Details } from '@/components/staff/details';
-import { ReasonDialog } from '@/components/staff/reason-dialog';
+import { useState } from 'react';
 import {
-    Badge,
-    dialogClass,
-    dialogTitleClass,
-    StaffButton,
-} from '@/components/staff/ui';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
-import { approve, attendance, decline } from '@/routes/sales/visits';
+    ScheduleDialog,
+    StandingBadge,
+    windowButtons,
+} from '@/components/staff/calendar-window';
+import { ShowroomAnswerDialog } from '@/components/staff/showroom-answer-dialog';
+import type { ShowroomAnswer } from '@/components/staff/showroom-answer-dialog';
+import { Badge, StaffButton } from '@/components/staff/ui';
 import type { ShowroomVisit } from '@/types/sales';
 
 /** A showroom visit of the user: to approve or decline it, to mark who came, or only to read. */
@@ -26,94 +17,85 @@ export function ShowroomVisitDialog({
     visit: ShowroomVisit;
     onClose: () => void;
 }) {
-    const owner = visit.owner ?? 'Marketing';
-    const options = { preserveScroll: true, onSuccess: onClose };
+    const [answer, setAnswer] = useState<ShowroomAnswer | null>(null);
+
+    if (answer) {
+        return (
+            <ShowroomAnswerDialog
+                visit={visit}
+                answer={answer}
+                onBack={() => setAnswer(null)}
+                onDone={onClose}
+            />
+        );
+    }
 
     return (
-        <Dialog open onOpenChange={onClose}>
-            <DialogContent className={cn(dialogClass, 'text-sm')}>
-                <div className="flex flex-col items-start gap-1.5">
+        <ScheduleDialog
+            kind="showroom"
+            badge={
+                visit.can_answer || visit.can_mark ? (
+                    <StandingBadge
+                        kind="showroom"
+                        state={visit.can_answer ? 'waiting' : 'attention'}
+                        word={visit.can_answer ? 'Waiting' : 'To mark'}
+                    />
+                ) : (
                     <Badge {...visit.status} />
-                    <DialogTitle className={dialogTitleClass}>
-                        {visit.can_mark
-                            ? `Did ${visit.client} come?`
-                            : visit.client}
-                    </DialogTitle>
-                    <DialogDescription className="text-neutral-950">
-                        {visit.when}, showroom visit
-                    </DialogDescription>
-                </div>
-                <Details
-                    rows={[
-                        ['Inquiry', visit.inquiry ?? 'None yet'],
-                        ['Notes', visit.notes],
-                        [
-                            'Assigned by',
-                            [visit.owner, visit.assigned]
-                                .filter(Boolean)
-                                .join(', '),
-                        ],
-                        ['Your day', visit.day],
-                    ]}
-                />
+                )
+            }
+            title={visit.can_mark ? `Did ${visit.client} come?` : visit.client}
+            text={visit.inquiry ?? 'No inquiry yet'}
+            rows={[
+                ['When', visit.hours],
+                ['Notes', visit.notes],
+                [
+                    'Assigned by',
+                    [visit.owner, visit.assigned].filter(Boolean).join(', '),
+                ],
+                ['Your day', visit.day],
+            ]}
+            onClose={onClose}
+        >
+            <div className={windowButtons}>
+                <StaffButton variant="outline" size="tap" onClick={onClose}>
+                    Close
+                </StaffButton>
                 {visit.can_answer && (
-                    <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
-                        <ReasonDialog
-                            trigger={
-                                <StaffButton
-                                    variant="danger"
-                                    className="flex-1"
-                                >
-                                    Decline
-                                </StaffButton>
-                            }
-                            title={`Decline ${visit.client}’s visit?`}
-                            description={`It goes back to ${owner}, to choose someone else. The client is not told.`}
-                            label="Why can’t you take it?"
-                            confirm={`Send back to ${owner}`}
-                            action={decline(visit.id)}
-                        />
+                    <>
                         <StaffButton
-                            className="flex-1"
-                            onClick={() =>
-                                router.post(approve(visit.id), {}, options)
-                            }
+                            variant="danger"
+                            size="tap"
+                            onClick={() => setAnswer('decline')}
+                        >
+                            Decline
+                        </StaffButton>
+                        <StaffButton
+                            size="tap"
+                            onClick={() => setAnswer('approve')}
                         >
                             Approve visit
                         </StaffButton>
-                    </div>
+                    </>
                 )}
                 {visit.can_mark && (
-                    <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
+                    <>
                         <StaffButton
                             variant="outline"
-                            className="flex-1"
-                            onClick={() =>
-                                router.post(
-                                    attendance(visit.id),
-                                    { came: false },
-                                    options,
-                                )
-                            }
+                            size="tap"
+                            onClick={() => setAnswer('missed')}
                         >
                             Did not come
                         </StaffButton>
                         <StaffButton
-                            className="flex-1"
-                            onClick={() =>
-                                router.post(
-                                    attendance(visit.id),
-                                    { came: true },
-                                    options,
-                                )
-                            }
+                            size="tap"
+                            onClick={() => setAnswer('attended')}
                         >
-                            <Check aria-hidden={true} className="size-4" />
                             Attended
                         </StaffButton>
-                    </div>
+                    </>
                 )}
-            </DialogContent>
-        </Dialog>
+            </div>
+        </ScheduleDialog>
     );
 }

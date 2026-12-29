@@ -202,7 +202,8 @@ class InstallerService
      * Gives the inquiry its installer, in place of the one it has. Until the
      * materials are released that one was only a pick, so it goes. After that
      * it needs a reason and stays on the inquiry as a past assignment. The new
-     * one takes over the dates.
+     * one takes over the dates, also when they are booked elsewhere then: the
+     * Project Coordinator hears about it and moves the dates.
      */
     public function assign(Inquiry $inquiry, Installer $installer, User $by, ?string $reason = null): InstallerAssignment
     {
@@ -247,6 +248,11 @@ class InstallerService
                 'installer' => [$was?->installer->name, $installer->name],
             ], $reason);
             $this->chats->join($inquiry->conversation, $by, 'Installation');
+
+            if ($was !== null) {
+                $inquiry->load(ScheduleService::LOAD);
+                $this->notifier->installerReplaced($inquiry, $was->installer->name, $installer->name, ScheduleService::clash($inquiry), $by);
+            }
 
             return $assignment;
         });

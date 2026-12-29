@@ -1,0 +1,577 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Accounting.dc.html": {
+      "expand": "fill",
+      "h": 926,
+      "is_interactive": true,
+      "title": "Accounting: month",
+      "w": 1440,
+      "x": 0,
+      "y": 15395
+    },
+    "AccountingPhone.dc.html": {
+      "expand": "fill",
+      "h": 983,
+      "is_interactive": true,
+      "title": "Accounting: month on a phone",
+      "w": 390,
+      "x": 1520,
+      "y": 15395
+    },
+    "Client.dc.html": {
+      "expand": "fill",
+      "h": 1362,
+      "is_interactive": true,
+      "title": "Client: month",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "ClientDates.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "Client: approve the dates",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "ClientDetail.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "Client: project window",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "ClientNone.dc.html": {
+      "expand": "fill",
+      "h": 556,
+      "is_interactive": true,
+      "title": "Client: nothing scheduled",
+      "w": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    "ClientPhone.dc.html": {
+      "expand": "fill",
+      "h": 2375,
+      "is_interactive": true,
+      "title": "Client: phone",
+      "w": 390,
+      "x": 6080,
+      "y": 0
+    },
+    "ConfirmApprove.dc.html": {
+      "expand": "fill",
+      "h": 435,
+      "is_interactive": true,
+      "title": "Approve a showroom visit",
+      "w": 512,
+      "x": 0,
+      "y": 20859
+    },
+    "ConfirmAttended.dc.html": {
+      "expand": "fill",
+      "h": 414,
+      "is_interactive": true,
+      "title": "Mark that the client came",
+      "w": 512,
+      "x": 1184,
+      "y": 20859
+    },
+    "ConfirmDecline.dc.html": {
+      "expand": "fill",
+      "h": 565,
+      "is_interactive": true,
+      "title": "Decline a showroom visit, with a reason",
+      "w": 512,
+      "x": 592,
+      "y": 20859
+    },
+    "ConfirmNotCome.dc.html": {
+      "expand": "fill",
+      "h": 435,
+      "is_interactive": true,
+      "title": "Mark that the client did not come",
+      "w": 512,
+      "x": 1776,
+      "y": 20859
+    },
+    "DetailAccounting.dc.html": {
+      "h": 414,
+      "is_interactive": true,
+      "title": "Delivery, as Accounting sees it",
+      "w": 512,
+      "x": 8880,
+      "y": 22101
+    },
+    "DetailAnother.dc.html": {
+      "h": 441,
+      "is_interactive": true,
+      "title": "Another date asked, as Sales sees it",
+      "w": 512,
+      "x": 1776,
+      "y": 22101
+    },
+    "DetailClosed.dc.html": {
+      "h": 456,
+      "is_interactive": true,
+      "title": "An inquiry that has not reached their step yet",
+      "w": 512,
+      "x": 8288,
+      "y": 22101
+    },
+    "DetailCompletion.dc.html": {
+      "h": 399,
+      "is_interactive": true,
+      "title": "Target completion",
+      "w": 512,
+      "x": 4736,
+      "y": 22101
+    },
+    "DetailDelayed.dc.html": {
+      "h": 498,
+      "is_interactive": true,
+      "title": "Delayed project, new dates sent",
+      "w": 512,
+      "x": 5920,
+      "y": 22101
+    },
+    "DetailDelivery.dc.html": {
+      "h": 441,
+      "is_interactive": true,
+      "title": "Approved delivery",
+      "w": 512,
+      "x": 2368,
+      "y": 22101
+    },
+    "DetailDone.dc.html": {
+      "h": 441,
+      "is_interactive": true,
+      "title": "Finished project",
+      "w": 512,
+      "x": 7696,
+      "y": 22101
+    },
+    "DetailHold.dc.html": {
+      "h": 456,
+      "is_interactive": true,
+      "title": "Project on hold",
+      "w": 512,
+      "x": 7104,
+      "y": 22101
+    },
+    "DetailInstaller.dc.html": {
+      "h": 441,
+      "is_interactive": true,
+      "title": "Installation days",
+      "w": 512,
+      "x": 4144,
+      "y": 22101
+    },
+    "DetailOverdue.dc.html": {
+      "h": 456,
+      "is_interactive": true,
+      "title": "Overdue completion, as the Project Coordinator sees it",
+      "w": 512,
+      "x": 6512,
+      "y": 22101
+    },
+    "DetailPhone.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Project days on a phone",
+      "w": 390,
+      "x": 9472,
+      "y": 22101
+    },
+    "DetailProject.dc.html": {
+      "h": 483,
+      "is_interactive": true,
+      "title": "Project days",
+      "w": 512,
+      "x": 3552,
+      "y": 22101
+    },
+    "DetailSite.dc.html": {
+      "h": 399,
+      "is_interactive": true,
+      "title": "Confirmed site visit",
+      "w": 512,
+      "x": 1184,
+      "y": 22101
+    },
+    "DetailTarget.dc.html": {
+      "h": 399,
+      "is_interactive": true,
+      "title": "Client's target date",
+      "w": 512,
+      "x": 5328,
+      "y": 22101
+    },
+    "DetailWaiting.dc.html": {
+      "h": 540,
+      "is_interactive": true,
+      "title": "New dates waiting for the client",
+      "w": 512,
+      "x": 2960,
+      "y": 22101
+    },
+    "Draftsman.dc.html": {
+      "expand": "fill",
+      "h": 985,
+      "is_interactive": true,
+      "title": "Draftsman: month",
+      "w": 1440,
+      "x": 0,
+      "y": 12980
+    },
+    "DraftsmanPhone.dc.html": {
+      "expand": "fill",
+      "h": 1175,
+      "is_interactive": true,
+      "title": "Draftsman: month on a phone",
+      "w": 390,
+      "x": 1520,
+      "y": 12980
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 1093,
+      "is_interactive": true,
+      "title": "Owner and Administrator: month",
+      "w": 1440,
+      "x": 0,
+      "y": 2120
+    },
+    "Marketing.dc.html": {
+      "expand": "fill",
+      "h": 1066,
+      "is_interactive": true,
+      "title": "Marketing: month",
+      "w": 1440,
+      "x": 0,
+      "y": 6208
+    },
+    "MarketingPhone.dc.html": {
+      "expand": "fill",
+      "h": 1319,
+      "is_interactive": true,
+      "title": "Marketing: month on a phone",
+      "w": 390,
+      "x": 1520,
+      "y": 6208
+    },
+    "OwnerPhone.dc.html": {
+      "expand": "fill",
+      "h": 1387,
+      "is_interactive": true,
+      "title": "Owner and Administrator: month on a phone",
+      "w": 390,
+      "x": 1520,
+      "y": 2120
+    },
+    "Records.dc.html": {
+      "expand": "fill",
+      "h": 1093,
+      "is_interactive": true,
+      "title": "Five back-office roles: month",
+      "w": 1440,
+      "x": 0,
+      "y": 17230
+    },
+    "RecordsPhone.dc.html": {
+      "expand": "fill",
+      "h": 1289,
+      "is_interactive": true,
+      "title": "Five back-office roles: month on a phone",
+      "w": 390,
+      "x": 1520,
+      "y": 17230
+    },
+    "Sales.dc.html": {
+      "expand": "fill",
+      "h": 1364,
+      "is_interactive": true,
+      "title": "Sales: month",
+      "w": 1440,
+      "x": 0,
+      "y": 9421
+    },
+    "SalesPhone.dc.html": {
+      "expand": "fill",
+      "h": 2111,
+      "is_interactive": true,
+      "title": "Sales: month on a phone",
+      "w": 390,
+      "x": 1520,
+      "y": 9421
+    },
+    "ClientDatesPhone.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "title": "Client: approve the dates on a phone",
+      "w": 390,
+      "x": 6550,
+      "y": 0
+    },
+    "ClientNewDates.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "Client: approve dates that changed",
+      "w": 1440,
+      "x": 7020,
+      "y": 0
+    },
+    "ClientAsk.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "Client: ask for another date",
+      "w": 1440,
+      "x": 8540,
+      "y": 0
+    },
+    "SiteVisited.dc.html": {
+      "expand": "fill",
+      "h": 435,
+      "is_interactive": true,
+      "title": "Mark a site visit as done",
+      "w": 512,
+      "x": 2368,
+      "y": 20859
+    },
+    "SiteMove.dc.html": {
+      "expand": "fill",
+      "h": 815,
+      "is_interactive": true,
+      "title": "Change the date of a site visit",
+      "w": 512,
+      "x": 3552,
+      "y": 20859
+    },
+    "SiteCancel.dc.html": {
+      "expand": "fill",
+      "h": 628,
+      "is_interactive": true,
+      "title": "Cancel a site visit, with a reason",
+      "w": 512,
+      "x": 4144,
+      "y": 20859
+    },
+    "SiteMovePhone.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "Change the date on a phone",
+      "w": 390,
+      "x": 5328,
+      "y": 20859
+    },
+    "ClientVisit.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "Client: confirm a site visit",
+      "w": 1440,
+      "x": 10060,
+      "y": 0
+    },
+    "ClientVisitAsk.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "Client: ask for another date for a site visit",
+      "w": 1440,
+      "x": 11580,
+      "y": 0
+    },
+    "ClientVisitPhone.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "title": "Client: confirm a site visit on a phone",
+      "w": 390,
+      "x": 13100,
+      "y": 0
+    },
+    "DayWindow.dc.html": {
+      "expand": "fill",
+      "h": 867,
+      "is_interactive": true,
+      "title": "Everything on a busy day",
+      "w": 512,
+      "x": 1990,
+      "y": 2120
+    },
+    "ClientVisitAskPhone.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "title": "Client: ask for another date on a phone",
+      "w": 390,
+      "x": 13570,
+      "y": 0
+    },
+    "SiteCancelPast.dc.html": {
+      "expand": "fill",
+      "h": 544,
+      "is_interactive": true,
+      "title": "Cancel a site visit that did not happen",
+      "w": 512,
+      "x": 2960,
+      "y": 20859
+    },
+    "SiteBook.dc.html": {
+      "expand": "fill",
+      "h": 686,
+      "is_interactive": true,
+      "title": "Book a site visit",
+      "w": 512,
+      "x": 4736,
+      "y": 20859
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-28T09:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "row-0": {
+      "kind": "title1",
+      "maxW": 9980,
+      "text": "Client",
+      "w": 240,
+      "x": 0,
+      "y": -240
+    },
+    "row-1": {
+      "kind": "title1",
+      "maxW": 3430,
+      "text": "Owner and Administrator",
+      "w": 240,
+      "x": 0,
+      "y": 1880
+    },
+    "row-2": {
+      "kind": "title1",
+      "maxW": 3430,
+      "text": "Marketing",
+      "w": 240,
+      "x": 0,
+      "y": 5968
+    },
+    "row-3": {
+      "kind": "title1",
+      "maxW": 3430,
+      "text": "Sales",
+      "w": 240,
+      "x": 0,
+      "y": 9181
+    },
+    "row-4": {
+      "kind": "title1",
+      "maxW": 3430,
+      "text": "Draftsman",
+      "w": 240,
+      "x": 0,
+      "y": 12740
+    },
+    "row-5": {
+      "kind": "title1",
+      "maxW": 3430,
+      "text": "Accounting",
+      "w": 240,
+      "x": 0,
+      "y": 15155
+    },
+    "row-6": {
+      "kind": "title1",
+      "maxW": 3430,
+      "text": "Records, Operations, Installation, Supply and Project Coordinator",
+      "w": 240,
+      "x": 0,
+      "y": 16990
+    },
+    "row-7": {
+      "kind": "title1",
+      "maxW": 4534,
+      "text": "Sales: a window for each button on a card",
+      "w": 240,
+      "x": 0,
+      "y": 20619
+    },
+    "row-8": {
+      "kind": "title1",
+      "maxW": 8000,
+      "text": "What opens when a schedule is clicked",
+      "w": 240,
+      "x": 0,
+      "y": 21861
+    }
+  },
+  "order": [
+    "Client.dc.html",
+    "ClientDetail.dc.html",
+    "ClientDates.dc.html",
+    "ClientNone.dc.html",
+    "ClientPhone.dc.html",
+    "ClientDatesPhone.dc.html",
+    "ClientNewDates.dc.html",
+    "ClientAsk.dc.html",
+    "ClientVisit.dc.html",
+    "ClientVisitAsk.dc.html",
+    "ClientVisitPhone.dc.html",
+    "ClientVisitAskPhone.dc.html",
+    "Main.dc.html",
+    "OwnerPhone.dc.html",
+    "DayWindow.dc.html",
+    "Marketing.dc.html",
+    "MarketingPhone.dc.html",
+    "Sales.dc.html",
+    "SalesPhone.dc.html",
+    "Draftsman.dc.html",
+    "DraftsmanPhone.dc.html",
+    "Accounting.dc.html",
+    "AccountingPhone.dc.html",
+    "Records.dc.html",
+    "RecordsPhone.dc.html",
+    "ConfirmApprove.dc.html",
+    "ConfirmDecline.dc.html",
+    "ConfirmAttended.dc.html",
+    "ConfirmNotCome.dc.html",
+    "SiteVisited.dc.html",
+    "SiteCancelPast.dc.html",
+    "SiteMove.dc.html",
+    "SiteCancel.dc.html",
+    "SiteBook.dc.html",
+    "SiteMovePhone.dc.html",
+    "DetailSite.dc.html",
+    "DetailAnother.dc.html",
+    "DetailDelivery.dc.html",
+    "DetailWaiting.dc.html",
+    "DetailProject.dc.html",
+    "DetailInstaller.dc.html",
+    "DetailCompletion.dc.html",
+    "DetailTarget.dc.html",
+    "DetailDelayed.dc.html",
+    "DetailOverdue.dc.html",
+    "DetailHold.dc.html",
+    "DetailDone.dc.html",
+    "DetailClosed.dc.html",
+    "DetailAccounting.dc.html",
+    "DetailPhone.dc.html"
+  ],
+  "pages": [],
+  "title": "Calendar for every role"
+}

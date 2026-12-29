@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\Fulfillment;
 use App\Enums\InquiryStatus;
+use App\Services\InstallerService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -45,14 +47,25 @@ class InstallerAssignment extends Model
     }
 
     /**
-     * On an inquiry that is still open, so the installer is booked for it.
+     * On an open inquiry that still has an unfinished project installed on
+     * site, so the installer is booked for it. isBooked() says the same.
      *
      * @param  Builder<self>  $query
      */
     public function scopeBooked(Builder $query): void
     {
         $query->whereNull('removed_at')
-            ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::open()));
+            ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::open())
+                ->whereHas('projects', fn (Builder $project) => $project->whereNull('finished_at')
+                    ->whereHas('service', fn (Builder $service) => $service->where('fulfillment', Fulfillment::Installed))));
+    }
+
+    /** What scopeBooked() finds. Reads inquiry.projects.service. */
+    public function isBooked(): bool
+    {
+        return $this->removed_at === null
+            && in_array($this->inquiry->status, InquiryStatus::open(), true)
+            && InstallerService::projects($this->inquiry)->contains('finished_at', null);
     }
 
     /** @return BelongsTo<Inquiry, $this> */

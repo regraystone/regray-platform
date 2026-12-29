@@ -10,7 +10,8 @@ use App\Support\LocalTime;
 /**
  * Keeps reminding a client who has not answered their schedule, once a day,
  * and reminds the client and the staff the day before the delivery and the
- * start of each project.
+ * start of each project. The day after a target completion is missed, it
+ * tells the Project Coordinator.
  */
 class ScheduleReminder
 {
@@ -26,20 +27,27 @@ class ScheduleReminder
             ->whereIn('status', InquiryStatus::open())
             ->where('status', '!=', InquiryStatus::ForRefund)
             ->whereHas('schedules')
-            ->with(['client.user', 'projects', 'staff.user', 'statusHistory', 'schedules.response', 'schedules.projects.project'])
+            ->with(['client.user', 'projects', 'staff.user', 'statusHistory', 'schedules.response', 'schedules.projects.project', 'projects.service', 'installerAssignments.installer'])
             ->get();
 
         foreach ($inquiries as $inquiry) {
             $waiting = ScheduleService::waiting($inquiry);
 
-            if ($waiting !== null && $waiting->sent_at->lte(now()->subDay())) {
+            // Dates that have passed cannot be approved, so the Project Coordinator sends new ones first.
+            if ($waiting !== null && ! ScheduleService::lapsed($inquiry) && $waiting->sent_at->lte(now()->subDay())) {
                 $sent += $this->notifier->scheduleReminder($inquiry, $waiting, (int) floor($waiting->sent_at->diffInDays(now())));
             }
 
             $approved = $inquiry->approvedSchedule();
 
-            if ($approved !== null) {
+            // Nothing is delivered or started while the work is on hold.
+            if ($approved !== null && $inquiry->status !== InquiryStatus::OnHold) {
                 $sent += $this->coming($inquiry, $approved, $tomorrow);
+            }
+
+            // Not when newer dates were sent: they wait for the client, or the coordinator already hears to send others.
+            if (ScheduleService::overdue($inquiry) && $inquiry->latestSchedule()?->is($approved)) {
+                $sent += $this->notifier->scheduleOverdue($inquiry, $approved);
             }
         }
 
@@ -58,6 +66,19 @@ class ScheduleReminder
             if ($row->starts_on->format('Y-m-d') === $tomorrow && $row->project->finished_at === null) {
                 $sent += $this->notifier->dateComing($inquiry, $row->project->name, $row->project->name.' starts '.$row->starts_on->format('D, M j').', for '.($row->ends_on->isSameDay($row->starts_on) ? 'one day' : 'until '.$row->ends_on->format('D, M j')), "schedule-date:{$schedule->id}:project:{$row->id}");
             }
+        }
+
+        $unfinished = $inquiry->projects->whereNull('finished_at');
+        $installer = ScheduleService::installer($inquiry);
+
+        if ($installer?->starts_on?->format('Y-m-d') === $tomorrow && $unfinished->isNotEmpty()) {
+            $sent += $this->notifier->dateComing($inquiry, 'The installer', "{$installer->installer->name} starts ".$installer->starts_on->format('D, M j'), "schedule-date:{$schedule->id}:installer:{$installer->id}", 'The installer starts '.$installer->starts_on->format('D, M j'));
+        }
+
+        $ends = $schedule->endsOn();
+
+        if ($ends?->format('Y-m-d') === $tomorrow && $unfinished->isNotEmpty()) {
+            $sent += $this->notifier->dateComing($inquiry, 'The target completion', 'Target completion '.$ends->format('D, M j'), "schedule-date:{$schedule->id}:completion");
         }
 
         return $sent;

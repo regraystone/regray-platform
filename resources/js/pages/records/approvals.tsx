@@ -149,15 +149,25 @@ function Answer({
         time: string;
         proof: File | null;
         checks: string[];
+        decision: 'approved' | 'another_date';
+        reason: string;
     }>({
         item: answer.key,
         date: now.date,
         time: now.time,
         proof: null,
         checks: [],
+        decision: 'approved',
+        reason: '',
     });
     const { data, setData, errors } = form;
-    const isReady = !!data.proof && data.checks.length === answer.checks.length;
+    const another = data.decision === 'another_date' ? answer.another : null;
+    const words = another ?? answer;
+    const action = answer.another ? 'Record their answer' : 'Record approval';
+    const isReady =
+        !!data.proof &&
+        data.checks.length === answer.checks.length &&
+        (!another || !!data.reason.trim());
     const at = when(data.date, data.time);
 
     const letter = answer.letter && (
@@ -217,8 +227,9 @@ function Answer({
                     <div className="min-w-0 flex-1">
                         <p className="font-semibold">{project.title}</p>
                         <p className="text-[13px] text-quiet">
-                            This client has no account.
-                            {project.sales && ` Sales: ${project.sales}.`}
+                            {!project.has_account &&
+                                'This client has no account. '}
+                            {project.sales && `Sales: ${project.sales}.`}
                         </p>
                     </div>
                     <Badge {...project.status} />
@@ -290,7 +301,7 @@ function Answer({
                     className="max-lg:hidden"
                     onClick={() => setIsAsking(true)}
                 >
-                    Record approval
+                    {action}
                 </StaffButton>
                 <p className="text-[13px] text-quiet lg:-mt-1">
                     It asks for the date, the proof and your confirmation in a
@@ -307,16 +318,72 @@ function Answer({
                     )}
                 >
                     <DialogTitle className={dialogTitleClass}>
-                        {answer.question}
+                        {words.question}
                     </DialogTitle>
                     <DialogDescription className="text-sm text-neutral-700">
-                        {answer.after}
+                        {words.after}
                     </DialogDescription>
                     <FieldError message={errors.item} />
+                    {answer.another && (
+                        <fieldset>
+                            <legend className={labelClass}>Their answer</legend>
+                            <div className="mt-1.5 flex flex-col gap-1">
+                                {(
+                                    [
+                                        ['approved', 'They approve the dates'],
+                                        [
+                                            'another_date',
+                                            'They want another date',
+                                        ],
+                                    ] as const
+                                ).map(([value, label]) => (
+                                    <label
+                                        key={value}
+                                        className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="decision"
+                                            checked={data.decision === value}
+                                            onChange={() =>
+                                                setData('decision', value)
+                                            }
+                                            className="size-5 accent-neutral-900"
+                                        />
+                                        {label}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                    )}
+                    {another && (
+                        <Field
+                            id="reason"
+                            label="Which dates suit them better"
+                            error={errors.reason}
+                        >
+                            <textarea
+                                id="reason"
+                                required
+                                rows={3}
+                                maxLength={500}
+                                value={data.reason}
+                                onChange={(event) =>
+                                    setData('reason', event.target.value)
+                                }
+                                aria-invalid={!!errors.reason}
+                                className={inputClass}
+                            />
+                        </Field>
+                    )}
                     <div className="grid grid-cols-2 gap-4">
                         <Field
                             id="date"
-                            label="Date they said yes"
+                            label={
+                                answer.another
+                                    ? 'Date they answered'
+                                    : 'Date they said yes'
+                            }
                             error={errors.date}
                         >
                             <input
@@ -415,7 +482,7 @@ function Answer({
                     <div className="rounded-md bg-neutral-100 px-3.5 py-3 text-sm">
                         <p className={labelClass}>What the history will show</p>
                         <p className="mt-1.5 break-words">
-                            {answer.history}
+                            {words.history}
                             {at && `, ${at}`}. Recorded by {auth.user.name},
                             with the proof
                             {data.proof ? ` ${data.proof.name}` : ''}.
@@ -423,7 +490,7 @@ function Answer({
                     </div>
 
                     <DialogButtons
-                        confirm="Record approval"
+                        confirm={action}
                         disabled={!isReady || form.processing}
                         onConfirm={() =>
                             form.submit(store(), {
@@ -446,7 +513,7 @@ function Answer({
                     </strong>
                 </p>
                 <StaffButton size="bar" onClick={() => setIsAsking(true)}>
-                    Record approval
+                    {action}
                 </StaffButton>
             </ActionBar>
         </>

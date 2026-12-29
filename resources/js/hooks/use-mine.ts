@@ -1,0 +1,9 @@
+import { usePage } from '@inertiajs/react';
+import type { StaffShared } from '@/types/marketing';
+
+/** What the menu and the bell need of whoever is signed in: staff, or a client on their own pages. */
+export function useMine(): StaffShared | null {
+    const { staff, client } = usePage().props;
+
+    return (staff ?? client ?? null) as StaffShared | null;
+}

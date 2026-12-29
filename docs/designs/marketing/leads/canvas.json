@@ -1,0 +1,101 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-28T10:00:00Z"
+ },
+ "title": "Marketing: Leads page",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1258,
+   "title": "Leads: needs action on top",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Phone.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 390,
+   "h": 2302,
+   "title": "Leads on a phone",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Claimed.dc.html": {
+   "x": 1990,
+   "y": 0,
+   "w": 1440,
+   "h": 1327,
+   "title": "After Sam Perez is claimed",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Empty.dc.html": {
+   "x": 3510,
+   "y": 0,
+   "w": 1440,
+   "h": 658,
+   "title": "Nothing needs action: the section is hidden",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Assign.dc.html": {
+   "x": 0,
+   "y": 2702,
+   "w": 512,
+   "h": 477,
+   "title": "Assign Sales",
+   "is_interactive": true
+  },
+  "AssignDeclined.dc.html": {
+   "x": 592,
+   "y": 2702,
+   "w": 512,
+   "h": 561,
+   "title": "Assign Sales after one declined",
+   "is_interactive": true
+  },
+  "AssignPhone.dc.html": {
+   "x": 1184,
+   "y": 2702,
+   "w": 390,
+   "h": 844,
+   "title": "Assign Sales on a phone",
+   "is_interactive": true,
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Phone.dc.html",
+  "Claimed.dc.html",
+  "Empty.dc.html",
+  "Assign.dc.html",
+  "AssignDeclined.dc.html",
+  "AssignPhone.dc.html"
+ ],
+ "notes": {
+  "t0": {
+   "x": 0,
+   "y": -240,
+   "text": "The Leads page",
+   "kind": "title1",
+   "maxW": 4950
+  },
+  "t1": {
+   "x": 0,
+   "y": 2462,
+   "text": "What Assign Sales opens",
+   "kind": "title1",
+   "maxW": 1574
+  }
+ },
+ "designSystems": []
+}

@@ -152,10 +152,12 @@ test('the calendar shows the Owner every visit', function () {
     app(SiteVisitService::class)->book($inquiry, $this->paolo, $at('10:00'), 120);
     app(ShowroomBookingService::class)->book(leadOf($this->bea, 'Dana Ilagan', phone: '09175550997'), $this->bea, $at('14:00'), null);
 
-    $visits = collect($this->actingAs($this->rafael)->get(route('staff.calendar', ['day' => '2027-01-12']))->assertOk()->inertiaProps('calendar.visits'));
+    $visits = collect($this->actingAs($this->rafael)->get(route('staff.calendar', ['day' => '2027-01-12']))->assertOk()->inertiaProps('calendar'));
+    $windows = $visits['windows'];
+    $visits = collect($visits['visits']);
 
-    expect($visits->pluck('client')->all())->toBe(['Andrea Villanueva', 'Dana Ilagan'])
-        ->and($visits[0]['url'])->toBe(route('owner.inquiries.show', $inquiry, absolute: false))
+    expect($visits->pluck('who')->all())->toBe(['Andrea Villanueva', 'Dana Ilagan'])
+        ->and($windows[$visits[0]['bar']]['url'])->toBe(route('owner.inquiries.show', $inquiry, absolute: false))
         // This client has no inquiry to open.
-        ->and($visits[1]['url'])->toBeNull();
+        ->and($windows[$visits[1]['bar']]['url'])->toBeNull();
 });

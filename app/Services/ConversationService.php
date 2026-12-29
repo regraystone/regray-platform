@@ -164,7 +164,7 @@ class ConversationService
         return $message;
     }
 
-    /** A card the system posts, showing a quotation or a site visit as it is now. The text is for the list of chats. */
+    /** A card the system posts, showing a quotation, a site visit or a schedule as it is now. The text is for the list of chats. */
     public function postCard(Conversation $conversation, string $body, Model $subject): Message
     {
         $message = $conversation->messages()->create(['type' => Message::CARD, 'body' => $body]);

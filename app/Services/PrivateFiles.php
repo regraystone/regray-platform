@@ -39,7 +39,7 @@ class PrivateFiles
         return app(Settings::class)->int('files.per_project');
     }
 
-    /** What one chat message can hold in all. */
+    /** What one chat message, or the photos of a finished project, can hold in all. */
     public static function maxTotalBytes(): int
     {
         return app(Settings::class)->int('files.message_mb') * 1024 * 1024;

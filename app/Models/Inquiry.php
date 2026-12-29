@@ -226,14 +226,23 @@ class Inquiry extends Model
     /** The status it had before this one, such as before it went on hold. */
     public function statusBefore(InquiryStatus $status): InquiryStatus
     {
-        return $this->statusHistory->sortByDesc('id')->first(fn (InquiryStatusHistory $row): bool => $row->status !== $status && $row->status !== InquiryStatus::OnHold)->status
+        // A hold comes back after a refund that was declined. Otherwise a pause is no place to go back to.
+        $skipped = $status === InquiryStatus::ForRefund ? [$status] : [$status, InquiryStatus::OnHold, InquiryStatus::ForRefund];
+
+        return $this->statusHistory->sortByDesc('id')->first(fn (InquiryStatusHistory $row): bool => ! in_array($row->status, $skipped, true))->status
             ?? InquiryStatus::Negotiation;
+    }
+
+    /** On hold after its materials were released. The Project Coordinator paused the work, not Sales the talks. Reads statusHistory. */
+    public function isHeldWork(): bool
+    {
+        return $this->status === InquiryStatus::OnHold && $this->statusHistory->contains('status', InquiryStatus::NotStarted);
     }
 
     /** How far the payment is, once the client has approved a quotation. Reads statusHistory. */
     public function paymentStatus(): ?InquiryStatus
     {
-        return in_array($this->status, self::withoutPayment(), true)
+        return in_array($this->status, self::withoutPayment(), true) && ! $this->isHeldWork()
             ? null
             : $this->statusHistory->last(fn (InquiryStatusHistory $row): bool => in_array($row->status, InquiryStatus::payments(), true))?->status;
     }
@@ -279,7 +288,7 @@ class Inquiry extends Model
     /** Sales can still pause it, mark it for revision or book a site visit: the client has not approved it. Reads quotations.response. */
     public function isNegotiating(): bool
     {
-        return in_array($this->status, InquiryStatus::inNegotiation(), true) && ! $this->isApprovedUnbilled();
+        return in_array($this->status, InquiryStatus::inNegotiation(), true) && ! $this->isApprovedUnbilled() && ! $this->isHeldWork();
     }
 
     /** Once the client approves a quotation, its details are locked. Reads quotations.response. */

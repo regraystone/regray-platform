@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BookingDecision;
 use App\Enums\InquiryStatus;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
@@ -12,6 +13,7 @@ use App\Services\ConversationService;
 use App\Services\LeadService;
 use App\Services\ShowroomBookingService;
 use App\Support\LocalTime;
+use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('the first to claim becomes the owner, and the second is told who was first', function () {
@@ -134,6 +136,66 @@ test('the Leads list filters the user’s own leads by status and search', funct
     $open(['q' => 'elena'])->assertInertia(fn (Assert $page) => $page->has('leads', 1)->where('leads.0.name', 'Elena Cruz'));
     $open(['q' => $lost->reference, 'status' => 'lost'])->assertInertia(fn (Assert $page) => $page->has('leads', 1));
     $open(['q' => '100%'])->assertInertia(fn (Assert $page) => $page->has('leads', 0));
+});
+
+test('the Leads list shows when each lead was claimed, newest first or oldest first', function () {
+    $bea = staff(Role::Marketing);
+    leadOf($bea, 'Elena Cruz', phone: '09175550119')->forceFill(['claimed_at' => LocalTime::parse('2027-01-08', '09:00')->utc()])->save();
+    leadOf($bea, 'Pia Lorenzo', phone: '09175550120')->forceFill(['claimed_at' => LocalTime::parse('2027-01-11', '09:00')->utc()])->save();
+
+    $open = fn (array $query = []) => $this->actingAs($bea)->get(route('marketing.leads', $query));
+
+    $open()->assertInertia(fn (Assert $page) => $page
+        ->where('filters.sort', 'newest')
+        ->where('leads.0.name', 'Pia Lorenzo')->where('leads.0.claimed', 'Jan 11, 2027')
+        ->where('leads.1.name', 'Elena Cruz')->where('leads.1.claimed', 'Jan 8, 2027'));
+    $open(['sort' => 'oldest'])->assertInertia(fn (Assert $page) => $page
+        ->where('filters.sort', 'oldest')->where('leads.0.name', 'Elena Cruz')->where('leads.1.name', 'Pia Lorenzo'));
+    $open(['sort' => 'x'])->assertInertia(fn (Assert $page) => $page->where('filters.sort', 'newest')->where('leads.0.name', 'Pia Lorenzo'));
+});
+
+test('visits that need a sales person show on every tab, the soonest first, with who declined', function () {
+    Carbon::setTestNow(LocalTime::parse('2027-01-12', '09:00')->utc());
+    $bea = staff(Role::Marketing, 'Bea Navarro');
+    $book = fn (Lead $lead, string $date) => app(ShowroomBookingService::class)->book($lead, $bea, LocalTime::parse($date, '14:00'), null);
+    $later = $book(leadOf($bea, 'Ramon Dy', phone: '09175550119'), '2027-01-16');
+    $sooner = $book(leadOf($bea, 'Liza Ong', phone: '09175550120'), '2027-01-14');
+    $sooner->responses()->create(['sales_id' => staff(Role::Sales, 'Nina Ramos')->id, 'decision' => BookingDecision::Declined, 'reason' => 'I am out that day.', 'starts_at' => $sooner->starts_at, 'responded_at' => now()]);
+    $book(leadOf(staff(Role::Marketing), 'Someone Else', phone: '09205550199'), '2027-01-13');
+
+    $this->actingAs($bea)->get(route('marketing.leads', ['status' => 'lost']))->assertInertia(fn (Assert $page) => $page
+        ->has('visitsToAssign', 2)
+        ->where('visitsToAssign.0.id', $sooner->id)
+        ->where('visitsToAssign.0.hours', 'Thu, Jan 14, 2:00 PM to 3:00 PM')
+        ->where('visitsToAssign.0.declined', ['name' => 'Nina Ramos', 'reason' => 'I am out that day.'])
+        ->where('visitsToAssign.1.id', $later->id)
+        ->where('visitsToAssign.1.declined', null)
+        // Someone else's visit does not count.
+        ->where('staff.counts.leads', 2));
+});
+
+test('a new lead with a showroom visit is claimed first, then needs a sales person', function () {
+    Carbon::setTestNow(LocalTime::parse('2027-01-12', '09:00')->utc());
+    $bea = staff(Role::Marketing);
+    $lead = leadOf(null, 'Sam Perez', source: LeadSource::Showroom);
+    $visit = app(ShowroomBookingService::class)->book($lead, $lead->client->user, LocalTime::parse('2027-01-16', '11:00'), null);
+
+    $this->actingAs($bea)->get(route('marketing.leads'))->assertInertia(fn (Assert $page) => $page
+        ->has('unclaimed', 1)
+        ->where('unclaimed.0.detail', fn (string $detail): bool => str_starts_with($detail, 'Wants to visit on ') && str_ends_with($detail, ' at 11:00 AM. Claim the lead, then assign Sales.'))
+        ->has('visitsToAssign', 0)
+        ->where('staff.counts.leads', 1));
+
+    $this->post(route('marketing.leads.claim', $lead));
+
+    $this->get(route('marketing.leads'))->assertInertia(fn (Assert $page) => $page
+        ->has('unclaimed', 0)
+        ->has('visitsToAssign', 1)
+        ->where('visitsToAssign.0.id', $visit->id)
+        ->where('staff.counts.leads', 1));
+
+    $from = route('marketing.leads', ['sort' => 'oldest']);
+    $this->from($from)->post(route('marketing.visits.assign', $visit), ['sales_id' => staff(Role::Sales)->id])->assertRedirect($from);
 });
 
 test('qualifying assigns the team, opens the group chat and moves to Negotiation', function () {

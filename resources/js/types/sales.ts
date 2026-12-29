@@ -160,10 +160,15 @@ export type QuotationSummary = {
 export type SiteVisitRow = {
     id: number;
     reference: string;
+    title: string;
     client: string;
+    /** Without one, the client hears of it only from the staff. */
+    has_account: boolean;
     address: string | null;
     when: string;
     status: StatusBadge;
+    /** The date the client asked for instead: "Tue, Jan 19, 10:00 AM". */
+    prefers: string | null;
     reason: string | null;
     draftsman: string | null;
     date: string;
@@ -171,28 +176,43 @@ export type SiteVisitRow = {
     minutes: number;
     can_mark: boolean;
     can_change: boolean;
+    /** The client asked for another date, or did not answer in time. */
+    needs_date: boolean;
+    /** Marking it moves the inquiry to Site visited. */
+    moves_inquiry: boolean;
+    note: string | null;
 };
 
 /** A visit that waits for the user, as a bar above the calendar. */
 export type WaitingVisit = {
-    kind: 'answer' | 'attendance' | 'visited' | 'move';
     id: number;
     title: string;
     text: string;
+} & (
+    | { kind: 'answer' | 'attendance'; visit: ShowroomVisitBrief }
+    | { kind: 'visited' | 'move'; visit: SiteVisitRow }
+);
+
+/** What the windows that confirm an answer to a showroom visit say. */
+export type ShowroomVisitBrief = {
+    id: number;
+    client: string;
+    /** "Tue, Jan 12, 2:00 PM to 3:00 PM" */
+    hours: string;
+    inquiry: string | null;
+    /** The lead owner, who assigned it. */
+    owner: string | null;
+    /** Without one, the client hears of it only from the staff. */
+    has_account: boolean;
+    /** The user's other visits that day, while it waits for an answer. */
+    day: string | null;
 };
 
 /** A showroom visit given to the user. */
-export type ShowroomVisit = {
-    id: number;
-    client: string;
-    when: string;
+export type ShowroomVisit = ShowroomVisitBrief & {
     status: StatusBadge;
-    inquiry: string | null;
     notes: string | null;
-    owner: string | null;
     assigned: string | null;
-    /** Their other visits that day, while it waits for an answer. */
-    day: string | null;
     can_answer: boolean;
     can_mark: boolean;
 };

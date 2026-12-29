@@ -279,7 +279,7 @@ class QuotationService
                     : "{$quotation->name()} is no longer waiting for an answer.");
             }
 
-            if (in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled], true)) {
+            if (in_array($inquiry->status, [InquiryStatus::ForRefund, InquiryStatus::Cancelled, InquiryStatus::Completed], true)) {
                 throw new ActionBlocked("{$inquiry->reference} is at {$inquiry->status->clientLabel()}, so its quotation can no longer be answered.");
             }
 
@@ -358,7 +358,7 @@ class QuotationService
     {
         return match ($inquiry->status) {
             InquiryStatus::Pending => 'Marketing has not qualified this inquiry yet.',
-            InquiryStatus::OnHold => 'This inquiry is on hold. Resume it first.',
+            InquiryStatus::OnHold => $inquiry->isHeldWork() ? 'The Project Coordinator put this inquiry on hold. They resume it first.' : 'This inquiry is on hold. Resume it first.',
             InquiryStatus::Completed, InquiryStatus::Cancelled, InquiryStatus::ForRefund => "This inquiry is at {$inquiry->status->label()}, so it cannot get a quotation.",
             // Two refunds at once could give back the same money.
             default => PaymentLedger::of($inquiry)->toRefund > 0 ? 'Accounting has not paid back the refund of the last revision yet.' : null,

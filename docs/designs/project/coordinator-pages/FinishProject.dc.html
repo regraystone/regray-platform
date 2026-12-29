@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Window: Mark a project as finished</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=Lexend:wght@300;400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+*,::before,::after{box-sizing:border-box;margin:0;padding:0;border:0 solid}
+h1,h2,h3,h4{font-size:inherit;font-weight:inherit}
+a{color:inherit;text-decoration:inherit}
+button,input,select,textarea{font:inherit;letter-spacing:inherit;color:inherit;border-radius:0;background:transparent}
+ol,ul,menu{list-style:none}
+img,svg{display:block;vertical-align:middle}
+img{max-width:100%;height:auto}
+table{text-indent:0;border-color:inherit;border-collapse:collapse}
+textarea{resize:vertical}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px}
+</style>
+</helmet>
+<div id="top" aria-labelledby="radix-_R_lp9_" aria-describedby="radix-_r_0_" role="dialog" style="transform: none; translate: none; top: 0px; left: 0px; max-width: none; max-height: none; margin: 0px; position: relative; width: 512px; min-height: 180px; overflow: hidden; z-index: 50; display: grid; gap: 16px; padding: 24px; color: #0a0a0a; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 16px; font-weight: 400; line-height: 1.5; background-color: #ffffff; border: 1px solid #e5e5e5; border-radius: 10px; box-shadow: 0px 10px 15px -3px rgba(0, 0, 0, 0.1), 0px 4px 6px -4px rgba(0, 0, 0, 0.1)"><h2 style="font-family: Lexend, 'Hanken Grotesk', sans-serif; padding-right: 28px; font-size: 20px; font-weight: 600; line-height: 1.4">Mark Fireplace as finished?</h2><p style="color: #404040; font-size: 14px; line-height: 1.429">Add photos of the finished work. It is the last project, so you can complete the inquiry after this.</p><div style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 16px; text-align: center; border: 1px dashed #a1a1a1; border-radius: 8px"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: block; flex-shrink: 0; "><path d="M12 3v12"></path><path d="m17 8-5-5-5 5"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg><span style="font-size: 14px; font-weight: 600">Add photos of the finished fireplace</span><span style="color: #6b6b6b; font-size: 13px">JPG or PNG, up to 10 MB each</span></div><ul style="display: flex; flex-direction: column; gap: 6px"><li style="display: flex; min-height: 52px; align-items: center; gap: 10px; padding: 4px 8px; font-size: 14px; background-color: #f5f5f5; border-radius: 8px"><img src="/_blob/2dcbd70dacdf2850871954622f2217c3" alt="" style="width: 44px; height: 44px; object-fit: cover; border-radius: 6px"><span style="flex: 1 1 0%">Fireplace.jpg</span><button type="button" aria-label="Remove Fireplace.jpg" style="display: grid; width: 44px; height: 44px; place-items: center; cursor: pointer"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: block; flex-shrink: 0; "><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></li></ul><p style="margin-top: -4px; color: #6b6b6b; font-size: 13px">At least one photo, up to 10. The client sees them.</p><div style="display: flex; justify-content: flex-end; gap: 8px"><button type="button" style="display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 8px 20px; color: #0a0a0a; background-color: #ffffff; border: 1px solid #d4d4d4; font-size: 14px; font-weight: 700; line-height: 1.429; letter-spacing: 1.12px; text-transform: uppercase; text-align: center; border-radius: 8px; cursor: pointer">Cancel</button><a href="ProjectReady.dc.html" style="display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 8px 20px; color: #fafafa; background-color: #171717; border: 1px solid #171717; font-size: 14px; font-weight: 700; line-height: 1.429; letter-spacing: 1.12px; text-transform: uppercase; text-align: center; border-radius: 8px; cursor: pointer">Mark as finished</a></div><button type="button" style="position: absolute; top: 16px; right: 16px; text-align: center; background-color: transparent; border-radius: 2px; opacity: 0.7"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex-shrink: 0" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; margin: -1px; white-space: nowrap">Close</span></button></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":512,"height":420}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

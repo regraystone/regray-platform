@@ -28,7 +28,9 @@ class DashboardController extends Controller
             $user->can(Permission::MaterialsRelease->value) => to_route('supply.releases'),
             $user->can(Permission::SchedulesManage->value) => to_route('project.projects'),
             $user->hasRole(Role::Draftsman->value) => to_route('draftsman.inquiries'),
-            default => Inertia::render('dashboard'),
+            // A staff role whose own pages are not built yet.
+            $user->isStaff() => Inertia::render('dashboard'),
+            default => to_route('client.calendar'),
         };
     }
 }

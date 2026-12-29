@@ -4,26 +4,25 @@ import {
     FileText,
     MessageCircleMore,
     Plus,
-    Search,
     UserRound,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { AssignVisitForm } from '@/components/staff/assign-visit-form';
+import {
+    actionCard,
+    AssignVisitCard,
+} from '@/components/staff/assign-visit-form';
 import { ClaimButton } from '@/components/staff/claim-button';
+import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
 import { LeadActions, leadTones } from '@/components/staff/lead-actions';
 import { Paging } from '@/components/staff/paging';
 import { QualifyForm } from '@/components/staff/qualify-form';
-import { Select } from '@/components/staff/select';
 import {
     ActionBar,
     Badge,
     dialogClass,
     dialogTitleClass,
     EmptyRow,
-    Field,
-    inputClass,
     PageHead,
-    Panel,
     staffButton,
     thClass,
 } from '@/components/staff/ui';
@@ -38,11 +37,11 @@ import { leads as leadsPage } from '@/routes/marketing';
 import { create } from '@/routes/marketing/inquiries';
 import type {
     LeadRow,
+    Option,
     Paging as PagingData,
     StaffOption,
     UnclaimedLead,
-    VisitPerson,
-    VisitRow,
+    VisitToAssign,
 } from '@/types/marketing';
 
 type Tab = 'mine' | 'qualified' | 'lost';
@@ -57,13 +56,14 @@ type ToQualify = {
 
 type Props = {
     unclaimed: UnclaimedLead[];
-    filters: { q: string; status: Tab };
+    filters: { q: string; status: Tab; sort: string };
+    sorts: Option[];
     paging: PagingData;
     leads: LeadRow[];
     qualify: ToQualify | null;
     salesPeople: StaffOption[];
     draftsmen: StaffOption[];
-    visitsToAssign: (VisitRow & { people: VisitPerson[] })[];
+    visitsToAssign: VisitToAssign[];
 };
 
 const sourceIcons: Record<string, typeof Calendar> = {
@@ -72,17 +72,56 @@ const sourceIcons: Record<string, typeof Calendar> = {
     showroom: Calendar,
 };
 
-const statuses: [Tab, string][] = [
-    ['mine', 'Claimed'],
-    ['qualified', 'Qualified'],
-    ['lost', 'Lost'],
+const statuses: Option[] = [
+    { value: 'mine', label: 'Claimed' },
+    { value: 'qualified', label: 'Qualified' },
+    { value: 'lost', label: 'Lost' },
+];
+
+/** The columns and their widths. Inquiry takes what is left. */
+const columns: [string, string][] = [
+    ['Client', 'w-[26%]'],
+    ['Inquiry', ''],
+    ['Claimed on', 'w-[18%]'],
+    ['Status', 'w-[14%]'],
+    ['Actions', 'w-[14%]'],
 ];
 
 const emptyText: Record<Tab, string> = {
-    mine: 'You have no open leads. Claim one above, or record an inquiry.',
+    mine: 'You have no open leads. Claim a new one, or record an inquiry.',
     qualified: 'No qualified leads yet.',
     lost: 'No lost leads.',
 };
+
+/** A lead that nobody owns yet. */
+function LeadCard({ lead }: { lead: UnclaimedLead }) {
+    const Icon = sourceIcons[lead.source] ?? UserRound;
+
+    return (
+        <li className={actionCard}>
+            <div className="flex items-center justify-between gap-2">
+                <Badge label="To claim" tone="amber" />
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold">
+                    <Icon aria-hidden={true} className="size-4" />
+                    {lead.label}
+                </p>
+            </div>
+            <div>
+                <h3 className="font-sans font-semibold">{lead.name}</h3>
+                <p className="text-[13px] text-quiet">New lead, {lead.since}</p>
+            </div>
+            <div className="flex-1">
+                <p className="line-clamp-3">{lead.detail}</p>
+            </div>
+            <ClaimButton
+                leadId={lead.id}
+                name={lead.name}
+                size="tap"
+                className="w-full"
+            />
+        </li>
+    );
+}
 
 /** Opened by a lead's Qualify. Closing it takes the inquiry out of the address. */
 function QualifyDialog({
@@ -135,6 +174,7 @@ function QualifyDialog({
 export default function Leads({
     unclaimed,
     filters,
+    sorts,
     paging,
     leads,
     qualify,
@@ -143,6 +183,7 @@ export default function Leads({
     visitsToAssign,
 }: Props) {
     const tab = filters.status;
+    const waiting = visitsToAssign.length + unclaimed.length;
     const [search, setSearch] = useState(filters.q);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -156,6 +197,9 @@ export default function Leads({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
                     ...(next.status === 'mine' ? {} : { status: next.status }),
+                    ...(next.sort === sorts[0]?.value
+                        ? {}
+                        : { sort: next.sort }),
                 },
             }).url,
             {},
@@ -181,311 +225,185 @@ export default function Leads({
                     </Link>
                 }
             >
-                Claim a new lead to become its owner.
-                <span className="hidden lg:inline">
-                    {' '}
-                    After that, only you can qualify it or book for the client.
-                </span>
+                Claim new leads, and give each showroom visit a sales person.
             </PageHead>
 
+            {waiting > 0 && (
+                <section
+                    aria-labelledby="needs-action"
+                    className="flex flex-col gap-3 lg:mb-9 lg:gap-4"
+                >
+                    <div className="flex min-h-7 flex-wrap items-center gap-2.5">
+                        <h2
+                            id="needs-action"
+                            className="text-lg font-semibold tracking-[-0.02em] lg:text-xl"
+                        >
+                            Needs action
+                        </h2>
+                        {visitsToAssign.length > 0 && (
+                            <Badge
+                                label={`${visitsToAssign.length} to assign`}
+                                tone="violet"
+                            />
+                        )}
+                        {unclaimed.length > 0 && (
+                            <Badge
+                                label={`${unclaimed.length} to claim`}
+                                tone="amber"
+                            />
+                        )}
+                    </div>
+                    <ul className="grid gap-3 lg:grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
+                        {visitsToAssign.map((visit) => (
+                            <AssignVisitCard key={visit.id} visit={visit} />
+                        ))}
+                        {unclaimed.map((lead) => (
+                            <LeadCard key={lead.id} lead={lead} />
+                        ))}
+                    </ul>
+                </section>
+            )}
+
             <section
-                aria-labelledby="unclaimed"
-                className="flex flex-col gap-3 lg:gap-4"
+                aria-labelledby="claimed"
+                className="flex flex-col gap-3 lg:gap-0"
             >
-                <div className="flex min-h-7 items-center gap-2.5 max-lg:justify-between">
-                    <h2
-                        id="unclaimed"
-                        className="text-lg font-semibold tracking-[-0.02em] lg:text-xl"
-                    >
-                        Unclaimed
-                    </h2>
-                    {unclaimed.length > 0 && (
-                        <Badge
-                            label={`${unclaimed.length} waiting`}
-                            tone="amber"
-                        />
+                <h2
+                    id="claimed"
+                    className="text-lg font-semibold tracking-[-0.02em] lg:mb-6 lg:text-xl"
+                >
+                    Claimed by you
+                </h2>
+                <InquiryFilters
+                    label="Search your leads"
+                    search={search}
+                    onSearch={(q) => {
+                        setSearch(q);
+                        clearTimeout(timer.current);
+                        timer.current = setTimeout(() => filter({ q }), 300);
+                    }}
+                    status={tab}
+                    onStatus={(status) => filter({ status: status as Tab })}
+                    statuses={<Options options={statuses} />}
+                    allLabel={null}
+                    sort={filters.sort}
+                    sorts={sorts}
+                    onSort={(sort) => filter({ sort })}
+                />
+                <div
+                    id="leads"
+                    className="scroll-mt-20 rounded-md border border-neutral-200"
+                >
+                    {leads.length === 0 ? (
+                        <EmptyRow>
+                            {filters.q
+                                ? 'No lead matches. Try another search or status.'
+                                : emptyText[tab]}
+                        </EmptyRow>
+                    ) : (
+                        <>
+                            <table className="hidden w-full table-fixed border-collapse lg:table">
+                                <thead>
+                                    <tr className="border-b border-neutral-200">
+                                        {columns.map(([name, width]) => (
+                                            <th
+                                                key={name}
+                                                scope="col"
+                                                className={cn(
+                                                    thClass,
+                                                    'first:pl-5 last:pr-5 last:text-right',
+                                                    width,
+                                                )}
+                                            >
+                                                {name}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-neutral-200">
+                                    {leads.map((lead) => (
+                                        <tr key={lead.id}>
+                                            <th
+                                                scope="row"
+                                                className="truncate py-3 pr-3 pl-5 text-left font-semibold"
+                                            >
+                                                {lead.name}
+                                            </th>
+                                            <td className="p-3">
+                                                {lead.inquiry ? (
+                                                    <>
+                                                        <p className="font-semibold">
+                                                            {
+                                                                lead.inquiry
+                                                                    .reference
+                                                            }
+                                                        </p>
+                                                        <p className="truncate text-[13px] text-quiet">
+                                                            {lead.inquiry.title}
+                                                        </p>
+                                                    </>
+                                                ) : (
+                                                    <p className="text-quiet">
+                                                        No inquiry yet
+                                                    </p>
+                                                )}
+                                            </td>
+                                            <td className="p-3">
+                                                {lead.claimed}
+                                            </td>
+                                            <td className="p-3">
+                                                <Badge
+                                                    label={lead.status}
+                                                    tone={
+                                                        leadTones[lead.status]
+                                                    }
+                                                />
+                                            </td>
+                                            <td className="py-3 pr-5 pl-3">
+                                                <div className="flex justify-end">
+                                                    <LeadActions lead={lead} />
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <ul className="divide-y divide-neutral-200 lg:hidden">
+                                {leads.map((lead) => (
+                                    <li
+                                        key={lead.id}
+                                        className="flex items-start"
+                                    >
+                                        <LeadActions lead={lead}>
+                                            <span className="block font-semibold">
+                                                {lead.name}
+                                            </span>
+                                            <span className="block text-[13px] text-quiet">
+                                                {lead.inquiry
+                                                    ? `${lead.inquiry.reference}, ${lead.inquiry.title}`
+                                                    : 'No inquiry yet'}
+                                            </span>
+                                            <span className="block text-[13px] text-quiet">
+                                                Claimed on {lead.claimed}
+                                            </span>
+                                            <span className="mt-2 block">
+                                                <Badge
+                                                    label={lead.status}
+                                                    tone={
+                                                        leadTones[lead.status]
+                                                    }
+                                                />
+                                            </span>
+                                        </LeadActions>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
                     )}
                 </div>
-                {unclaimed.length === 0 ? (
-                    <div className="rounded-md border border-neutral-200">
-                        <EmptyRow>
-                            Every lead has an owner. New ones show here at once.
-                        </EmptyRow>
-                    </div>
-                ) : (
-                    <ul className="max-lg:divide-y max-lg:divide-neutral-200 max-lg:rounded-md max-lg:border max-lg:border-neutral-200 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-4">
-                        {unclaimed.map((lead) => {
-                            const Icon = sourceIcons[lead.source] ?? UserRound;
-
-                            return (
-                                <li
-                                    key={lead.id}
-                                    className="flex flex-col gap-3 p-4 lg:rounded-md lg:border lg:border-neutral-200 lg:px-5 lg:py-[18px]"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0">
-                                            <h3 className="font-sans font-semibold">
-                                                {lead.name}
-                                            </h3>
-                                            <p className="text-[13px] text-quiet">
-                                                {lead.since}
-                                            </p>
-                                        </div>
-                                        <p className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold">
-                                            <Icon
-                                                aria-hidden={true}
-                                                className="size-4"
-                                            />
-                                            {lead.label}
-                                        </p>
-                                    </div>
-                                    <p className="line-clamp-3 flex-1">
-                                        {lead.detail}
-                                    </p>
-                                    <ClaimButton
-                                        leadId={lead.id}
-                                        name={lead.name}
-                                        size="tap"
-                                        className="w-full max-lg:border-neutral-300 max-lg:bg-white max-lg:text-neutral-950"
-                                    />
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </section>
-
-            <section
-                aria-label="Claimed by you"
-                className="flex flex-col gap-3 lg:mt-9 lg:gap-9"
-            >
-                <div className="lg:contents">
-                    <h2 className="mb-3 text-lg font-semibold tracking-[-0.02em] lg:sr-only">
-                        Claimed by you
-                    </h2>
-                    <div className="max-lg:order-none">
-                        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[2fr_1fr]">
-                            <div className="relative lg:self-end">
-                                <Search
-                                    aria-hidden={true}
-                                    className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-                                />
-                                <input
-                                    type="search"
-                                    value={search}
-                                    placeholder="Search by client or inquiry number"
-                                    aria-label="Search your leads"
-                                    onChange={(event) => {
-                                        const q = event.target.value;
-                                        setSearch(q);
-                                        clearTimeout(timer.current);
-                                        timer.current = setTimeout(
-                                            () => filter({ q }),
-                                            300,
-                                        );
-                                    }}
-                                    className={cn(inputClass, 'pl-10')}
-                                />
-                            </div>
-                            <Field id="lead-status" label="Status">
-                                <Select
-                                    id="lead-status"
-                                    value={tab}
-                                    onChange={(event) =>
-                                        filter({
-                                            status: event.target.value as Tab,
-                                        })
-                                    }
-                                >
-                                    {statuses.map(([value, label]) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
-                        </div>
-
-                        <div
-                            id="leads"
-                            className="mt-5 hidden scroll-mt-20 rounded-md border border-neutral-200 empty:hidden lg:block"
-                        >
-                            {leads.length > 0 && (
-                                <table className="w-full table-fixed border-collapse [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
-                                    <thead>
-                                        <tr className="border-b border-neutral-200">
-                                            <th scope="col" className={thClass}>
-                                                Client
-                                            </th>
-                                            <th scope="col" className={thClass}>
-                                                Inquiry
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className={cn(
-                                                    thClass,
-                                                    'w-[13%]',
-                                                )}
-                                            >
-                                                Source
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className={cn(
-                                                    thClass,
-                                                    'w-[13%]',
-                                                )}
-                                            >
-                                                Status
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className={cn(
-                                                    thClass,
-                                                    'w-[15%]',
-                                                )}
-                                            >
-                                                {tab === 'mine'
-                                                    ? 'Next step'
-                                                    : 'Inquiry status'}
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className={cn(
-                                                    thClass,
-                                                    'w-[13%] text-right',
-                                                )}
-                                            >
-                                                Actions
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-neutral-200">
-                                        {leads.map((lead) => (
-                                            <tr key={lead.id}>
-                                                <td className="p-3">
-                                                    <p className="truncate font-semibold">
-                                                        {lead.name}
-                                                    </p>
-                                                    <p className="text-[13px] text-quiet">
-                                                        {lead.claimed}
-                                                    </p>
-                                                </td>
-                                                <td className="p-3">
-                                                    {lead.inquiry ? (
-                                                        <>
-                                                            <p className="font-semibold">
-                                                                {
-                                                                    lead.inquiry
-                                                                        .reference
-                                                                }
-                                                            </p>
-                                                            <p className="truncate text-[13px] text-quiet">
-                                                                {
-                                                                    lead.inquiry
-                                                                        .title
-                                                                }
-                                                            </p>
-                                                        </>
-                                                    ) : (
-                                                        <p className="text-quiet">
-                                                            No inquiry yet
-                                                        </p>
-                                                    )}
-                                                </td>
-                                                <td className="p-3">
-                                                    {lead.source}
-                                                </td>
-                                                <td className="p-3">
-                                                    <Badge
-                                                        label={lead.status}
-                                                        tone={
-                                                            leadTones[
-                                                                lead.status
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="p-3">
-                                                    {lead.next.label}
-                                                </td>
-                                                <td className="p-3">
-                                                    <div className="flex justify-end">
-                                                        <LeadActions
-                                                            lead={lead}
-                                                        />
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            )}
-                        </div>
-                        {leads.length === 0 && (
-                            <div className="mt-3 rounded-md border border-neutral-200 lg:mt-5">
-                                <EmptyRow>
-                                    {filters.q
-                                        ? 'No lead matches. Try another search or status.'
-                                        : emptyText[tab]}
-                                </EmptyRow>
-                            </div>
-                        )}
-                        <div className="hidden lg:block">
-                            <Paging paging={paging} list="leads" />
-                        </div>
-                    </div>
+                <div className="lg:[&>nav]:px-0">
+                    <Paging paging={paging} list="leads" />
                 </div>
-
-                {tab === 'mine' && (
-                    <div className="contents lg:flex lg:items-start lg:gap-6">
-                        {visitsToAssign.length > 0 && (
-                            <Panel
-                                title="Showroom visits to assign"
-                                className="max-lg:order-1 max-lg:mt-3 lg:w-[300px] lg:shrink-0"
-                                bodyClassName="divide-y divide-neutral-200"
-                            >
-                                {visitsToAssign.map((visit) => (
-                                    <AssignVisitForm
-                                        key={visit.id}
-                                        visit={visit}
-                                    />
-                                ))}
-                            </Panel>
-                        )}
-                    </div>
-                )}
-
-                {leads.length > 0 && (
-                    <div
-                        id="leads-phone"
-                        className="scroll-mt-20 rounded-md border border-neutral-200 lg:hidden"
-                    >
-                        <ul className="divide-y divide-neutral-200">
-                            {leads.map((lead) => (
-                                <li key={lead.id} className="flex items-start">
-                                    <LeadActions lead={lead}>
-                                        <span className="block font-semibold">
-                                            {lead.name}
-                                        </span>
-                                        <span className="block text-[13px] text-quiet">
-                                            {lead.inquiry
-                                                ? `${lead.inquiry.reference}, ${lead.inquiry.title}`
-                                                : `${lead.source}, no inquiry yet`}
-                                        </span>
-                                        <span className="mt-2 block">
-                                            <Badge
-                                                label={lead.status}
-                                                tone={leadTones[lead.status]}
-                                            />
-                                        </span>
-                                    </LeadActions>
-                                </li>
-                            ))}
-                        </ul>
-                        <Paging paging={paging} list="leads-phone" />
-                    </div>
-                )}
             </section>
 
             {tab === 'mine' && qualify?.asked && (

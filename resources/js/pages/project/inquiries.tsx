@@ -1,16 +1,28 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { FileText, FolderKanban, MessageCircleMore } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
     InquiryFilters,
     InquiryTable,
     Options,
 } from '@/components/staff/inquiry-table';
 import { Paging } from '@/components/staff/paging';
-import { PageHead, staffButton } from '@/components/staff/ui';
+import { RowMenu } from '@/components/staff/row-actions';
+import { PageHead } from '@/components/staff/ui';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { inquiries as inquiriesPage } from '@/routes/project';
 import { show } from '@/routes/project/inquiries';
+import { show as showProject } from '@/routes/project/projects';
+import { inbox } from '@/routes/staff';
 import type { Option, Paging as PagingData } from '@/types/marketing';
 import type { ListedInquiry } from '@/types/sales';
+
+type Row = ListedInquiry & {
+    job_order_url: string | null;
+    /** The group chat, once they are in it. */
+    chat_id: number | null;
+};
 
 type Filters = { q: string; status: string | null; sort: string };
 
@@ -19,7 +31,7 @@ type Props = {
     statuses: Option[];
     sorts: Option[];
     paging: PagingData;
-    inquiries: ListedInquiry[];
+    inquiries: Row[];
 };
 
 export default function Inquiries({
@@ -81,9 +93,19 @@ export default function Inquiries({
             <InquiryTable
                 rows={inquiries}
                 href={(row) => show(row.reference).url}
-                actions={open}
+                actions={(row) => (
+                    <>
+                        <ViewInquiry
+                            reference={row.reference}
+                            href={show(row.reference)}
+                        />
+                        <Menu row={row} />
+                    </>
+                )}
                 phoneAction={(row) => (
-                    <div className="py-3 pr-4">{open(row)}</div>
+                    <div className="pt-1 pr-1">
+                        <Menu row={row} />
+                    </div>
                 )}
                 empty="No inquiry matches. Try another search or filter."
             />
@@ -94,15 +116,31 @@ export default function Inquiries({
     );
 }
 
-function open(row: ListedInquiry) {
+function Menu({ row }: { row: Row }) {
+    const { reference, job_order_url, chat_id } = row;
+
     return (
-        <Link
-            href={show(row.reference)}
-            aria-label={`Open ${row.reference}`}
-            className={staffButton({ variant: 'outline', size: 'tap' })}
-        >
-            Open
-        </Link>
+        <RowMenu name={reference}>
+            <DropdownMenuItem asChild>
+                <Link href={showProject(reference)}>
+                    <FolderKanban aria-hidden={true} /> Open the project
+                </Link>
+            </DropdownMenuItem>
+            {job_order_url && (
+                <DropdownMenuItem asChild>
+                    <a href={job_order_url} target="_blank" rel="noreferrer">
+                        <FileText aria-hidden={true} /> Open job order
+                    </a>
+                </DropdownMenuItem>
+            )}
+            {chat_id !== null && (
+                <DropdownMenuItem asChild>
+                    <Link href={inbox({ query: { chat: chat_id } })}>
+                        <MessageCircleMore aria-hidden={true} /> Open chat
+                    </Link>
+                </DropdownMenuItem>
+            )}
+        </RowMenu>
     );
 }
 
