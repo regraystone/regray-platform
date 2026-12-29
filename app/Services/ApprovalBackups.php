@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Who approves while the owner is away. An owner has one backup at a time, and
- * can still approve themselves.
+ * can still approve themselves. Only the Administrator names or ends one.
  */
 class ApprovalBackups
 {
@@ -27,9 +27,9 @@ class ApprovalBackups
     }
 
     /** Names a backup from one day up to and including another. It takes the place of the one before. */
-    public function name(User $owner, User $backup, CarbonImmutable $from, CarbonImmutable $to): ApprovalBackup
+    public function name(User $owner, User $backup, CarbonImmutable $from, CarbonImmutable $to, ?User $by = null): ApprovalBackup
     {
-        return DB::transaction(function () use ($owner, $backup, $from, $to): ApprovalBackup {
+        return DB::transaction(function () use ($owner, $backup, $from, $to, $by): ApprovalBackup {
             User::query()->whereKey($owner->id)->lockForUpdate()->first();
 
             $before = $this->of($owner);
@@ -41,7 +41,7 @@ class ApprovalBackups
                 'starts_at' => $from->startOfDay()->max(LocalTime::now())->utc(),
                 'ends_at' => $to->addDay()->startOfDay()->utc(),
             ]);
-            $this->audit->record($owner, 'backup.named', $named, [
+            $this->audit->record($by ?? $owner, 'backup.named', $named, [
                 'backup' => [$before?->backup->name, $backup->name],
                 'from' => [null, $from->format('Y-m-d')],
                 'to' => [null, $to->format('Y-m-d')],
@@ -51,15 +51,15 @@ class ApprovalBackups
         });
     }
 
-    public function end(User $owner): void
+    public function end(User $owner, ?User $by = null): void
     {
-        DB::transaction(function () use ($owner): void {
+        DB::transaction(function () use ($owner, $by): void {
             User::query()->whereKey($owner->id)->lockForUpdate()->first();
             $named = $this->of($owner);
 
             if ($named !== null) {
                 $named->update(['ends_at' => now()]);
-                $this->audit->record($owner, 'backup.ended', $named, ['backup' => [$named->backup->name, null]]);
+                $this->audit->record($by ?? $owner, 'backup.ended', $named, ['backup' => [$named->backup->name, null]]);
             }
         });
     }

@@ -15,17 +15,17 @@ class StoneController extends Controller
 {
     public function __invoke(Product $product): Response
     {
-        abort_unless($product->is_active && $product->type === ProductType::Stone, 404);
+        abort_unless($product->is_active && ! $product->needs_check && $product->archived_at === null && $product->type === ProductType::Stone, 404);
 
         $product->load([
             'brand',
             'images.file',
             'variants.size',
             'variants.thickness',
-            'stone.stoneType.finishes' => fn ($query) => $query->where('is_advisory', false),
-            'stone.stoneType.edgeProfiles' => fn ($query) => $query->where('is_advisory', false),
-            'stone.stoneType.applications',
-            'stone.stoneType.careTips',
+            'stone.stoneType.finishes' => fn ($query) => $query->where('is_advisory', false)->where('is_active', true)->whereNull('archived_at'),
+            'stone.stoneType.edgeProfiles' => fn ($query) => $query->where('is_advisory', false)->where('is_active', true)->whereNull('archived_at'),
+            'stone.stoneType.applications' => fn ($query) => $query->whereNull('archived_at'),
+            'stone.stoneType.careTips' => fn ($query) => $query->whereNull('archived_at'),
             'finishedProjects' => fn ($query) => $query->published()->with(PublicCatalog::PROJECT_CARD),
         ]);
 

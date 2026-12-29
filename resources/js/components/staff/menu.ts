@@ -1,12 +1,15 @@
 import type { InertiaLinkProps } from '@inertiajs/react';
 import {
+    ArrowRightLeft,
     Calendar,
+    CalendarOff,
     CalendarDays,
     ClipboardCheck,
     ClipboardList,
     ChartColumn,
     FileText,
     FolderKanban,
+    Gem,
     HardHat,
     House,
     MapPin,
@@ -14,8 +17,11 @@ import {
     PackageCheck,
     PackageOpen,
     ScrollText,
+    Settings,
+    ShieldCheck,
     Signature,
     Stamp,
+    Tag,
     Target,
     Undo2,
     UserRound,
@@ -25,6 +31,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
+import * as admin from '@/routes/admin';
+import { products as catalogProducts } from '@/routes/admin/catalog';
 import * as draftsman from '@/routes/draftsman';
 import * as installation from '@/routes/installation';
 import * as marketing from '@/routes/marketing';
@@ -335,11 +343,95 @@ const ownerMenu: MenuItem[] = [
     profileItem,
 ];
 
+/** The Administrator's own pages, then those they share with the owner. */
+const adminMenu: MenuItem[] = [
+    {
+        title: 'Approvals',
+        href: admin.approvals(),
+        icon: Stamp,
+        pages: [
+            'admin/approvals',
+            'owner/approvals',
+            'records/check',
+            'records/approvals',
+        ],
+        count: 'approvals',
+    },
+    {
+        title: 'Accounts',
+        href: admin.accounts(),
+        icon: Users,
+        pages: ['admin/accounts', 'admin/account'],
+    },
+    {
+        title: 'Roles',
+        href: admin.roles(),
+        icon: ShieldCheck,
+        pages: ['admin/roles'],
+    },
+    {
+        title: 'Leads and staff',
+        href: admin.people(),
+        icon: ArrowRightLeft,
+        pages: ['admin/people'],
+        count: 'links',
+    },
+    {
+        title: 'Catalog',
+        href: catalogProducts(),
+        icon: Gem,
+        pages: [
+            'admin/catalog/brands',
+            'admin/catalog/products',
+            'admin/catalog/list',
+            'admin/catalog/services',
+            'admin/catalog/projects',
+            'admin/catalog/checks',
+        ],
+        count: 'checks',
+    },
+    {
+        title: 'Price list',
+        href: admin.prices(),
+        icon: Tag,
+        pages: ['admin/prices'],
+    },
+    {
+        title: 'Holidays',
+        href: admin.holidays(),
+        icon: CalendarOff,
+        pages: ['admin/holidays'],
+    },
+    {
+        title: 'Settings',
+        href: admin.settings(),
+        icon: Settings,
+        pages: ['admin/settings', 'admin/legal'],
+    },
+    {
+        title: 'Inquiries',
+        href: owner.inquiries(),
+        icon: FileText,
+        pages: ['owner/inquiries', 'owner/inquiry'],
+    },
+    {
+        title: 'Audit log',
+        href: owner.auditLog(),
+        icon: ScrollText,
+        pages: ['owner/audit-log'],
+    },
+    calendarItem,
+    inboxItem,
+    profileItem,
+];
+
 /** The menu of a person. The owner's backup also gets the approvals, while they are one. */
 export function menuFor(staff: StaffShared | null): MenuItem[] {
     const menu = menuOf(staff?.role);
 
-    return staff?.approves && !menu.includes(approvalsItem)
+    return staff?.approves &&
+        menu !== adminMenu &&
+        !menu.includes(approvalsItem)
         ? [approvalsItem, ...menu]
         : menu;
 }
@@ -353,6 +445,8 @@ function menuOf(role: string | null | undefined): MenuItem[] {
             return salesMenu;
         case 'Owner':
             return ownerMenu;
+        case 'Administrator':
+            return adminMenu;
         case 'Accounting':
             return accountingMenu;
         case 'Records Coordinator':

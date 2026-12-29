@@ -27,7 +27,7 @@ beforeEach(function () {
     $this->inquiry = qualifiedFor($this->paolo);
     $this->quotations = app(QuotationService::class);
     $this->answer = fn (Quotation $quotation, array $data) => $this->post(route('owner.approvals.decide', $quotation), ['version' => $quotation->refresh()->submitted_at->getTimestamp(), ...$data]);
-    // The Administrator names the backup. Their pages are not built yet.
+    // The Administrator names the backup, on their Approvals page.
     $this->nameBackup = fn ($person, int $from = 0, int $to = 3) => app(ApprovalBackups::class)
         ->name($this->rafael, $person, LocalTime::now()->addDays($from), LocalTime::now()->addDays($to));
 });
@@ -130,7 +130,7 @@ test('nobody else opens the approvals', function (Role $role) {
 
     $this->actingAs(staff($role))->get(route('owner.approvals'))->assertForbidden();
     ($this->answer)($quotation, ['decision' => 'approved'])->assertForbidden();
-    $this->post(route('owner.backup.store'), [])->assertForbidden();
+    $this->post(route('admin.backup.store'), [])->assertForbidden();
 })->with([Role::Marketing, Role::Sales, Role::Draftsman]);
 
 test('a backup approves for the Owner on the days they were named for', function () {
@@ -209,12 +209,30 @@ test('naming another backup takes the place of the first, and ending one stops i
 });
 
 test('only the Administrator names or ends a backup, never the Owner', function () {
-    $this->actingAs($this->rafael)->post(route('owner.backup.store'), [
+    $this->actingAs($this->rafael)->post(route('admin.backup.store'), [
+        'owner_id' => $this->rafael->id,
         'backup_id' => $this->paolo->id,
         'from' => LocalTime::now()->format('Y-m-d'),
         'to' => LocalTime::now()->addDays(3)->format('Y-m-d'),
     ])->assertForbidden();
-    $this->delete(route('owner.backup.destroy'))->assertForbidden();
+    $this->delete(route('admin.backup.destroy', $this->rafael))->assertForbidden();
 
     expect(ApprovalBackup::query()->exists())->toBeFalse();
+
+    $admin = staff(Role::Administrator, 'Andrea Villanueva');
+    $this->actingAs($admin)->post(route('admin.backup.store'), [
+        'owner_id' => $this->rafael->id,
+        'backup_id' => $this->paolo->id,
+        'from' => LocalTime::now()->format('Y-m-d'),
+        'to' => LocalTime::now()->addDays(3)->format('Y-m-d'),
+    ])->assertRedirect();
+
+    $named = ApprovalBackup::query()->sole();
+    expect($named->owner_id)->toBe($this->rafael->id)
+        ->and($named->backup_id)->toBe($this->paolo->id)
+        // Logged as the Administrator's doing, not the owner's.
+        ->and(AuditLog::query()->where('event', 'backup.named')->sole()->user_id)->toBe($admin->id);
+
+    $this->delete(route('admin.backup.destroy', $this->rafael))->assertRedirect();
+    $this->actingAs($this->paolo)->get(route('owner.approvals'))->assertForbidden();
 });

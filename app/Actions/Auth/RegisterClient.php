@@ -9,6 +9,7 @@ use App\Models\LegalDocument;
 use App\Models\TermsAcceptance;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ClientLinks;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class RegisterClient
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly ClientLinks $links) {}
 
     /**
      * @param  string  $source  How they signed up, such as TermsAcceptance::SOURCE_REGISTRATION.
@@ -71,6 +72,9 @@ class RegisterClient
                 'ip_address' => $ipAddress,
                 'changed_at' => $now,
             ]);
+
+            // A client Marketing already recorded is linked by the Administrator.
+            $this->links->noticeAccount($user);
 
             return $user;
         });

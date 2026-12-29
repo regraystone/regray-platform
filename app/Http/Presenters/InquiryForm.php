@@ -39,12 +39,14 @@ class InquiryForm
     {
         $used = $inquiry?->projects->flatMap(fn (InquiryProject $project) => $project->items->pluck('product_id'))->all() ?? [];
         $today = LocalTime::now();
-        $advisory = fn (string $model) => $model::query()->where('is_active', true)->where('is_advisory', true)->orderBy('sort_order')->pluck('id')->all();
+        $advisory = fn (string $model) => $model::query()->where('is_active', true)->whereNull('archived_at')->where('is_advisory', true)->orderBy('sort_order')->pluck('id')->all();
 
         return [
             'propertyTypes' => array_map(fn (PropertyType $case): array => ['value' => $case->value, 'label' => $case->label()], PropertyType::cases()),
             'deliveryMethods' => array_map(fn (DeliveryMethod $case): array => ['value' => $case->value, 'label' => $case->label()], DeliveryMethod::cases()),
-            'services' => Service::query()->where('is_active', true)->with(['serviceType', 'questions', 'features', 'stoneTypes'])->orderBy('service_type_id')->orderBy('sort_order')->get()
+            'services' => Service::query()->where('is_active', true)->whereNull('archived_at')
+                ->whereHas('serviceType', fn (Builder $type) => $type->where('is_active', true)->whereNull('archived_at'))
+                ->with(['serviceType', 'questions', 'features', 'stoneTypes'])->orderBy('service_type_id')->orderBy('sort_order')->get()
                 ->map(fn (Service $service): array => [
                     'id' => $service->id,
                     'name' => $service->name,
@@ -67,7 +69,7 @@ class InquiryForm
                         'required' => (bool) $question->getRelationValue('pivot')->is_required,
                     ]),
                 ]),
-            'questions' => DetailField::query()->with(['options.choice.services', 'suggestions'])->orderBy('sort_order')->get()->map(fn (DetailField $question): array => [
+            'questions' => DetailField::query()->whereNull('archived_at')->with(['options.choice.services', 'suggestions'])->orderBy('sort_order')->get()->map(fn (DetailField $question): array => [
                 'id' => $question->id,
                 'slug' => $question->slug,
                 'name' => $question->name,
@@ -76,7 +78,7 @@ class InquiryForm
                 'allows_custom' => $question->allows_custom,
                 'custom_label' => $question->custom_label,
                 'custom_hint' => $question->custom_hint,
-                'options' => $question->options->filter(fn (DetailFieldOption $option): bool => $option->choice->is_active)->map(fn (DetailFieldOption $option): array => [
+                'options' => $question->options->filter(fn (DetailFieldOption $option): bool => $option->choice->is_active && $option->choice->archived_at === null)->map(fn (DetailFieldOption $option): array => [
                     'id' => $option->id,
                     'name' => $option->choice->name,
                     'description' => $option->choice->description,
@@ -109,7 +111,7 @@ class InquiryForm
                 'finish_ids' => [...$type->finishes->where('is_active', true)->modelKeys(), ...$advisory(Finish::class)],
                 'edge_ids' => [...$type->edgeProfiles->where('is_active', true)->modelKeys(), ...$advisory(EdgeProfile::class)],
             ]),
-            'brands' => Brand::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
+            'brands' => Brand::query()->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'finishes' => Finish::query()->orderBy('sort_order')->get(['id', 'name', 'description']),
             'edges' => EdgeProfile::query()->orderBy('sort_order')->get(['id', 'name', 'description']),
             'today' => $today->format('Y-m-d'),

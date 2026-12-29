@@ -3,7 +3,6 @@
 use App\Enums\Permission;
 use App\Http\Controllers\Owner\ApprovalController;
 use App\Http\Controllers\Owner\AuditLogController;
-use App\Http\Controllers\Owner\BackupController;
 use App\Http\Controllers\Owner\InquiryController;
 use App\Http\Controllers\Owner\RefundController;
 use App\Http\Controllers\Owner\ReportController;
@@ -23,11 +22,6 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
             Route::post('approvals/{quotation}', [ApprovalController::class, 'decide'])->name('approvals.decide');
             Route::get('approvals/refunds/{refund}', [RefundController::class, 'show'])->name('refunds.show');
             Route::post('approvals/refunds/{refund}', [RefundController::class, 'decide'])->name('refunds.decide');
-        });
-
-        Route::middleware('can:'.Permission::ApprovalsNameBackup->value)->group(function () {
-            Route::post('backup', [BackupController::class, 'store'])->name('backup.store');
-            Route::delete('backup', [BackupController::class, 'destroy'])->name('backup.destroy');
         });
 
         Route::middleware('can:'.Permission::InquiriesViewAll->value)->group(function () {

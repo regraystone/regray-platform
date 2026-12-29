@@ -33,7 +33,7 @@ final class PaymentDetails
     /** @return list<string> */
     public static function file(): array
     {
-        return PrivateFiles::RULES;
+        return PrivateFiles::rules();
     }
 
     /** @return array<string, string> */

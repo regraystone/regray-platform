@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\File;
 use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\URL;
 use RuntimeException;
@@ -15,13 +16,34 @@ class PrivateFiles
 
     public const int LINK_MINUTES = 5;
 
-    /** What may be uploaded: drawings, photos and documents, up to 10 MB each. */
-    public const array RULES = ['file', 'mimes:pdf,png,jpg,jpeg', 'max:10240'];
+    /**
+     * What may be uploaded: drawings, photos and documents, each up to the
+     * largest size in the Administrator's settings.
+     *
+     * @return list<string>
+     */
+    public static function rules(): array
+    {
+        return ['file', 'mimes:pdf,png,jpg,jpeg', 'max:'.self::largestKilobytes()];
+    }
 
-    public const int MAX_FILES = 10;
+    /** The largest file, for a "max:" rule. */
+    public static function largestKilobytes(): int
+    {
+        return app(Settings::class)->int('files.largest_mb') * 1024;
+    }
 
-    /** For one chat message: 50 MB. */
-    public const int MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+    /** How many files a project, or one chat message, can have. */
+    public static function maxFiles(): int
+    {
+        return app(Settings::class)->int('files.per_project');
+    }
+
+    /** What one chat message can hold in all. */
+    public static function maxTotalBytes(): int
+    {
+        return app(Settings::class)->int('files.message_mb') * 1024 * 1024;
+    }
 
     public function store(UploadedFile $upload, string $folder, ?User $by): File
     {

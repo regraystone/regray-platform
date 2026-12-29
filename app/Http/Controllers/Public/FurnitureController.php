@@ -17,7 +17,7 @@ class FurnitureController extends Controller
 {
     public function __invoke(Product $product): Response
     {
-        abort_unless($product->is_active && $product->type === ProductType::Furniture, 404);
+        abort_unless($product->is_active && ! $product->needs_check && $product->archived_at === null && $product->type === ProductType::Furniture, 404);
 
         $product->load('brand', 'images.file', 'specs', 'furniture.furnitureType');
 

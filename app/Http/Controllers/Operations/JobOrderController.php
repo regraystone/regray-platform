@@ -40,7 +40,7 @@ class JobOrderController extends Controller
             'submit' => ['required', 'boolean'],
             'notes' => ['array'],
             'notes.*' => ['nullable', 'string', 'max:1000'],
-            'file' => ['nullable', ...PrivateFiles::RULES],
+            'file' => ['nullable', ...PrivateFiles::rules()],
         ], [
             'notes.*.max' => 'Keep each note under 1,000 characters.',
         ]);

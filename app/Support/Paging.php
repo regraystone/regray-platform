@@ -30,17 +30,18 @@ final class Paging
     }
 
     /**
-     * The same for a list that is already loaded.
+     * The same for a list that is already loaded. `$name` is its page in the
+     * address, when a page has two lists.
      *
      * @template TRow
      *
      * @param  Collection<int, TRow>  $rows
      * @return LengthAwarePaginator<int, TRow>
      */
-    public static function slice(Collection $rows): LengthAwarePaginator
+    public static function slice(Collection $rows, string $name = 'page'): LengthAwarePaginator
     {
         $last = max(1, (int) ceil($rows->count() / self::SIZE));
-        $page = min(Paginator::resolveCurrentPage(), $last);
+        $page = min(Paginator::resolveCurrentPage($name), $last);
 
         return new LengthAwarePaginator($rows->forPage($page, self::SIZE)->values(), $rows->count(), self::SIZE, $page);
     }

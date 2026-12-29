@@ -31,8 +31,8 @@ class MessageRequest extends FormRequest
     {
         return [
             'body' => ['nullable', 'required_without:files', 'string', 'max:5000'],
-            'files' => ['array', 'max:'.PrivateFiles::MAX_FILES],
-            'files.*' => PrivateFiles::RULES,
+            'files' => ['array', 'max:'.PrivateFiles::maxFiles()],
+            'files.*' => PrivateFiles::rules(),
             'reply_to_id' => ['nullable', 'integer', Rule::exists('messages', 'id')
                 ->where('conversation_id', $this->conversation()->id)
                 ->where('type', Message::TEXT)
@@ -46,8 +46,8 @@ class MessageRequest extends FormRequest
         return [function (Validator $validator): void {
             $bytes = array_sum(array_map(fn (UploadedFile $file): int => (int) $file->getSize(), array_filter((array) $this->file('files'))));
 
-            if ($bytes > PrivateFiles::MAX_TOTAL_BYTES) {
-                $validator->errors()->add('files', 'One message can hold up to 50 MB of files. Send some of them in another message.');
+            if ($bytes > PrivateFiles::maxTotalBytes()) {
+                $validator->errors()->add('files', 'One message can hold up to '.(PrivateFiles::maxTotalBytes() / 1024 / 1024).' MB of files. Send some of them in another message.');
             }
         }];
     }

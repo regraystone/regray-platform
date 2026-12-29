@@ -99,10 +99,10 @@ class ProjectController extends Controller
         abort_unless($project->inquiry_id === $inquiry->id, 404);
 
         $request->validate([
-            'photos' => ['array', 'max:'.PrivateFiles::MAX_FILES],
-            'photos.*' => ['file', 'mimes:png,jpg,jpeg', 'max:10240'],
+            'photos' => ['array', 'max:'.PrivateFiles::maxFiles()],
+            'photos.*' => ['file', 'mimes:png,jpg,jpeg', 'max:'.PrivateFiles::largestKilobytes()],
         ], [
-            'photos.max' => 'Add up to '.PrivateFiles::MAX_FILES.' photos.',
+            'photos.max' => 'Add up to '.PrivateFiles::maxFiles().' photos.',
             'photos.*.mimes' => 'Add JPG or PNG photos.',
             'photos.*.max' => 'Each photo can be up to 10 MB.',
         ]);

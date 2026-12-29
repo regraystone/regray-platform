@@ -36,7 +36,8 @@ class VisitCalendar
      */
     public function between(User $user, CarbonImmutable $from, CarbonImmutable $to, array $shown, array $filters = []): array
     {
-        $marketing = $user->can(Permission::LeadsClaim->value);
+        // The Administrator sees every visit, as the owner does, and opens each inquiry.
+        $marketing = $user->can(Permission::LeadsClaim->value) && ! $user->isAdministrator();
 
         $showroom = ShowroomBooking::query()
             ->unless($user->can(Permission::InquiriesViewAll->value), fn (Builder $query) => $marketing
@@ -61,7 +62,7 @@ class VisitCalendar
                 'with' => $visit->sales?->name,
                 'url' => match (true) {
                     $marketing => route('marketing.visits', ['visit' => $visit->id], absolute: false),
-                    $user->can(Permission::BookingsConfirm->value) => route('sales.visits', ['visit' => $visit->id, ...$shown], absolute: false),
+                    $user->can(Permission::BookingsConfirm->value) && ! $user->isAdministrator() => route('sales.visits', ['visit' => $visit->id, ...$shown], absolute: false),
                     // A client who only booked a visit has no inquiry to open.
                     default => $visit->inquiry() === null ? null : $this->links->inquiryUrl($user, $visit->inquiry()),
                 },
@@ -306,7 +307,7 @@ class VisitCalendar
     /** @param  array<string, string>  $shown */
     private function siteUrl(User $user, SiteVisit $visit, array $shown): ?string
     {
-        return $user->can(Permission::SiteVisitsManage->value)
+        return $user->can(Permission::SiteVisitsManage->value) && ! $user->isAdministrator()
             ? route('sales.visits', ['site' => $visit->id, ...$shown], absolute: false)
             : $this->links->inquiryUrl($user, $visit->inquiry);
     }

@@ -43,8 +43,8 @@ class UpdateInquiryRequest extends InquiryDetailsRequest
             foreach ((array) $this->input('projects') as $index => $project) {
                 $files = count($project['kept_files'] ?? []) + count((array) $this->file("projects.{$index}.files"));
 
-                if ($files > PrivateFiles::MAX_FILES) {
-                    $validator->errors()->add("projects.{$index}.files", 'A project can have up to '.PrivateFiles::MAX_FILES.' files.');
+                if ($files > PrivateFiles::maxFiles()) {
+                    $validator->errors()->add("projects.{$index}.files", 'A project can have up to '.PrivateFiles::maxFiles().' files.');
                 }
             }
         }];

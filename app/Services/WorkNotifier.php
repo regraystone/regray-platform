@@ -728,6 +728,7 @@ class WorkNotifier
     public function inquiryUrl(User $user, Inquiry $inquiry): ?string
     {
         return match (true) {
+            $user->isAdministrator() => route('owner.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::LeadsClaim->value) => route('marketing.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::QuotationsSubmit->value) => route('sales.inquiries.show', $inquiry, absolute: false),
             $user->can(Permission::InquiriesViewAll->value) => route('owner.inquiries.show', $inquiry, absolute: false),
@@ -767,7 +768,7 @@ class WorkNotifier
 
     public function calendarUrl(User $user, SiteVisit $visit): string
     {
-        return $user->can(Permission::SiteVisitsManage->value)
+        return $user->can(Permission::SiteVisitsManage->value) && ! $user->isAdministrator()
             ? route('sales.visits', ['site' => $visit->id], absolute: false)
             : route('staff.calendar', ['day' => LocalTime::from($visit->starts_at)->format('Y-m-d')], absolute: false);
     }

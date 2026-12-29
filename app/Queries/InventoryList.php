@@ -120,7 +120,7 @@ class InventoryList
      */
     public function choices(): array
     {
-        $types = StoneType::query()->with('finishes')->where('is_active', true)->orderBy('sort_order')->get();
+        $types = StoneType::query()->with('finishes')->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->get();
         $finishes = $types->mapWithKeys(fn (StoneType $type): array => [$type->id => self::finishes($type)])->all();
         $pieces = StockItem::query()->whereNotNull('label');
         $labels = (clone $pieces)->toBase()->selectRaw('product_id, lower(label) as label')->get()->groupBy('product_id');
@@ -137,7 +137,7 @@ class InventoryList
             ])->all(),
             'stone_types' => $types->map(fn (StoneType $type): array => ['value' => (string) $type->id, 'label' => $type->name, 'finishes' => $finishes[$type->id]])->all(),
             'brands' => self::options(Brand::query()->shown()->get()),
-            'furniture_types' => self::options(FurnitureType::query()->orderBy('sort_order')->get()),
+            'furniture_types' => self::options(FurnitureType::query()->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->get()),
             // shortcut: every order that reached the materials is listed, search on the server when there are hundreds.
             'returned_from' => $this->work->reached()->with('client')->latest('id')->get()
                 ->map(fn (Inquiry $inquiry): array => ['value' => (string) $inquiry->id, 'label' => "{$inquiry->reference}, {$inquiry->client->full_name}"])->all(),
@@ -162,7 +162,7 @@ class InventoryList
      */
     public static function stones(): Builder
     {
-        return Product::query()->where('type', ProductType::Stone)->where(fn (Builder $any) => $any->where('is_active', true)->orWhere('needs_check', true));
+        return Product::query()->where('type', ProductType::Stone)->whereNull('archived_at')->where(fn (Builder $any) => $any->where('is_active', true)->orWhere('needs_check', true));
     }
 
     /**

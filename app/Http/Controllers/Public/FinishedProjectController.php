@@ -13,7 +13,7 @@ class FinishedProjectController extends Controller
 {
     public function __invoke(FinishedProject $finishedProject): Response
     {
-        abort_unless($finishedProject->published_at?->isPast(), 404);
+        abort_unless($finishedProject->published_at?->isPast() && $finishedProject->archived_at === null, 404);
 
         return Inertia::render('public/projects/show', [
             'project' => self::details($finishedProject),

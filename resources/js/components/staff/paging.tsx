@@ -17,8 +17,19 @@ function numbers(page: number, last: number): (number | null)[] {
     );
 }
 
-/** "Showing 11 to 20 of 34", and buttons for the pages. `list` is the id of the list it turns. */
-export function Paging({ paging, list }: { paging: PagingData; list: string }) {
+/**
+ * "Showing 11 to 20 of 34", and buttons for the pages. `list` is the id of
+ * the list it turns, and `param` its page in the address, when a page has two.
+ */
+export function Paging({
+    paging,
+    list,
+    param = 'page',
+}: {
+    paging: PagingData;
+    list: string;
+    param?: string;
+}) {
     const { url } = usePage();
     const { page, last, from, to, total } = paging;
 
@@ -45,7 +56,7 @@ export function Paging({ paging, list }: { paging: PagingData; list: string }) {
             </button>
         ) : (
             <Link
-                href={withQuery(url, { page: to === 1 ? null : to })}
+                href={withQuery(url, { [param]: to === 1 ? null : to })}
                 aria-label={label}
                 aria-current={isOpen ? 'page' : undefined}
                 preserveState

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Measurement;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A thickness a product is sold in, such as 18 mm.
@@ -20,5 +21,11 @@ class Thickness extends Model
     public function label(): string
     {
         return Measurement::number($this->value).' '.$this->unit;
+    }
+
+    /** @return HasMany<ProductVariant, $this> */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class);
     }
 }

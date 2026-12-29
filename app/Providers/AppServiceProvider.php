@@ -2,15 +2,20 @@
 
 namespace App\Providers;
 
+use App\Enums\Permission;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ClientLinks;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -22,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(Settings::class);
     }
 
     /**
@@ -32,12 +37,29 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureRateLimits();
+        $this->configureAdministrator();
 
         Event::listen(function (Login $event): void {
             if ($event->user instanceof User) {
                 app(AuditLogger::class)->record($event->user, 'account.signed_in', $event->user);
             }
         });
+
+        // A verified email can match a client Marketing recorded without an account.
+        Event::listen(function (Verified $event): void {
+            if ($event->user instanceof User && ! $event->user->isStaff()) {
+                app(ClientLinks::class)->noticeAccount($event->user);
+            }
+        });
+    }
+
+    /**
+     * The Administrator passes every permission check. Policies still run, so
+     * the earlier steps of an inquiry must be done before they act on it.
+     */
+    protected function configureAdministrator(): void
+    {
+        Gate::before(fn (User $user, string $ability): ?bool => Permission::tryFrom($ability) !== null && $user->isAdministrator() ? true : null);
     }
 
     /**
