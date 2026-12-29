@@ -6,14 +6,16 @@ use App\Enums\BookingDecision;
 use App\Enums\BookingStatus;
 use App\Models\ShowroomBooking;
 use App\Models\ShowroomBookingResponse;
+use App\Models\User;
 use App\Support\LocalTime;
 
-/** Showroom visits as the Marketing pages show them. Needs lead.client, lead.inquiries.staff.user, sales and responses. */
+/** Showroom visits as the Marketing pages show them. Needs lead.client, lead.owner, lead.inquiries.staff.user, sales and responses. */
 class VisitPresenter
 {
     /** @return array<string, mixed> */
-    public static function row(ShowroomBooking $visit): array
+    public static function row(ShowroomBooking $visit, User $viewer): array
     {
+        $whose = $visit->lead->isOwnedBy($viewer) ? 'Your lead' : "Lead of {$visit->lead->owner?->name}";
         $unclaimed = $visit->lead->owner_id === null;
         $declined = self::declined($visit);
         $inquiry = $visit->inquiry();
@@ -24,9 +26,9 @@ class VisitPresenter
             'client' => $visit->lead->client->full_name,
             'about' => match (true) {
                 $unclaimed => 'New client, booked '.LocalTime::ago($visit->created_at),
-                $inquiry !== null => "Your lead, {$inquiry->reference}",
-                $visit->lead->client->user_id === null => 'Your lead, no account',
-                default => 'Your lead',
+                $inquiry !== null => "{$whose}, {$inquiry->reference}",
+                $visit->lead->client->user_id === null => "{$whose}, no account",
+                default => $whose,
             },
             'day' => LocalTime::day($visit->starts_at),
             'time' => LocalTime::clock($visit->starts_at),
@@ -64,21 +66,21 @@ class VisitPresenter
 
     /**
      * A visit in the tables, with what its view window and its menu show. Also
-     * needs lead.owner, lead.client with its contacts, user and teamChat, and
-     * bookedBy.
+     * needs lead.client with its contacts, user, teamChat and inquiries.conversation,
+     * and bookedBy.
      *
      * @return array<string, mixed>
      */
-    public static function listed(ShowroomBooking $visit): array
+    public static function listed(ShowroomBooking $visit, User $viewer): array
     {
         $client = $visit->lead->client;
         $local = LocalTime::from($visit->starts_at);
 
         return [
-            ...self::row($visit),
+            ...self::row($visit, $viewer),
             ...LeadPresenter::contact($client),
             'client_id' => $client->id,
-            'chat_id' => $client->teamChat?->id,
+            'chat_id' => LeadPresenter::chat($visit->lead, $viewer),
             'date' => $local->format('Y-m-d'),
             'starts' => $local->format('H:i'),
             'full_day' => $local->format('l, M j, Y'),
@@ -102,13 +104,13 @@ class VisitPresenter
      *
      * @return array<string, mixed>
      */
-    public static function selected(ShowroomBooking $visit): array
+    public static function selected(ShowroomBooking $visit, User $viewer): array
     {
         $declined = self::declined($visit);
         $local = LocalTime::from($visit->starts_at);
 
         return [
-            ...self::row($visit),
+            ...self::row($visit, $viewer),
             'title' => LocalTime::day($visit->starts_at).' at '.LocalTime::clock($visit->starts_at),
             'notes' => $visit->notes,
             'sales_id' => $visit->sales_id,

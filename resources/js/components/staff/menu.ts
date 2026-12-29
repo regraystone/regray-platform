@@ -1,8 +1,7 @@
 import type { InertiaLinkProps } from '@inertiajs/react';
 import {
-    ArrowRightLeft,
+    Activity,
     Calendar,
-    CalendarOff,
     CalendarDays,
     ClipboardCheck,
     ClipboardList,
@@ -10,6 +9,9 @@ import {
     FileText,
     FolderKanban,
     Gem,
+    Gift,
+    List,
+    Scale,
     HardHat,
     House,
     MapPin,
@@ -17,11 +19,9 @@ import {
     PackageCheck,
     PackageOpen,
     ScrollText,
-    Settings,
     ShieldCheck,
     Signature,
     Stamp,
-    Tag,
     Target,
     Undo2,
     UserRound,
@@ -32,7 +32,14 @@ import type { LucideIcon } from 'lucide-react';
 import { dashboard } from '@/routes';
 import * as accounting from '@/routes/accounting';
 import * as admin from '@/routes/admin';
-import { products as catalogProducts } from '@/routes/admin/catalog';
+import * as loyalty from '@/routes/admin/loyalty';
+import {
+    brands,
+    list,
+    products,
+    projects,
+    services,
+} from '@/routes/admin/catalog';
 import * as client from '@/routes/client';
 import * as draftsman from '@/routes/draftsman';
 import * as installation from '@/routes/installation';
@@ -51,10 +58,12 @@ export type MenuItem = {
     title: string;
     href: NonNullable<InertiaLinkProps['href']>;
     icon: LucideIcon;
-    /** The pages that belong to it, besides its own. */
+    /** The pages that belong to it, besides its own. A catalog list also has its key, as all lists share one page. */
     pages: string[];
     /** Its number in the counts the server shares. */
     count?: string;
+    /** The pages of a group. */
+    items?: Omit<MenuItem, 'icon'>[];
 };
 
 const inboxItem: MenuItem = {
@@ -353,8 +362,22 @@ const ownerMenu: MenuItem[] = [
     profileItem,
 ];
 
-/** The Administrator's own pages, then those they share with the owner. */
+/** A group of pages: it opens and closes, and has the numbers of its pages together. */
+const group = (
+    title: string,
+    icon: LucideIcon,
+    items: Omit<MenuItem, 'icon'>[],
+): MenuItem => ({
+    title,
+    icon,
+    href: items[0].href,
+    pages: items.flatMap((item) => item.pages),
+    items,
+});
+
+/** Each group is one flow, and each page does one job. */
 const adminMenu: MenuItem[] = [
+    { title: 'Home', href: admin.home(), icon: House, pages: ['admin/home'] },
     {
         title: 'Approvals',
         href: admin.approvals(),
@@ -367,71 +390,218 @@ const adminMenu: MenuItem[] = [
         ],
         count: 'approvals',
     },
-    {
-        title: 'Accounts',
-        href: admin.accounts(),
-        icon: Users,
-        pages: ['admin/accounts', 'admin/account'],
-    },
-    {
-        title: 'Roles',
-        href: admin.roles(),
-        icon: ShieldCheck,
-        pages: ['admin/roles'],
-    },
-    {
-        title: 'Leads and staff',
-        href: admin.people(),
-        icon: ArrowRightLeft,
-        pages: ['admin/people'],
-        count: 'links',
-    },
-    {
-        title: 'Catalog',
-        href: catalogProducts(),
-        icon: Gem,
-        pages: [
-            'admin/catalog/brands',
-            'admin/catalog/products',
-            'admin/catalog/list',
-            'admin/catalog/services',
-            'admin/catalog/projects',
-            'admin/catalog/checks',
-        ],
-        count: 'checks',
-    },
-    {
-        title: 'Price list',
-        href: admin.prices(),
-        icon: Tag,
-        pages: ['admin/prices'],
-    },
-    {
-        title: 'Holidays',
-        href: admin.holidays(),
-        icon: CalendarOff,
-        pages: ['admin/holidays'],
-    },
-    {
-        title: 'Settings',
-        href: admin.settings(),
-        icon: Settings,
-        pages: ['admin/settings', 'admin/legal'],
-    },
-    {
-        title: 'Inquiries',
-        href: owner.inquiries(),
-        icon: FileText,
-        pages: ['owner/inquiries', 'owner/inquiry'],
-    },
-    {
-        title: 'Audit log',
-        href: owner.auditLog(),
-        icon: ScrollText,
-        pages: ['owner/audit-log'],
-    },
     calendarItem,
     inboxItem,
+    group('Clients', Users, [
+        {
+            title: 'Client list',
+            href: admin.clients(),
+            pages: ['admin/clients'],
+            count: 'links',
+        },
+        {
+            title: 'Leads',
+            href: marketing.leads(),
+            pages: [
+                'marketing/leads',
+                'marketing/record-client',
+                'marketing/record-inquiry',
+            ],
+        },
+        {
+            title: 'Inquiries',
+            href: owner.inquiries(),
+            pages: ['owner/inquiries', 'owner/inquiry'],
+        },
+    ]),
+    group('Team', ShieldCheck, [
+        {
+            title: 'Accounts',
+            href: admin.accounts(),
+            pages: ['admin/accounts'],
+        },
+        { title: 'Roles', href: admin.roles(), pages: ['admin/roles'] },
+    ]),
+    group('Catalog', Gem, [
+        { title: 'Brands', href: brands(), pages: ['admin/catalog/brands'] },
+        {
+            title: 'Projects',
+            href: projects(),
+            pages: ['admin/catalog/projects'],
+        },
+    ]),
+    group('Specifications', List, [
+        {
+            title: 'Stone types',
+            href: list('stone-types'),
+            pages: ['admin/catalog/list/stone-types'],
+        },
+        {
+            title: 'Sizes',
+            href: list('sizes'),
+            pages: ['admin/catalog/list/sizes'],
+        },
+        {
+            title: 'Thicknesses',
+            href: list('thicknesses'),
+            pages: ['admin/catalog/list/thicknesses'],
+        },
+        {
+            title: 'Finishes',
+            href: list('finishes'),
+            pages: ['admin/catalog/list/finishes'],
+        },
+        {
+            title: 'Edge profiles',
+            href: list('edge-profiles'),
+            pages: ['admin/catalog/list/edge-profiles'],
+        },
+        {
+            title: 'Furniture types',
+            href: list('furniture-types'),
+            pages: ['admin/catalog/list/furniture-types'],
+        },
+        {
+            title: 'Applications',
+            href: list('applications'),
+            pages: ['admin/catalog/list/applications'],
+        },
+        {
+            title: 'Care tips',
+            href: list('care-tips'),
+            pages: ['admin/catalog/list/care-tips'],
+        },
+    ]),
+    group('Inquiry form', FileText, [
+        {
+            title: 'Services',
+            href: services(),
+            pages: ['admin/catalog/services'],
+        },
+        {
+            title: 'Service types',
+            href: list('service-types'),
+            pages: ['admin/catalog/list/service-types'],
+        },
+        {
+            title: 'Questions',
+            href: list('questions'),
+            pages: ['admin/catalog/list/questions'],
+        },
+        {
+            title: 'Choices',
+            href: list('choices'),
+            pages: ['admin/catalog/list/choices'],
+        },
+    ]),
+    group('Loyalty', Gift, [
+        {
+            title: 'Client points',
+            href: loyalty.points(),
+            pages: ['admin/loyalty/points'],
+        },
+        {
+            title: 'Points history',
+            href: loyalty.history(),
+            pages: ['admin/loyalty/history'],
+        },
+        {
+            title: 'Tiers',
+            href: loyalty.tiers(),
+            pages: ['admin/loyalty/tiers'],
+        },
+        {
+            title: 'Benefits',
+            href: loyalty.benefits(),
+            pages: ['admin/loyalty/benefits'],
+        },
+        {
+            title: 'Points rules',
+            href: loyalty.rules(),
+            pages: ['admin/loyalty/rules'],
+        },
+    ]),
+    group('Rules', Scale, [
+        {
+            title: 'Holidays',
+            href: admin.holidays(),
+            pages: ['admin/holidays'],
+        },
+        {
+            title: 'Quotation terms',
+            href: admin.terms(),
+            pages: ['admin/terms'],
+        },
+        { title: 'Legal pages', href: admin.legal(), pages: ['admin/legal'] },
+        { title: 'File limits', href: admin.limits(), pages: ['admin/limits'] },
+    ]),
+    group('Monitoring', Activity, [
+        { title: 'Reports', href: owner.reports(), pages: ['owner/reports'] },
+        {
+            title: 'Audit log',
+            href: owner.auditLog(),
+            pages: ['owner/audit-log'],
+        },
+        { title: 'Sign-ins', href: admin.signIns(), pages: ['admin/sign-ins'] },
+        {
+            title: 'Failed tasks',
+            href: admin.failed(),
+            pages: ['admin/failed'],
+            count: 'failed',
+        },
+        {
+            title: 'System health',
+            href: admin.health(),
+            pages: ['admin/health'],
+        },
+    ]),
+    group('Team pages', FolderKanban, [
+        {
+            title: 'Showroom visits',
+            href: marketing.visits(),
+            pages: ['marketing/visits', 'marketing/book-visit'],
+        },
+        {
+            title: 'Payments',
+            href: accounting.payments(),
+            pages: ['accounting/payments'],
+        },
+        {
+            title: 'Refunds',
+            href: accounting.refunds(),
+            pages: ['accounting/refunds'],
+        },
+        {
+            title: 'Job orders',
+            href: operations.jobOrders(),
+            pages: ['operations/job-order'],
+        },
+        {
+            title: 'Assignments',
+            href: installation.assignments(),
+            pages: ['installation/assignments'],
+        },
+        {
+            title: 'Installers',
+            href: installation.installers(),
+            pages: ['installation/installers', 'installation/installer'],
+        },
+        {
+            title: 'Material release',
+            href: supply.releases(),
+            pages: ['supply/release'],
+        },
+        {
+            title: 'Inventory',
+            href: products(),
+            pages: ['admin/catalog/products'],
+        },
+        {
+            title: 'Project progress',
+            href: project.projects(),
+            pages: ['project/projects'],
+        },
+    ]),
     profileItem,
 ];
 

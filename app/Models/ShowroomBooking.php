@@ -81,7 +81,7 @@ class ShowroomBooking extends Model
     }
 
     /**
-     * The visits a Marketing user may see: those of unclaimed leads and of their own.
+     * The visits a Marketing user may see: those of unclaimed leads and of the leads they work on.
      *
      * @param  Builder<self>  $query
      */
@@ -89,6 +89,6 @@ class ShowroomBooking extends Model
     {
         $query->whereHas('lead', fn (Builder $lead) => $lead
             ->whereNull('owner_id')
-            ->orWhere('owner_id', $user->id));
+            ->orWhere(fn (Builder $mine) => $mine->handledBy($user)));
     }
 }

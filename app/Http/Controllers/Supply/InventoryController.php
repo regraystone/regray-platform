@@ -64,6 +64,8 @@ class InventoryController extends Controller
         ], [
             'product_id.required_without' => 'Choose the material, or enter a new one.',
             'quantity.required' => 'Enter how much came in.',
+            'quantity.*' => 'Enter an amount above 0, with 2 decimals at most.',
+            'low_stock_level.*' => 'Enter a whole number, 0 or more.',
         ]);
         $by = $request->user();
 
@@ -85,7 +87,7 @@ class InventoryController extends Controller
         $data = $request->validate([
             'counted' => ['required', 'numeric', 'min:0', 'max:999999'],
             'reason' => ['required', 'string', 'max:500'],
-        ], ['counted.required' => 'Enter what you counted.', 'reason.required' => 'Say why it is different.']);
+        ], ['counted.required' => 'Enter what you counted.', 'counted.*' => 'Enter a number, 0 or more.', 'reason.required' => 'Say why it is different.']);
 
         $stock->count($stockItem, $request->user(), (float) $data['counted'], trim($data['reason']));
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Count saved.']);
@@ -98,7 +100,7 @@ class InventoryController extends Controller
         $data = $request->validate([
             'quantity' => [$stockItem->isPiece() ? 'nullable' : 'required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999'],
             'reason' => ['required', 'string', 'max:500'],
-        ], ['quantity.required' => 'Enter how much is damaged.', 'reason.required' => 'Say what happened.']);
+        ], ['quantity.required' => 'Enter how much is damaged.', 'quantity.*' => 'Enter an amount above 0, with 2 decimals at most.', 'reason.required' => 'Say what happened.']);
 
         $stock->damage($stockItem, $request->user(), (float) ($data['quantity'] ?? 1), trim($data['reason']));
         Inertia::flash('toast', ['type' => 'success', 'message' => $stockItem->title().' marked damaged.']);
@@ -110,7 +112,7 @@ class InventoryController extends Controller
     public function supply(Request $request, Product $product, StockService $stock): RedirectResponse
     {
         abort_unless($product->type === ProductType::Supply, 404);
-        $data = $request->validate(['low_stock_level' => ['nullable', 'integer', 'min:0', 'max:99999']]);
+        $data = $request->validate(['low_stock_level' => ['nullable', 'integer', 'min:0', 'max:99999']], ['low_stock_level.*' => 'Enter a whole number, 0 or more.']);
 
         $stock->setLowStock($product, $request->user(), isset($data['low_stock_level']) ? (int) $data['low_stock_level'] : null);
         Inertia::flash('toast', ['type' => 'success', 'message' => "Low-stock level of {$product->name} saved."]);

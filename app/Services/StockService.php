@@ -270,8 +270,8 @@ class StockService
                 throw new ActionBlocked('Nothing changed.');
             }
 
-            // The first piece of a new stone gave the stone its picture.
-            if ($hasNewPhotos && $stone->product->needs_check && StockItem::query()->where('product_id', $stone->product_id)->min('id') === $stone->id) {
+            // A stone with no picture yet gets its first from its pieces.
+            if ($hasNewPhotos && $stone->product->images()->doesntExist()) {
                 $this->photos->publish($stone->product, $stone, onlyMain: true);
             }
 
@@ -301,7 +301,13 @@ class StockService
                 $quantity = 1;
             }
 
-            if ($quantity <= 0 || $quantity - $available - $holds->sum('reserved') > 0.001) {
+            $here = $available + $holds->sum('reserved');
+
+            if ($quantity <= 0 || $quantity - $here > 0.001) {
+                if ($here > 0) {
+                    throw ValidationException::withMessages(['quantity' => "Only {$this->amount($item, $here)} in stock. Enter that much or less."]);
+                }
+
                 throw new ActionBlocked('Only stock that is in the inventory can be marked damaged here. Released stock is marked on its order.');
             }
 

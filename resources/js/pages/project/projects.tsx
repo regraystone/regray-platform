@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import {
     decisionBox,
     decisionGrid,
+    decisionSide,
     NextInLine,
     NextWaiting,
     Rows,
@@ -71,6 +72,14 @@ export default function Projects({
         });
     }, [reference, url]);
 
+    // The two lists stay in view together, and share the height.
+    const shared = cn(
+        'xl:static',
+        waiting.length > 0 &&
+            with_client.length > 0 &&
+            'xl:[--room:calc((100dvh-20.5rem)/2)]',
+    );
+
     return (
         <>
             <Head title={reference ? `Project ${reference}` : 'Projects'} />
@@ -102,9 +111,13 @@ export default function Projects({
 
             {order && inquiry_url ? (
                 <div className={decisionGrid}>
-                    <div className="hidden min-w-0 lg:col-span-2 lg:flex lg:flex-col lg:gap-6 xl:col-span-1">
+                    <div className="hidden min-w-0 lg:col-span-2 lg:flex lg:flex-col lg:gap-6 xl:sticky xl:top-22 xl:col-span-1">
                         {waiting.length > 0 && (
-                            <WaitingQueue items={waiting} url={url} />
+                            <WaitingQueue
+                                items={waiting}
+                                url={url}
+                                className={shared}
+                            />
                         )}
                         {with_client.length > 0 && (
                             <WaitingQueue
@@ -112,6 +125,7 @@ export default function Projects({
                                 url={url}
                                 title="With the client"
                                 tone="slate"
+                                className={shared}
                             />
                         )}
                     </div>
@@ -370,7 +384,12 @@ function Order({
                 </div>
             </div>
 
-            <div className="flex min-w-0 flex-col gap-5 max-lg:contents">
+            <div
+                className={cn(
+                    decisionSide,
+                    'flex min-w-0 flex-col gap-5 max-lg:contents lg:-m-px lg:p-px',
+                )}
+            >
                 <NextStep
                     order={order}
                     canChange={canChange}

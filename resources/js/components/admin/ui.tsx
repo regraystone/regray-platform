@@ -128,20 +128,28 @@ export function SearchField({
     label,
     value,
     onChange,
+    narrow = false,
 }: {
     id: string;
     label: string;
     value: string;
     onChange: (value: string) => void;
+    /** Beside three filters or more. */
+    narrow?: boolean;
 }) {
     return (
-        <span className="relative block min-w-0 flex-1">
+        <span
+            className={cn(
+                'relative block min-w-0 flex-1',
+                narrow ? 'lg:max-w-[320px]' : 'lg:max-w-[400px]',
+            )}
+        >
             <label htmlFor={id} className="sr-only">
                 {label}
             </label>
             <Search
                 aria-hidden={true}
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-quiet"
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
             />
             <input
                 id={id}
@@ -149,7 +157,7 @@ export function SearchField({
                 placeholder={label}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
-                className={cn(inputClass, 'pl-9')}
+                className={cn(inputClass, 'pl-10')}
             />
         </span>
     );

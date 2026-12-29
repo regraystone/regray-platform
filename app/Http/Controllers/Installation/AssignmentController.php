@@ -161,7 +161,7 @@ class AssignmentController extends Controller
             'installers' => $inquiry === null ? [] : InstallationPresenter::choices($inquiry),
             'materials' => $inquiry === null ? [] : Product::query()->where('type', ProductType::Supply)->where('is_active', true)->orderBy('sort_order')->orderBy('name')
                 ->get(['id', 'name'])->map(fn (Product $product): array => ['value' => (string) $product->id, 'label' => $product->name])->all(),
-            'inquiry_url' => $inquiry === null ? null : route('installation.inquiries.show', $inquiry, absolute: false),
+            'inquiry_url' => $inquiry === null ? null : route(request()->user()?->isAdministrator() ? 'owner.inquiries.show' : 'installation.inquiries.show', $inquiry, absolute: false),
         ]);
     }
 }

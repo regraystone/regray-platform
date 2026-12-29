@@ -71,6 +71,7 @@ export type LeadView = {
     has_account: boolean;
     chat_id: number | null;
     owner: string | null;
+    owner_id: number | null;
     claimed_at: string | null;
     lost_reason: string | null;
     inquiries: {

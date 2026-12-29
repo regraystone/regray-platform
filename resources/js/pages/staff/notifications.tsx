@@ -101,7 +101,7 @@ export default function Notifications({
             )}
 
             <nav
-                aria-label="Kinds of notifications"
+                aria-label="Types of notifications"
                 className="-mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:mb-6 lg:gap-1 lg:border-b lg:border-neutral-200 lg:px-0"
             >
                 {tabs.map(([name, label]) => (

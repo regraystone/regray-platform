@@ -170,6 +170,7 @@ class PaymentController extends Controller
         return [
             'reference' => $inquiry->reference,
             'client' => $inquiry->client->full_name,
+            'total' => Money::signed($ledger->total),
             'paid' => Money::signed($ledger->net()),
             'balance' => Money::signed($ledger->balance()),
             'status' => $ledger->isLate() ? ['label' => 'Overdue', 'tone' => 'rose'] : PaymentPresenter::status($ledger),

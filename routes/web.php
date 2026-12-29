@@ -14,6 +14,7 @@ use App\Http\Controllers\Public\FinishedProjectController;
 use App\Http\Controllers\Public\FurnitureController;
 use App\Http\Controllers\Public\HomeController;
 use App\Http\Controllers\Public\LegalPageController;
+use App\Http\Controllers\Public\RewardController;
 use App\Http\Controllers\Public\ShowroomController;
 use App\Http\Controllers\Public\StoneController;
 use App\Http\Middleware\EnsureAccountIsActive;
@@ -40,7 +41,7 @@ Route::get('projects/{finishedProject:slug}', FinishedProjectController::class)-
 
 Route::get('showroom', ShowroomController::class)->name('showroom');
 Route::get('about', AboutController::class)->name('about');
-Route::inertia('rewards', 'public/rewards')->name('rewards');
+Route::get('rewards', RewardController::class)->name('rewards');
 Route::inertia('contact', 'public/contact')->name('contact');
 
 Route::get('terms', LegalPageController::class)->defaults('type', LegalDocumentType::Terms->value)->name('legal.terms');
@@ -99,3 +100,8 @@ require __DIR__.'/draftsman.php';
 require __DIR__.'/client.php';
 require __DIR__.'/admin.php';
 require __DIR__.'/admin-catalog.php';
+require __DIR__.'/admin-day.php';
+require __DIR__.'/admin-clients.php';
+require __DIR__.'/admin-rules.php';
+require __DIR__.'/admin-monitoring.php';
+require __DIR__.'/admin-loyalty.php';

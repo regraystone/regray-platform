@@ -1,4 +1,6 @@
 import { useForm } from '@inertiajs/react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import type { ReactNode } from 'react';
 import {
     Badge,
@@ -9,7 +11,6 @@ import {
     StaffButton,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -48,7 +49,7 @@ export function StatusDialog({
     const close = () => onOpenChange(false);
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <LeaveDialog open={open} onOpenChange={onOpenChange}>
             {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             <DialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
@@ -95,7 +96,7 @@ export function StatusDialog({
                     />
                 )}
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -122,7 +123,7 @@ function StatusForm({
                 event.preventDefault();
                 form.submit(status(reference), {
                     preserveScroll: true,
-                    onSuccess: onClose,
+                    onSuccess: unlessBlocked(onClose),
                 });
             }}
             className="flex flex-col gap-5"

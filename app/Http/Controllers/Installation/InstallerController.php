@@ -56,8 +56,9 @@ class InstallerController extends Controller
     public function update(Request $request, Installer $installer, InstallerService $installers): RedirectResponse
     {
         [$name, $phone] = $this->details($request, $installer);
+        $was = $installer->is_active;
         $installers->update($installer, $request->user(), $name, $phone, $request->boolean('active'));
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$name} saved."]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $name.($was === $request->boolean('active') ? ' saved.' : ($was ? ' deactivated.' : ' reactivated.'))]);
 
         return back(303);
     }

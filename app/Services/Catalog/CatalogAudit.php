@@ -48,9 +48,9 @@ class CatalogAudit
         $this->audit->record($by, 'catalog.updated', $item, $changes);
     }
 
-    public function switched(User $by, Model $item, bool $on): void
+    public function switched(User $by, Model $item, bool $on, string $name): void
     {
-        $this->audit->record($by, 'catalog.switched', $item, ['is_active' => [! $on, $on]]);
+        $this->audit->record($by, 'catalog.switched', $item, ['item' => [null, $name], 'is_active' => [! $on, $on]]);
     }
 
     public function archived(User $by, Model $item, string $name): void
@@ -58,9 +58,9 @@ class CatalogAudit
         $this->audit->record($by, 'catalog.archived', $item, ['name' => [$name, null]]);
     }
 
-    public function checked(User $by, Model $item): void
+    public function restored(User $by, Model $item, string $name): void
     {
-        $this->audit->record($by, 'catalog.checked', $item, ['needs_check' => [true, false]]);
+        $this->audit->record($by, 'catalog.restored', $item, ['name' => [null, $name]]);
     }
 
     private static function same(mixed $old, mixed $new): bool

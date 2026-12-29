@@ -11,6 +11,7 @@ use App\Models\ProjectSupply;
 use App\Models\StockItem;
 use App\Queries\SupplyWork;
 use App\Services\MaterialReleaseService;
+use App\Support\SlabSizes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -161,8 +162,9 @@ class ReleaseController extends Controller
             'waiting' => $rows->map(fn (Inquiry $row): array => SupplyPresenter::card($row))->all(),
             'url' => $inquiry === null ? null : route('supply.releases.show', $inquiry, absolute: false),
             'order' => $inquiry === null ? null : SupplyPresenter::order($inquiry),
+            'slabs' => SlabSizes::choices(),
             'returns' => $returns ? SupplyPresenter::returns($inquiry) : null,
-            'inquiry_url' => $inquiry === null ? null : route('supply.inquiries.show', $inquiry, absolute: false),
+            'inquiry_url' => $inquiry === null ? null : route(request()->user()?->isAdministrator() ? 'owner.inquiries.show' : 'supply.inquiries.show', $inquiry, absolute: false),
         ]);
     }
 }

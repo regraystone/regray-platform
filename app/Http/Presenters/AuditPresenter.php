@@ -43,6 +43,7 @@ class AuditPresenter
         'chat' => 'Chat',
         'account' => 'Account',
         'catalog' => 'Catalog',
+        'loyalty' => 'Loyalty',
     ];
 
     /** The history of each event. Any other event belongs to "Inquiry and lead". */
@@ -75,12 +76,14 @@ class AuditPresenter
         'account' => [
             'account.signed_in', 'account.terms_accepted', 'account.email_switch_changed', 'account.password_changed',
             'account.updated', 'account.deactivated', 'account.reactivated', 'account.deleted',
-            'account.created', 'account.password_reset', 'role.permissions_changed', 'settings.changed', 'legal.published',
+            'account.created', 'account.password_reset', 'role.permissions_changed', 'settings.changed', 'legal.published', 'legal.drafted',
+            'account.signed_out', 'system.task_retried', 'system.task_dismissed', 'system.backup_asked',
         ],
         'catalog' => [
-            'catalog.created', 'catalog.updated', 'catalog.switched', 'catalog.archived', 'catalog.checked',
-            'price.added', 'holiday.added', 'holiday.removed',
+            'catalog.created', 'catalog.updated', 'catalog.switched', 'catalog.archived', 'catalog.restored', 'catalog.checked',
+            'price.added', 'price.removed', 'holiday.added', 'holiday.removed', 'holiday.archived', 'holiday.restored',
         ],
+        'loyalty' => ['points.opened'],
     ];
 
     private const array TONES = [
@@ -95,6 +98,7 @@ class AuditPresenter
         'chat' => 'yellow',
         'account' => 'rose',
         'catalog' => 'slate',
+        'loyalty' => 'amber',
     ];
 
     private const array FIELDS = [
@@ -116,6 +120,12 @@ class AuditPresenter
         'date' => 'Date',
         'version' => 'Version',
         'terms' => 'Quotation terms',
+        'points' => 'Points',
+        'points.value' => 'A point is worth (₱)',
+        'points.minimum' => 'Fewest points used',
+        'lifetime_from' => 'Lifetime purchases from (₱)',
+        'rate' => 'Earns back (%)',
+        'from_tier' => 'From tier',
         'files.per_project' => 'Files for each project',
         'files.largest_mb' => 'Largest file (MB)',
         'files.message_mb' => 'Most in one chat message (MB)',
@@ -188,6 +198,9 @@ class AuditPresenter
         'is_published' => 'Published',
         'needs_check' => 'Waiting to be checked',
         'switched_on' => 'Switched on',
+        'person' => 'Person',
+        'device' => 'Device',
+        'task' => 'Task',
     ];
 
     public static function kind(string $event): string
@@ -227,6 +240,9 @@ class AuditPresenter
         $type = self::value($log->event, 'type', $new['type'] ?? $old['type'] ?? null);
         // An answer the Records Coordinator recorded for a client with no account.
         $given = isset($new['answered_at']) ? 'Given outside the app on '.self::value($log->event, 'answered_at', $new['answered_at']).', with proof' : null;
+
+        // Older entries do not keep the name of what was switched.
+        $item = $new['item'] ?? $new['name'] ?? $old['name'] ?? (self::kind($log->event) === 'catalog' ? $log->subject?->getAttribute('name') : null);
 
         return match ($log->event) {
             'inquiry.created' => ['Inquiry received', null],
@@ -289,7 +305,7 @@ class AuditPresenter
             'stock.received' => ["Stock added: {$log->subject?->getAttribute('name')}", collect([$new['quantity'] ?? null, $new['codes'] ?? null])->filter()->join(', ') ?: null],
             'stock.adjusted' => ["Stock counted: {$old['stock']}", isset($new['counted']) ? "{$old['counted']} to {$new['counted']}" : (isset($new['available']) ? "{$old['available']} to {$new['available']}" : null)],
             'stock.updated' => ["Details of {$old['stock']} changed", collect(['label', 'size', 'finish', 'photo', 'photos'])->filter(fn (string $key): bool => isset($new[$key]))->map(fn (string $key): string => isset($old[$key]) ? "{$old[$key]} to {$new[$key]}" : (str_starts_with($key, 'photo') ? 'New photos' : $new[$key]))->join(', ') ?: null],
-            'stone.created' => ["New stone added: {$new['name']}", 'Off the website until it is checked'],
+            'stone.created' => ["New stone added: {$new['name']}", null],
             'stone.updated', 'furniture.updated' => ["Details of {$log->subject?->getAttribute('name')} changed", $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
             'furniture.archived' => ["{$log->subject?->getAttribute('name')} archived", null],
             'stock.returned' => ["Taken back: {$new['stock']}", "{$new['quantity']} from ".($new['project'] ?? 'the project')],
@@ -331,23 +347,34 @@ class AuditPresenter
             'account.terms_accepted' => ['Agreed to the Terms', null],
             'account.email_switch_changed' => ['Emails turned '.lcfirst((string) self::value($log->event, 'is_on', $new['is_on'] ?? null)), null],
             'account.updated' => ['Account details changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
-            'account.created' => ['Account created', $new['role'] ?? null],
+            'account.created' => ['Account created', self::value($log->event, 'role', $new['role'] ?? null)],
             'account.password_reset' => ['Temporary password given', null],
-            'role.permissions_changed' => ['Role permissions changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field).': '.($value->new_value ?? $value->old_value))->implode('. ') ?: null],
+            'role.permissions_changed' => ['Role permissions changed', $log->values->filter(fn (AuditLogValue $value): bool => filled($value->new_value) || filled($value->old_value))
+                ->map(fn (AuditLogValue $value): string => self::label($value->field).': '.($value->new_value ?: $value->old_value))->implode('. ') ?: null],
             'lead.reassigned' => ['Lead moved to '.($new['owner'] ?? 'another owner'), isset($old['owner']) ? "From {$old['owner']}" : null],
             'inquiry.staff_replaced' => [($new['sales'] ?? $new['draftsman'] ?? 'Someone').' took over as '.(isset($new['sales']) ? 'sales person' : 'draftsman'), isset($old['sales']) || isset($old['draftsman']) ? 'From '.($old['sales'] ?? $old['draftsman']) : null],
             'client.linked' => ['Client record linked to an account', $new['account'] ?? null],
             'client.link_dismissed' => ['Not the same person as a new account', $old['account'] ?? null],
             'settings.changed' => ['Settings changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
+            'points.opened' => ['Opening points entered', isset($new['points']) ? number_format((int) $new['points']).' points' : null],
+            'legal.drafted' => ['Draft of a legal page saved', $new['version'] ?? null],
+            'account.signed_out' => ['Signed out '.($new['person'] ?? 'someone'), $old['device'] ?? null],
+            'system.task_retried' => ['Failed task tried again', $new['task'] ?? null],
+            'system.task_dismissed' => ['Failed task dismissed', $old['task'] ?? null],
+            'system.backup_asked' => ['Backup of the database started', null],
             'legal.published' => ['New version published', $new['version'] ?? null],
             'catalog.created' => ['Added to the catalog', $new['name'] ?? null],
-            'catalog.updated' => ['Catalog item changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
-            'catalog.switched' => [($new['is_active'] ?? null) === '1' ? 'Switched on' : 'Switched off', null],
-            'catalog.archived' => ['Archived', null],
-            'catalog.checked' => ['Checked and shown on the website', null],
+            'catalog.updated' => [$item === null ? 'Catalog item changed' : "{$item} changed", $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
+            'catalog.switched' => [($new['is_active'] ?? null) === '1' ? 'Switched on' : 'Switched off', $item],
+            'catalog.archived' => ['Archived', $item],
+            'catalog.restored' => ['Brought back from the archive', $item],
+            'catalog.checked' => ['Checked and shown on the website', $item],
             'price.added' => ['New price', isset($new['price']) ? "{$new['price']} per {$new['unit']} from {$new['effective_from']}" : null],
+            'price.removed' => ['Price taken off', isset($old['price']) ? "{$old['price']} per {$old['unit']}" : null],
             'holiday.added' => ['Holiday added', $new['name'] ?? null],
             'holiday.removed' => ['Holiday removed', $old['name'] ?? null],
+            'holiday.archived' => ['Holiday archived', $old['name'] ?? null],
+            'holiday.restored' => ['Holiday brought back', $new['name'] ?? null],
             default => [Str::ucfirst(str_replace(['.', '_'], ' ', $log->event)), null],
         };
     }
@@ -404,7 +431,7 @@ class AuditPresenter
             // Only the group chats are open to the Owner, so nothing from another chat shows here.
             ->reject(fn (AuditLogValue $value): bool => $isHidden && in_array($value->field, ['message', 'files'], true))
             ->map(fn (AuditLogValue $value): array => [
-                'label' => self::label($value->field),
+                'label' => $value->field === 'is_active' && self::kind($log->event) === 'catalog' ? 'Switched on' : self::label($value->field),
                 'old' => self::value($log->event, $value->field, $value->old_value),
                 'new' => self::value($log->event, $value->field, $value->new_value),
             ])->all());
@@ -439,6 +466,7 @@ class AuditPresenter
             'method' => PaymentMethod::tryFrom($value)?->label() ?? $value,
             'type' => PaymentRequestType::tryFrom($value)?->label() ?? $value,
             'payment_status' => PaymentStatus::tryFrom($value)?->label() ?? $value,
+            'role' => Role::tryFrom($value)?->label() ?? $value,
             'received' => LocalTime::shortDay(LocalTime::parse($value)),
             'starts_at', 'answered_at' => LocalTime::day(Carbon::parse($value)).', '.LocalTime::clock(Carbon::parse($value)),
             'from', 'to' => LocalTime::shortDay(LocalTime::parse($value)),

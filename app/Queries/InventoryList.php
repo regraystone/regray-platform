@@ -3,6 +3,7 @@
 namespace App\Queries;
 
 use App\Enums\ProductType;
+use App\Http\Presenters\InventoryPresenter;
 use App\Models\AuditLog;
 use App\Models\Brand;
 use App\Models\Finish;
@@ -12,6 +13,7 @@ use App\Models\Product;
 use App\Models\StockItem;
 use App\Models\StoneType;
 use App\Services\StockService;
+use App\Support\SlabSizes;
 use App\Support\StockLevels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -77,6 +79,20 @@ class InventoryList
     }
 
     /**
+     * One row for each of these products, with all its pieces, by product id.
+     *
+     * @param  array<int, int>  $products
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function products(array $products): Collection
+    {
+        $rows = StockItem::query()->whereNull('archived_at')->whereIn('product_id', $products)->groupBy('product_id')
+            ->selectRaw("string_agg(id::text, ',') as pieces")->get();
+
+        return Collection::make($this->pieces($rows))->map(fn (array $row): array => InventoryPresenter::row($row['pieces'], $row['edits']))->keyBy('product_id');
+    }
+
+    /**
      * The pieces of these rows with all they show, in the order of the rows.
      *
      * @param  Collection<int, StockItem>  $rows
@@ -136,6 +152,7 @@ class InventoryList
                 'finishes' => $finishes[$stone->stone?->stone_type_id] ?? [],
             ])->all(),
             'stone_types' => $types->map(fn (StoneType $type): array => ['value' => (string) $type->id, 'label' => $type->name, 'finishes' => $finishes[$type->id]])->all(),
+            ...SlabSizes::choices(),
             'brands' => self::options(Brand::query()->shown()->get()),
             'furniture_types' => self::options(FurnitureType::query()->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->get()),
             // shortcut: every order that reached the materials is listed, search on the server when there are hundreds.
@@ -156,13 +173,13 @@ class InventoryList
     }
 
     /**
-     * The stones that can be added to: those on the website, and new ones that wait for a check.
+     * The stones that can be added to: those on the website.
      *
      * @return Builder<Product>
      */
     public static function stones(): Builder
     {
-        return Product::query()->where('type', ProductType::Stone)->whereNull('archived_at')->where(fn (Builder $any) => $any->where('is_active', true)->orWhere('needs_check', true));
+        return Product::query()->where('type', ProductType::Stone)->whereNull('archived_at')->where('is_active', true);
     }
 
     /**

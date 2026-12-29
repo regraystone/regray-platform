@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { Upload, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import {
     DialogButtons,
     Rows,
@@ -15,14 +16,16 @@ import {
     Field,
     FieldError,
     inputClass,
+    stickyBottom,
+    stickyTop,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
 import { unlessBlocked } from '@/hooks/use-flash-toast';
+import { MB, useUploadLimits } from '@/hooks/use-upload-limits';
 import { cn } from '@/lib/utils';
 import { shortDay } from '@/lib/working-days';
 import { change } from '@/routes/project/installers';
@@ -40,10 +43,6 @@ import type {
     ProgressProject,
     ScheduleInstaller,
 } from '@/types/project';
-
-const MAX_PHOTOS = 10;
-const MAX_BYTES = 10 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 
 const greyRows = 'rounded-md bg-neutral-100 px-3.5 py-2';
 
@@ -70,22 +69,32 @@ export function ActionDialog({
     children: ReactNode;
 }) {
     return (
-        <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <LeaveDialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className={cn(dialogClass, sheetClass, className)}>
-                <DialogTitle className={dialogTitleClass}>{title}</DialogTitle>
+                <DialogTitle
+                    className={cn(
+                        dialogTitleClass,
+                        stickyTop,
+                        'max-sm:-top-5 max-sm:-mt-5 max-sm:pt-5',
+                    )}
+                >
+                    {title}
+                </DialogTitle>
                 <DialogDescription className="text-sm break-words text-neutral-700">
                     {description}
                 </DialogDescription>
                 {children}
-                <DialogButtons
-                    confirm={confirm}
-                    cancel={cancel}
-                    disabled={disabled}
-                    onConfirm={onConfirm}
-                    onCancel={onClose}
-                />
+                <div className={stickyBottom}>
+                    <DialogButtons
+                        confirm={confirm}
+                        cancel={cancel}
+                        disabled={disabled}
+                        onConfirm={onConfirm}
+                        onCancel={onClose}
+                    />
+                </div>
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -279,6 +288,7 @@ export function FinishDialog({
     onClose: () => void;
 }) {
     const id = useId();
+    const limits = useUploadLimits();
     const form = useForm<{ photos: File[] }>({ photos: [] });
     const { photos } = form.data;
     const [problem, setProblem] = useState<string | null>(null);
@@ -291,15 +301,15 @@ export function FinishDialog({
     const add = (files: File[]) => {
         const next = [...photos, ...files];
         const wrong =
-            next.length > MAX_PHOTOS
-                ? `Add up to ${MAX_PHOTOS} photos.`
+            next.length > limits.files
+                ? `Add up to ${limits.files} photos.`
                 : files.some((file) => !/\.(png|jpe?g)$/i.test(file.name))
                   ? 'Add JPG or PNG photos.'
-                  : files.some((file) => file.size > MAX_BYTES)
-                    ? 'Each photo can be up to 10 MB.'
+                  : files.some((file) => file.size > limits.file_mb * MB)
+                    ? `Each photo can be up to ${limits.file_mb} MB.`
                     : next.reduce((sum, file) => sum + file.size, 0) >
-                        MAX_TOTAL_BYTES
-                      ? 'The photos can be up to 50 MB together. Take some off, or add smaller ones.'
+                        limits.total_mb * MB
+                      ? `The photos can be up to ${limits.total_mb} MB together. Take some off, or add smaller ones.`
                       : null;
         setProblem(wrong);
 
@@ -342,7 +352,8 @@ export function FinishDialog({
                     Add photos of the finished {project.name.toLowerCase()}
                 </span>
                 <span className="text-[13px] text-quiet">
-                    JPG or PNG, up to 10 MB each and 50 MB together
+                    JPG or PNG, up to {limits.file_mb} MB each and{' '}
+                    {limits.total_mb} MB together
                 </span>
                 <input
                     id={id}
@@ -403,8 +414,8 @@ export function FinishDialog({
             <FieldError message={error} />
             <p id={`${id}-hint`} className="-mt-1 text-[13px] text-quiet">
                 {project.photos.length > 0
-                    ? `${project.photos.length} ${project.photos.length === 1 ? 'photo is' : 'photos are'} already saved. Add up to ${MAX_PHOTOS} more.`
-                    : `At least one photo, up to ${MAX_PHOTOS}.`}{' '}
+                    ? `${project.photos.length} ${project.photos.length === 1 ? 'photo is' : 'photos are'} already saved. Add up to ${limits.files} more.`
+                    : `At least one photo, up to ${limits.files}.`}{' '}
                 The client sees them.
             </p>
         </ActionDialog>

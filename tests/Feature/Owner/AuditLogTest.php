@@ -94,14 +94,14 @@ test('the pages go back in time', function () {
         app(AuditLogger::class)->record($this->paolo, 'account.password_changed', $this->paolo);
     }
 
-    $this->actingAs($this->rafael)->get(route('owner.audit-log', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($this->rafael)->get(route('owner.audit-log', ['page' => 3]))->assertInertia(fn (Assert $page) => $page
         ->where('total', 25)
-        ->where('pages', 2)
+        ->where('pages', 3)
         ->where('first', 21)
         ->has('entries', 5)
         ->where('entries.4.exact', '9:00:01 AM'));
     // Past the last one.
-    $this->get(route('owner.audit-log', ['page' => 9]))->assertInertia(fn (Assert $page) => $page->where('page', 2));
+    $this->get(route('owner.audit-log', ['page' => 9]))->assertInertia(fn (Assert $page) => $page->where('page', 3));
 });
 
 test('what was said in a chat the Owner may not open stays hidden', function () {

@@ -21,9 +21,11 @@ use App\Models\Product;
 use App\Models\ProjectSupply;
 use App\Models\QuotationItem;
 use App\Models\Service;
+use App\Models\Size;
 use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Models\StoneType;
+use App\Models\Thickness;
 use App\Models\User;
 use App\Queries\SupplyWork;
 use App\Services\InquiryService;
@@ -50,6 +52,9 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
+    Size::query()->create(['width' => '3.1', 'length' => '1.9', 'unit' => 'm']);
+    Size::query()->create(['width' => '3.02', 'length' => '1.91', 'unit' => 'm']);
+    Thickness::query()->create(['value' => '20', 'unit' => 'mm']);
     Storage::fake('local');
     $this->paolo = staff(Role::Sales, 'Paolo Santiago');
     $this->carla = staff(Role::Accounting, 'Carla Mendoza');
@@ -158,8 +163,7 @@ test('a count and damage each leave a movement, and stock never goes below zero'
 
     $this->post(route('supply.inventory.count', $row), ['counted' => '6', 'reason' => 'Two bags were opened.'])->assertSessionHasNoErrors();
     $this->post(route('supply.inventory.damaged', $row), ['quantity' => '1', 'reason' => 'The bag got wet.'])->assertSessionHasNoErrors();
-    $this->post(route('supply.inventory.damaged', $row), ['quantity' => '9', 'reason' => 'Too many.'])
-        ->assertInertiaFlash('toast.message', 'Only stock that is in the inventory can be marked damaged here. Released stock is marked on its order.');
+    $this->post(route('supply.inventory.damaged', $row), ['quantity' => '9', 'reason' => 'Too many.'])->assertSessionHasErrors('quantity');
     $this->post(route('supply.inventory.count', $row), ['counted' => '-1', 'reason' => 'Oops.'])->assertSessionHasErrors('counted');
 
     expect(StockLevels::available([$row->id]))->toBe([$row->id => 5.0])
@@ -581,7 +585,7 @@ test('the demo data fills every Supply Operations page', function () {
     $this->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
         ->where('paging.total', 19)
         ->where('rows.1.name', 'Aurora Gold')
-        ->where('rows.1.on_website', false)
+        ->where('rows.1.on_website', true)
         ->where('rows.1.pieces.0.label', 'Aurora Gold I'));
     $this->get(route('supply.inquiries'))->assertOk();
 
@@ -804,6 +808,8 @@ test('the migration turns a waiting preorder counted by its unit into pieces', f
     $rest = $preorder($started);
 
     $migration = require database_path('migrations/2026_12_28_000001_keep_every_stone_as_one_piece.php');
+    // A later one took off a column it adds.
+    (require database_path('migrations/2026_12_29_000001_show_new_stock_without_a_check.php'))->down();
     $migration->down();
     $migration->up();
 
@@ -1050,6 +1056,7 @@ test('part of a preorder can arrive, and the rest still waits', function () {
     // The order is locked first, as a payment does.
     expect($locks[0])->toContain('"inquiries"')->and($locks[1])->toContain('"preorders"');
 
+    $this->post(route('supply.preorders.arrived', $preorder), [...$size, 'width' => '3.05', 'count' => 2])->assertSessionHasErrors(['width' => 'Choose a size from the list.']);
     $this->post(route('supply.preorders.arrived', $preorder), [...$size, 'count' => 2])->assertSessionHasNoErrors();
     expect(($this->held)($wall))->toBe(2.0)
         ->and($preorder->refresh()->quantity)->toBe('1.00')

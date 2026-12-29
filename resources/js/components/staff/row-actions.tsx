@@ -1,7 +1,12 @@
 import { EllipsisVertical, Eye } from 'lucide-react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { statusTitleClass } from '@/components/staff/status-dialog';
-import { captionClass, dialogClass } from '@/components/staff/ui';
+import {
+    captionClass,
+    dialogClass,
+    stickyBottom,
+    stickyTop,
+} from '@/components/staff/ui';
 import {
     Dialog,
     DialogContent,
@@ -17,7 +22,7 @@ import { cn } from '@/lib/utils';
 
 /** The eye and the three dots of a row. */
 export const iconButton =
-    'grid size-11 shrink-0 cursor-pointer place-items-center rounded-md outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-950';
+    'grid size-11 shrink-0 cursor-pointer place-items-center rounded-md outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-950 disabled:cursor-default disabled:opacity-30';
 
 /** The eye that opens a row in a window. A row with its own page uses a link instead. */
 export function ViewButton({
@@ -58,7 +63,7 @@ export function RowMenu({
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align="end"
-                className="min-w-44 border-neutral-200 bg-white text-neutral-950 scheme-light [&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:cursor-pointer [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:px-3 [&_svg]:text-current"
+                className="w-60 border-neutral-200 bg-white text-neutral-950 scheme-light [&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:cursor-pointer [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:px-3 [&_[role=menuitem]_svg]:text-current!"
             >
                 {children}
             </DropdownMenuContent>
@@ -100,7 +105,7 @@ export function ViewDialog({
                     'grid-cols-[minmax(0,1fr)] gap-[18px] text-sm sm:max-w-[600px]',
                 )}
             >
-                <div>
+                <div className={stickyTop}>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pr-9">
                         <DialogTitle className={cn(statusTitleClass, 'pr-0')}>
                             {title}
@@ -112,7 +117,12 @@ export function ViewDialog({
                     </DialogDescription>
                 </div>
                 {children}
-                <div className="flex flex-col-reverse gap-2 border-t border-neutral-200 pt-[18px] sm:flex-row sm:flex-wrap sm:justify-end">
+                <div
+                    className={cn(
+                        stickyBottom,
+                        'flex flex-col-reverse gap-2 border-t border-neutral-200 pt-[18px] sm:flex-row sm:flex-wrap sm:justify-end',
+                    )}
+                >
                     {footer}
                 </div>
             </DialogContent>

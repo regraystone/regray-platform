@@ -19,6 +19,7 @@ use App\Queries\RecordsWork;
 use App\Queries\SalesWork;
 use App\Queries\SupplyWork;
 use App\Queries\UnreadChats;
+use App\Services\PrivateFiles;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
@@ -61,6 +62,12 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'staff' => fn (): ?array => $this->staff($request->user()),
+            // The Administrator's file limits, checked in the browser before a file is sent.
+            'uploads' => fn (): ?array => $request->user() === null ? null : [
+                'files' => PrivateFiles::maxFiles(),
+                'file_mb' => intdiv(PrivateFiles::largestKilobytes(), 1024),
+                'total_mb' => intdiv(PrivateFiles::maxTotalBytes(), 1024 * 1024),
+            ],
             // The same for a client, on their own pages.
             'client' => fn (): ?array => $request->routeIs('client.*') && $request->user()?->isStaff() === false
                 ? ['role' => 'Client', 'approves' => false, 'counts' => [], ...self::bell($request->user())]

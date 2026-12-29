@@ -4,17 +4,18 @@ namespace App\Catalog\Lists;
 
 use App\Catalog\CatalogListDefinition;
 use App\Models\CareTip;
-use App\Models\StoneType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Where a stone type suits, such as Kitchen islands, as its stones' pages list it.
+ * How to look after a stone, as its stone type's pages list it.
  *
  * @extends CatalogListDefinition<CareTip>
  */
 class CareTipList extends CatalogListDefinition
 {
+    protected ?string $usedColumn = 'stone_types_count';
+
     public function title(): string
     {
         return 'Care tips';
@@ -27,7 +28,7 @@ class CareTipList extends CatalogListDefinition
 
     public function subtitle(): string
     {
-        return 'How to care for a stone, as its stone type’s pages list it.';
+        return 'How to look after a stone, as its type’s pages list it.';
     }
 
     public function model(): string
@@ -50,7 +51,7 @@ class CareTipList extends CatalogListDefinition
     public function fields(): array
     {
         return [
-            ['name' => 'tip', 'label' => 'Tip', 'type' => 'textarea', 'group' => 'Identity', 'required' => true, 'max' => 255, 'hint' => 'One sentence, such as Wipe spills right away.'],
+            ['name' => 'tip', 'label' => 'Tip', 'type' => 'textarea', 'required' => true, 'max' => 255],
         ];
     }
 
@@ -67,7 +68,8 @@ class CareTipList extends CatalogListDefinition
     public function row(Model $item): array
     {
         return [
-            'cells' => [self::count((int) $item->getAttribute('stone_types_count'), 'stone type')],
+            'cells' => [(string) $item->getAttribute('stone_types_count')],
+            'facts' => [['Stone types', (string) $item->getAttribute('stone_types_count')]],
             'values' => ['tip' => $item->tip],
         ];
     }
@@ -79,13 +81,11 @@ class CareTipList extends CatalogListDefinition
 
     public function usage(Model $item): ?string
     {
-        $types = StoneType::query()->whereNull('archived_at')->whereHas('careTips', fn (Builder $any) => $any->whereKey($item->id))->count();
-
-        return $types === 0 ? null : self::count($types, 'stone type').' list it';
+        return self::uses((int) $item->getAttribute('stone_types_count'), 'stone type');
     }
 
     public function snapshot(Model $item): array
     {
-        return ['tip' => $item->tip];
+        return ['tip' => $item->tip, 'switched_on' => $item->is_active];
     }
 }

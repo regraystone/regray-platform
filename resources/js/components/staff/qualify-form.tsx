@@ -54,7 +54,7 @@ export function QualifyForm({
             }}
             className="flex flex-col gap-4"
         >
-            <p>
+            <p className="text-sm">
                 Pick one sales person and one draftsman.{' '}
                 {hasAccount
                     ? 'This opens the group chat and moves the inquiry to Negotiation.'

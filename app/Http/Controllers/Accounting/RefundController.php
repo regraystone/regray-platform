@@ -95,9 +95,9 @@ class RefundController extends Controller
         $data = $request->validate([
             'method' => ['required', Rule::enum(PaymentMethod::class)->only(PaymentMethod::forRefunds())],
             'reference_number' => PaymentDetails::number(),
-            'paid_on' => ['required', ...PaymentDetails::day()],
+            'paid_on' => ['required', ...PaymentDetails::day(), 'after_or_equal:'.LocalTime::from($refund->decided_at ?? $refund->created_at)->format('Y-m-d')],
             'proof' => ['required', ...PaymentDetails::file()],
-        ], PaymentDetails::messages(), PaymentDetails::names());
+        ], [...PaymentDetails::messages(), 'paid_on.after_or_equal' => 'Choose the day the refund was approved, or a later day.'], PaymentDetails::names());
 
         $this->refunds->recordPaid($refund, $request->user(), [
             'method' => PaymentMethod::from($data['method']),

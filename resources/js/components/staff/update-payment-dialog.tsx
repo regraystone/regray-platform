@@ -1,4 +1,6 @@
 import { useForm } from '@inertiajs/react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FileField } from '@/components/staff/file-field';
@@ -11,21 +13,25 @@ import {
     FieldError,
     inputClass,
     StaffButton,
+    stickyBottom,
+    stickyTop,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { useUploadLimits } from '@/hooks/use-upload-limits';
 import { cn } from '@/lib/utils';
 import { ask, store } from '@/routes/accounting/payments';
 import type { Option, StatusBadge } from '@/types/marketing';
 import type { Due } from '@/types/payments';
 
-const footerClass =
-    'flex flex-col-reverse gap-2 border-t border-neutral-200 pt-5 sm:flex-row sm:justify-end';
+const footerClass = cn(
+    stickyBottom,
+    'flex flex-col-reverse gap-2 border-t border-neutral-200 pt-5 sm:flex-row sm:justify-end',
+);
 
 const optionClass =
     'flex min-h-11 gap-3 rounded-md border-2 border-neutral-200 px-3.5 py-3 has-checked:border-neutral-900 has-focus-visible:ring-2 has-focus-visible:ring-neutral-950 has-focus-visible:ring-offset-2';
@@ -61,7 +67,7 @@ export function UpdatePaymentDialog({
     const close = () => onOpenChange(false);
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <LeaveDialog open={open} onOpenChange={onOpenChange}>
             {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             <DialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
@@ -70,7 +76,7 @@ export function UpdatePaymentDialog({
                     'grid-cols-[minmax(0,1fr)] gap-5 text-sm sm:max-w-[640px]',
                 )}
             >
-                <div>
+                <div className={stickyTop}>
                     <DialogTitle className={statusTitleClass}>
                         Update payment
                     </DialogTitle>
@@ -113,7 +119,7 @@ export function UpdatePaymentDialog({
                     />
                 )}
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -129,6 +135,7 @@ function BillForm({
     due: Due;
     onClose: () => void;
 }) {
+    const limits = useUploadLimits();
     const form = useForm<{ statement: File | null }>({ statement: null });
     const { step } = due;
 
@@ -139,7 +146,7 @@ function BillForm({
                 form.submit(ask(reference), {
                     preserveScroll: true,
                     forceFormData: true,
-                    onSuccess: onClose,
+                    onSuccess: unlessBlocked(onClose),
                 });
             }}
             className="flex flex-col gap-5"
@@ -205,8 +212,8 @@ function BillForm({
                         </div>
                     )}
                     <p className="mt-1.5 text-[13px] text-quiet">
-                        PDF, JPG or PNG, up to 10 MB. Your file replaces the one
-                        made by the system.
+                        PDF, JPG or PNG, up to {limits.file_mb} MB. Your file
+                        replaces the one made by the system.
                     </p>
                 </div>
                 <p>
@@ -267,7 +274,7 @@ function PaidForm({
                 form.submit(store(request.id), {
                     preserveScroll: true,
                     forceFormData: true,
-                    onSuccess: onClose,
+                    onSuccess: unlessBlocked(onClose),
                 });
             }}
             className="flex flex-col gap-5"

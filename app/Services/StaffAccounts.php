@@ -2,31 +2,37 @@
 
 namespace App\Services;
 
+use App\Enums\InquiryStatus;
 use App\Enums\Role;
 use App\Exceptions\ActionBlocked;
 use App\Models\EmailPreference;
+use App\Models\InquiryStaff;
+use App\Models\Lead;
 use App\Models\User;
 use App\Support\PhoneNumber;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use SensitiveParameter;
 
 /**
- * The Administrator's staff accounts. A new account and a reset password are
- * temporary, so their user chooses their own first. A deactivated account
+ * The Administrator's staff accounts. A new account and a reset one get a random
+ * password, shown to the Administrator once, and their user chooses their own first. A deactivated account
  * loses access at once and keeps its history; it is never deleted.
  */
 class StaffAccounts
 {
     public function __construct(private readonly AuditLogger $audit) {}
 
-    /** @param  array{name: string, email: string, phone: string|null, role: Role, password: string}  $details */
-    public function create(User $by, array $details): User
+    /** @param  array{name: string, email: string, phone: string|null, role: Role}  $details */
+    public function create(User $by, array $details, #[SensitiveParameter] string $password): User
     {
-        return DB::transaction(function () use ($by, $details): User {
+        return DB::transaction(function () use ($by, $details, $password): User {
             $user = User::create([
                 'name' => $details['name'],
                 'email' => $details['email'],
-                'password' => $details['password'],
+                'password' => $password,
             ]);
             $user->assignRole($details['role']->value);
             $user->profile()->create([
@@ -54,6 +60,7 @@ class StaffAccounts
     public function update(User $by, User $user, array $details): void
     {
         DB::transaction(function () use ($by, $user, $details): void {
+            $this->lock($user);
             $role = $this->roleOf($user);
 
             if ($role === Role::Administrator && $details['role'] !== Role::Administrator) {
@@ -70,6 +77,11 @@ class StaffAccounts
 
             if ($changes === []) {
                 return;
+            }
+
+            // Their work stays with the old role, where they could not open it any more.
+            if (isset($changes['role'])) {
+                $this->needsNoOpenWork($user);
             }
 
             $emailChanged = isset($changes['email']);
@@ -89,9 +101,14 @@ class StaffAccounts
         });
     }
 
-    /** Gives a new temporary password, which they must change when they next sign in. */
-    public function resetPassword(User $by, User $user, string $password): void
+    /** A new password, which they must change when they next sign in. */
+    public function resetPassword(User $by, User $user, #[SensitiveParameter] string $password): void
     {
+        // It signs them out everywhere, so they would never see their own new password.
+        if ($user->is($by)) {
+            throw new ActionBlocked('Change your own password in Account & Security.');
+        }
+
         DB::transaction(function () use ($by, $user, $password): void {
             $user->forceFill(['password' => $password, 'remember_token' => null])->save();
             $user->profile()->updateOrCreate([], ['must_change_password' => true]);
@@ -100,12 +117,14 @@ class StaffAccounts
         });
     }
 
-    public function deactivate(User $by, User $user, ?string $reason): void
+    public function deactivate(User $by, User $user, string $reason): void
     {
         DB::transaction(function () use ($by, $user, $reason): void {
             if ($user->is($by)) {
                 throw new ActionBlocked('You cannot deactivate your own account. Another Administrator can.');
             }
+
+            $this->lock($user);
 
             if ($this->roleOf($user) === Role::Administrator) {
                 $this->keepAnAdministrator($user, 'You cannot deactivate the last active Administrator.');
@@ -114,6 +133,8 @@ class StaffAccounts
             if ($user->profile?->deactivated_at !== null) {
                 return;
             }
+
+            $this->needsNoOpenWork($user);
 
             // Not set to be deleted: only a client closing their own account is.
             $user->profile()->updateOrCreate([], ['deactivated_at' => Date::now(), 'delete_after' => null]);
@@ -126,6 +147,8 @@ class StaffAccounts
     public function reactivate(User $by, User $user): void
     {
         DB::transaction(function () use ($by, $user): void {
+            $this->lock($user);
+
             if ($user->profile?->deactivated_at === null) {
                 return;
             }
@@ -135,19 +158,62 @@ class StaffAccounts
         });
     }
 
+    /**
+     * The open inquiries and undecided leads each person looks after, which
+     * someone else must have before the account is deactivated or changes role.
+     *
+     * @param  list<int>  $ids
+     * @return array{inquiries: array<int, int>, leads: array<int, int>}
+     */
+    public static function openWork(array $ids): array
+    {
+        return [
+            'inquiries' => InquiryStaff::query()->whereNull('removed_at')->whereIn('user_id', $ids)
+                ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::open()))
+                ->groupBy('user_id')->selectRaw('user_id, count(distinct inquiry_id) as total')->pluck('total', 'user_id')->all(),
+            'leads' => Lead::query()->undecided()->whereIn('owner_id', $ids)
+                ->groupBy('owner_id')->selectRaw('owner_id, count(*) as total')->pluck('total', 'owner_id')->all(),
+        ];
+    }
+
+    /** What a new or reset account signs in with, once. Without letters and digits that look alike, as it may be read aloud. */
+    public static function newPassword(): string
+    {
+        return strtr(Str::password(12, symbols: false), '0O1lI', '2P3mK');
+    }
+
     public function roleOf(User $user): ?Role
     {
         return Role::tryFrom((string) $user->getRoleNames()->first());
     }
 
+    /**
+     * The account and every Administrator, always in the same order: two
+     * Administrators cannot remove each other at once.
+     */
+    private function lock(User $user): void
+    {
+        User::query()->whereKey($user->id)->orWhereHas('roles', fn (Builder $role) => $role->where('name', Role::Administrator->value))
+            ->orderBy('id')->lockForUpdate()->get(['id']);
+        $user->refresh();
+    }
+
     /** Someone must always be able to manage the system. */
     private function keepAnAdministrator(User $user, string $message): void
     {
-        // Locked, so two Administrators cannot deactivate each other at once.
-        $others = User::role(Role::Administrator->value)->active()->whereKeyNot($user->id)->lockForUpdate()->get(['users.id']);
-
-        if ($others->isEmpty()) {
+        if (User::role(Role::Administrator->value)->active()->whereKeyNot($user->id)->doesntExist()) {
             throw new ActionBlocked($message);
+        }
+    }
+
+    private function needsNoOpenWork(User $user): void
+    {
+        $work = self::openWork([$user->id]);
+
+        foreach (['inquiry' => $work['inquiries'][$user->id] ?? 0, 'lead' => $work['leads'][$user->id] ?? 0] as $what => $count) {
+            if ($count > 0) {
+                throw new ActionBlocked("{$user->name} still has {$count} open ".Str::plural($what, $count).'. Give them to someone else first.');
+            }
         }
     }
 

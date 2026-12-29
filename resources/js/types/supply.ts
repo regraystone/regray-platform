@@ -131,6 +131,8 @@ export type StockHistory = {
     text: string | null;
     by: string | null;
     when: string;
+    /** The same moment, to sort by. */
+    at: number;
 };
 
 /** One stone or piece of furniture. A material, and stone counted before each had its own number, is one piece with an amount. */
@@ -166,7 +168,8 @@ export type StockPiece = {
     history: StockHistory[];
 };
 
-export type StoneEdit = {
+/** What a new stone needs. */
+export type StoneDetails = {
     name: string;
     stone_type_id: string;
     brand_id: string;
@@ -205,9 +208,8 @@ export type InventoryRow = {
     /** What its stone type can be finished as. */
     finishes: Option[];
 } & (
-    | { kind: 'stone'; edit: StoneEdit | null }
+    | { kind: 'stone' | 'material'; edit: null }
     | { kind: 'furniture'; edit: FurnitureEdit | null }
-    | { kind: 'material'; edit: null }
 );
 
 export type StoneChoice = Option & {
@@ -217,7 +219,10 @@ export type StoneChoice = Option & {
     finishes: Option[];
 };
 
-export type InventoryChoices = {
+/** The sizes and thicknesses on the Administrator's lists, as "3.2x1.6" in metres and "20" in millimetres. */
+export type SlabChoices = { sizes: Option[]; thicknesses: Option[] };
+
+export type InventoryChoices = SlabChoices & {
     stones: StoneChoice[];
     stone_types: (Option & { finishes: Option[] })[];
     brands: Option[];

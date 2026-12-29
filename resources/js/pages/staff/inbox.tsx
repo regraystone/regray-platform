@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
 import {
     BellOff,
     ChevronLeft,
@@ -174,6 +174,24 @@ export default function Inbox({
     const [opening, setOpening] = useState<ChatRow | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const chatId = chat?.id;
+
+    const reference = chat?.group?.reference;
+
+    useEffect(() => {
+        setLayoutProps({
+            breadcrumbs: [
+                { title: 'Inbox', href: inbox() },
+                ...(reference
+                    ? [
+                          {
+                              title: reference,
+                              href: inbox({ query: { chat: chatId } }),
+                          },
+                      ]
+                    : []),
+            ],
+        });
+    }, [reference, chatId]);
 
     useEffect(() => () => clearTimeout(timer.current), []);
 

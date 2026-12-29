@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Marketing;
 
+use App\Enums\Role;
 use App\Models\Holiday;
 use App\Services\ShowroomBookingService;
 use App\Support\LocalTime;
@@ -20,6 +21,7 @@ class VisitTimeRequest extends FormRequest
 
         return [
             'client_id' => [Rule::requiredIf(! $moving), 'integer'],
+            'sales_id' => ['nullable', 'integer', QualifyInquiryRequest::hasRole(Role::Sales)],
             'date' => ['required', 'date_format:Y-m-d'],
             'time' => ['required', Rule::in(array_column(ShowroomBookingService::startTimes(), 'value'))],
             'notes' => ['nullable', 'string', 'max:1000'],
@@ -53,6 +55,6 @@ class VisitTimeRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['client_id' => 'client'];
+        return ['client_id' => 'client', 'sales_id' => 'sales person'];
     }
 }

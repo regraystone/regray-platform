@@ -12,14 +12,15 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string $name
+ * @property bool $is_active
  * @property Carbon|null $archived_at
  */
-#[Fillable(['name', 'archived_at'])]
+#[Fillable(['name', 'is_active', 'archived_at'])]
 class Application extends Model
 {
     protected function casts(): array
     {
-        return ['archived_at' => 'datetime'];
+        return ['is_active' => 'boolean', 'archived_at' => 'datetime'];
     }
 
     /** @return BelongsToMany<StoneType, $this> */

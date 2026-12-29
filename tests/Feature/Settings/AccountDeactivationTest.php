@@ -107,6 +107,7 @@ test('an account an administrator deactivated is signed out, cannot be taken bac
 
 test('after 30 days who it was is erased, and the terms record stays', function () {
     $user = registeredClient();
+    $user->client->loyaltyEntries()->create(['type' => 'opening', 'points' => 2400, 'point_value' => 0.25]);
     $user->forceFill(['two_factor_secret' => 'secret'])->save();
     $this->actingAs($user)->delete(route('profile.destroy'), ['password' => 'password']);
 

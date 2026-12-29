@@ -1,19 +1,21 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { UserCheck, UserX } from 'lucide-react';
+import { Ban, UserCheck } from 'lucide-react';
 import { useState } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import {
     dialogClass,
     dialogTitleClass,
     Field,
     inputClass,
     StaffButton,
+    stickyBottom,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { show } from '@/routes/installation/assignments';
 import { store, update } from '@/routes/installation/installers';
 import type { InstallerRow } from '@/types/installation';
@@ -31,9 +33,16 @@ export function InstallerForm({
         phone: installer?.phone_display ?? '',
         ...(installer ? { active: installer.active } : {}),
     });
+    const change = (next: boolean) => {
+        if (!next) {
+            form.resetAndClearErrors();
+        }
+
+        onOpenChange(next);
+    };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <LeaveDialog open={open} onOpenChange={change}>
             <DialogContent className={dialogClass}>
                 <DialogTitle className={dialogTitleClass}>
                     {installer ? `Edit ${installer.name}` : 'Add installer'}
@@ -48,10 +57,7 @@ export function InstallerForm({
                             installer ? update(installer.id) : store(),
                             {
                                 preserveScroll: true,
-                                onSuccess: () => {
-                                    onOpenChange(false);
-                                    form.reset();
-                                },
+                                onSuccess: () => change(false),
                             },
                         );
                     }}
@@ -98,11 +104,11 @@ export function InstallerForm({
                     <WindowButtons
                         confirm={installer ? 'Save changes' : 'Add installer'}
                         disabled={form.processing}
-                        onBack={() => onOpenChange(false)}
+                        onBack={() => change(false)}
                     />
                 </form>
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -117,7 +123,12 @@ export function WindowButtons({
     onBack: () => void;
 }) {
     return (
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div
+            className={cn(
+                stickyBottom,
+                'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+            )}
+        >
             <StaffButton variant="outline" onClick={onBack}>
                 Back
             </StaffButton>
@@ -130,7 +141,7 @@ export function WindowButtons({
 
 /** The icon and word that turn an installer off or on again. */
 export function ActiveLabel({ active }: { active: boolean }) {
-    const Icon = active ? UserX : UserCheck;
+    const Icon = active ? Ban : UserCheck;
 
     return (
         <>
@@ -152,7 +163,7 @@ export function ActiveWindow({
     const isBlocked = active && work.length > 0;
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <LeaveDialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className={dialogClass}>
                 <DialogTitle className={dialogTitleClass}>
                     {isBlocked
@@ -244,6 +255,6 @@ export function ActiveWindow({
                     )}
                 </div>
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }

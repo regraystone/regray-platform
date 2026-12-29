@@ -1,19 +1,9 @@
 import type { Paging } from '@/types/marketing';
 
-export type RoleOption = { value: string; label: string; can: string[] };
+/** A role, with how many permissions it has. */
+export type RoleOption = { value: string; label: string; can: number };
 
 export type AccountRow = {
-    id: number;
-    name: string;
-    email: string;
-    role: string | null;
-    two_factor: boolean;
-    last_sign_in: string | null;
-    temporary: boolean;
-    deactivated: boolean;
-};
-
-export type AccountDetail = {
     id: number;
     name: string;
     email: string;
@@ -21,25 +11,27 @@ export type AccountDetail = {
     role: string | null;
     role_label: string | null;
     since: string | null;
-    verified: boolean;
     two_factor: boolean;
+    /** "Dec 29, 2026", and the shorter "Dec 29". */
     last_sign_in: string | null;
-    password: string;
-    deactivated: {
-        on: string;
-        by: string | null;
-        reason: string | null;
-    } | null;
+    signed_in: string | null;
+    deactivated: boolean;
     is_me: boolean;
+    /** What someone else must have before it can be deactivated. */
+    open: { inquiries: number; leads: number };
 };
 
-export type PermissionItem = {
+export type RoleRow = {
     value: string;
     label: string;
-    on: boolean;
-    fixed: string | null;
+    people: string[];
+    editable: boolean;
+    permissions: string[];
 };
 
-export type PermissionGroup = { name: string; permissions: PermissionItem[] };
+export type PermissionGroup = {
+    name: string;
+    permissions: { value: string; label: string; fixed: string | null }[];
+};
 
 export type { Paging };

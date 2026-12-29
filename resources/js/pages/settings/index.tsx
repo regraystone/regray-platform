@@ -36,7 +36,7 @@ const Pill = ({ children }: { children: ReactNode }) => (
 );
 
 const cardButton =
-    'mt-auto inline-flex items-center gap-2 self-start px-4 py-2.5 text-[0.6875rem] font-bold tracking-[0.08em] uppercase transition-colors';
+    'mt-auto inline-flex min-h-11 items-center gap-2 self-start px-4 py-2.5 text-[0.6875rem] font-bold tracking-[0.08em] uppercase transition-colors';
 
 /**
  * One of Activity's cards: its icon, title and pill, a line on what it holds
@@ -158,7 +158,7 @@ export default function Profile({ summary }: { summary: ProfileSummary }) {
                             ) : null}
                             <Link
                                 href={edit()}
-                                className="mt-1.5 inline-flex items-center gap-1.5 border-b border-foreground pb-0.5 text-xs font-bold tracking-[0.06em] uppercase transition-opacity hover:opacity-70"
+                                className="relative mt-1.5 inline-flex items-center gap-1.5 border-b border-foreground pb-0.5 text-xs font-bold tracking-[0.06em] uppercase transition-opacity before:absolute before:inset-x-0 before:-inset-y-3.5 hover:opacity-70"
                             >
                                 Edit profile
                                 <Pencil className="size-3" aria-hidden />

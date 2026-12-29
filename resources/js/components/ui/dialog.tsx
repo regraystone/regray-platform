@@ -44,11 +44,31 @@ function DialogOverlay({
   )
 }
 
+/** What opened the first window, for a window that another one opened. */
+let firstOpener: HTMLElement | null = null
+
+/** What has the focus. For an item of a row's menu, the dots that opened it. */
+function focused(): HTMLElement | null {
+  const now = document.activeElement as HTMLElement | null
+  const menu = now?.closest("[role=menu]")
+
+  return menu
+    ? document.getElementById(menu.getAttribute("aria-labelledby") ?? "")
+    : now
+}
+
 function DialogContent({
   className,
   children,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onPointerDownCapture,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  const opener = React.useRef<HTMLElement | null>(null)
+  const pressed = React.useRef(0)
+
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -58,10 +78,49 @@ function DialogContent({
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg",
           className
         )}
+        onOpenAutoFocus={(event) => {
+          const now = focused()
+          pressed.current = Date.now()
+          opener.current = now
+
+          if (now && now !== document.body && !now.closest("[role=dialog]")) {
+            firstOpener = now
+          }
+
+          onOpenAutoFocus?.(event)
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+
+          // Radix gives the focus back only to a DialogTrigger, and most windows open from state.
+          if (!event.defaultPrevented) {
+            const back =
+              opener.current?.isConnected && opener.current !== document.body
+                ? opener.current
+                : firstOpener
+
+            if (back?.isConnected) {
+              event.preventDefault()
+              back.focus()
+            }
+          }
+        }}
+        onPointerDownCapture={(event) => {
+          pressed.current = Date.now()
+          onPointerDownCapture?.(event)
+        }}
+        onPointerDownOutside={(event) => {
+          // The second press of a double click can land beside a smaller next step.
+          if (Date.now() - pressed.current < 500) {
+            event.preventDefault()
+          }
+
+          onPointerDownOutside?.(event)
+        }}
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
+        <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs before:absolute before:-inset-3.5 before:content-[''] opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
           <XIcon />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>

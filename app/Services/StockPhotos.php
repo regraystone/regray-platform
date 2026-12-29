@@ -8,8 +8,10 @@ use App\Models\ProductImage;
 use App\Models\StockItem;
 use App\Models\StockItemPhoto;
 use App\Models\User;
+use App\Support\Settings;
 use Closure;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -31,19 +33,50 @@ class StockPhotos
      *
      * @return array<string, list<mixed>>
      */
-    public static function rules(): array
+    public static function rules(int $most = self::MOST): array
     {
         return [
-            'photos' => ['array', 'max:'.self::MOST, function (string $attribute, mixed $photos, Closure $fail): void {
+            'photos' => ['array', 'max:'.$most, function (string $attribute, mixed $photos, Closure $fail): void {
                 $bytes = array_sum(array_map(fn (mixed $photo): int => $photo instanceof UploadedFile ? (int) $photo->getSize() : 0, (array) $photos));
 
                 if ($bytes > self::MOST_BYTES) {
                     $fail('These photos are too big together. Add fewer, or smaller ones.');
                 }
             }],
-            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:'.Settings::FIXED_MB * 1024],
             'main' => ['nullable', 'string', 'regex:/^[nk]\\d+$/'],
         ];
+    }
+
+    /**
+     * The photos a form leaves, the main one first: "k5" for the saved one
+     * with id 5, "n0" for the first new one. The others keep their order.
+     *
+     * @param  Collection<int, int>  $saved  The ids of the photos it has now.
+     * @param  array<array-key, UploadedFile>  $new
+     * @param  list<int>  $keep  The ids of the photos that stay.
+     * @return non-empty-list<string>
+     */
+    public static function order(Collection $saved, array $new, array $keep, ?string $main, int $most = self::MOST): array
+    {
+        $kept = $saved->intersect($keep);
+        $order = [...$kept->map(fn (int $id): string => "k{$id}")->all(), ...array_map(fn (int|string $index): string => "n{$index}", array_keys($new))];
+
+        if ($kept->count() !== count(array_unique($keep))) {
+            throw ValidationException::withMessages(['photos' => 'These photos have changed. Reload the page and try again.']);
+        }
+
+        if ($order === [] || count($order) > $most) {
+            throw ValidationException::withMessages(['photos' => $order === [] ? 'Add at least 1 photo.' : "Add up to {$most} photos."]);
+        }
+
+        $main ??= $order[0];
+
+        if (! in_array($main, $order, true)) {
+            throw ValidationException::withMessages(['main' => 'Choose the main photo.']);
+        }
+
+        return [$main, ...array_values(array_diff($order, [$main]))];
     }
 
     /**
@@ -57,24 +90,7 @@ class StockPhotos
     public function save(StockItem $item, array $new, array $keep, ?string $main, User $by): bool
     {
         $before = $item->photos()->get();
-        $kept = $before->whereIn('id', $keep);
-        $order = [...$kept->map(fn (StockItemPhoto $photo): string => "k{$photo->id}")->all(), ...array_map(fn (int|string $index): string => "n{$index}", array_keys($new))];
-
-        if ($kept->count() !== count(array_unique($keep))) {
-            throw ValidationException::withMessages(['photos' => 'The photos of this piece have changed. Reload the page and try again.']);
-        }
-
-        if ($order === [] || count($order) > self::MOST) {
-            throw ValidationException::withMessages(['photos' => $order === [] ? 'Add at least 1 photo.' : 'Add up to '.self::MOST.' photos.']);
-        }
-
-        $main ??= $order[0];
-
-        if (! in_array($main, $order, true)) {
-            throw ValidationException::withMessages(['main' => 'Choose the main photo.']);
-        }
-
-        $order = [$main, ...array_values(array_diff($order, [$main]))];
+        $order = self::order($before->pluck('id'), $new, $keep, $main);
 
         if ($order === $before->map(fn (StockItemPhoto $photo): string => "k{$photo->id}")->all()) {
             return false;

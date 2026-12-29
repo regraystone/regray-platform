@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { FormDialog } from '@/components/staff/supply-window';
+import { Field, inputClass } from '@/components/staff/ui';
+
+/** Asks for the first and last day of what a page shows. Render it only while it is open. */
+export function DatesDialog({
+    from,
+    to,
+    today,
+    confirm,
+    onConfirm,
+    onClose,
+}: {
+    from: string;
+    to: string;
+    today: string;
+    confirm: string;
+    onConfirm: (from: string, to: string) => void;
+    onClose: () => void;
+}) {
+    const [first, setFirst] = useState(from);
+    const [last, setLast] = useState(to);
+
+    return (
+        <FormDialog
+            onOpenChange={(open) => !open && onClose()}
+            title="Choose the dates"
+            confirm={confirm}
+            back="Cancel"
+            processing={false}
+            onSubmit={() => onConfirm(first, last)}
+        >
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="dates-from" label="From">
+                    <input
+                        id="dates-from"
+                        type="date"
+                        required
+                        max={last || today}
+                        value={first}
+                        onChange={(event) => setFirst(event.target.value)}
+                        className={inputClass}
+                    />
+                </Field>
+                <Field id="dates-until" label="Until">
+                    <input
+                        id="dates-until"
+                        type="date"
+                        required
+                        min={first}
+                        max={today}
+                        value={last}
+                        onChange={(event) => setLast(event.target.value)}
+                        className={inputClass}
+                    />
+                </Field>
+            </div>
+        </FormDialog>
+    );
+}

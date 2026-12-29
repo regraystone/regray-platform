@@ -19,7 +19,7 @@ export function NewStaffChat({ colleagues }: { colleagues: Colleague[] }) {
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-bold tracking-[0.08em] text-neutral-950 uppercase hover:bg-neutral-100">
+            <DialogTrigger className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-bold tracking-[0.08em] text-neutral-950 uppercase hover:bg-neutral-100">
                 <Plus aria-hidden={true} className="size-3.5" />
                 New chat
             </DialogTrigger>

@@ -4,6 +4,7 @@ namespace App\Http\Presenters;
 
 use App\Enums\ConversationType;
 use App\Enums\QuotationState;
+use App\Enums\Role;
 use App\Models\Conversation;
 use App\Models\ConversationMember;
 use App\Models\File;
@@ -71,8 +72,8 @@ class ChatPresenter
             ConversationType::Team => $chat->client->full_name ?? 'Client',
             ConversationType::Inquiry => match (true) {
                 $chat->inquiry === null => 'Inquiry',
-                // The lead owner and the Owner read many inquiries, so theirs also say whose it is.
-                self::member($chat, $user)?->role !== ConversationMember::MEMBER => "{$chat->inquiry->reference}, {$chat->inquiry->client->full_name}",
+                // The lead owner, the Owner and the Administrator read many inquiries, so theirs also say whose it is.
+                $user->isAdministrator() || self::member($chat, $user)?->role !== ConversationMember::MEMBER => "{$chat->inquiry->reference}, {$chat->inquiry->client->full_name}",
                 default => $chat->inquiry->title(),
             },
             ConversationType::Staff => $chat->members->first(fn (ConversationMember $member): bool => $member->user_id !== $user->id)->user->name ?? 'Team',
@@ -286,7 +287,7 @@ class ChatPresenter
 
     private static function role(User $user): string
     {
-        return ucfirst((string) ($user->getRoleNames()->first() ?? 'client'));
+        return Role::tryFrom((string) $user->getRoleNames()->first())?->label() ?? 'Client';
     }
 
     private static function firstName(User $user): string

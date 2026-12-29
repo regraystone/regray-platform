@@ -80,8 +80,20 @@ class StaffReassignment
         });
     }
 
+    /** Another sales person, another draftsman, or both, for one reason. */
+    public function changeTeam(User $by, Inquiry $inquiry, ?User $sales, ?User $draftsman, string $reason): void
+    {
+        DB::transaction(function () use ($by, $inquiry, $sales, $draftsman, $reason): void {
+            foreach ([[Role::Sales, $sales], [Role::Draftsman, $draftsman]] as [$role, $person]) {
+                if ($person !== null) {
+                    $this->replaceStaff($by, $inquiry, $role, $person, $reason);
+                }
+            }
+        });
+    }
+
     /** The new person joins the group chat, and the one replaced leaves it. */
-    public function replaceStaff(User $by, Inquiry $inquiry, Role $role, User $person, string $reason): void
+    private function replaceStaff(User $by, Inquiry $inquiry, Role $role, User $person, string $reason): void
     {
         DB::transaction(function () use ($by, $inquiry, $role, $person, $reason): void {
             $inquiry = Inquiry::query()->whereKey($inquiry->id)->lockForUpdate()->with(['client', 'projects', 'conversation'])->firstOrFail();

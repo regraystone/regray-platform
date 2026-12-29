@@ -4,80 +4,42 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Presenters\AccountPresenter;
+use App\Http\Presenters\ApprovalPresenter;
+use App\Http\Presenters\ClientAnswerPresenter;
+use App\Http\Presenters\OrderCheckPresenter;
+use App\Http\Presenters\QuotationPresenter;
 use App\Models\Inquiry;
 use App\Models\Quotation;
 use App\Models\Refund;
 use App\Models\Schedule;
 use App\Models\SiteVisit;
 use App\Models\User;
-use App\Queries\ApprovalWork;
-use App\Queries\RecordsWork;
+use App\Queries\AdminWork;
 use App\Services\ApprovalBackups;
 use App\Support\LocalTime;
-use App\Support\Money;
-use Carbon\CarbonInterface;
+use App\Support\PaymentLedger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Everything waiting for someone's yes. The Administrator can give any of
- * them, on the same page the role gives it, so the steps stay in order and
- * the yes is recorded under the Administrator's own name.
+ * Everything waiting for someone's yes, on one page. The Administrator can give
+ * any of them. Each answer goes where the role itself sends it, so the steps stay
+ * in order and the yes is recorded under the Administrator's own name.
  */
 class ApprovalController extends Controller
 {
-    public function index(Request $request, ApprovalWork $approvals, RecordsWork $records, ApprovalBackups $backups): Response
+    public function index(Request $request, AdminWork $work, ApprovalBackups $backups): Response
     {
-        $user = $request->user();
-
-        $rows = collect()
-            ->concat($approvals->waiting($user)->with(['inquiry.client', 'inquiry.projects', 'createdBy'])->get()->map(fn (Quotation $quotation): array => $this->row(
-                "quotation-{$quotation->id}",
-                $quotation->revision > 1 ? 'Revision' : 'Quotation',
-                $quotation->revision > 1 ? 'violet' : 'blue',
-                "{$quotation->inquiry->reference} {$quotation->name()}",
-                $quotation->inquiry->client->full_name,
-                'Owner',
-                $quotation->submitted_at,
-                route('owner.approvals.show', $quotation, absolute: false),
-                'Total '.Money::pesos($quotation->total),
-            )))
-            ->concat($approvals->refunds($user)->with(['quotation.inquiry.client'])->get()->map(fn (Refund $refund): array => $this->row(
-                "refund-{$refund->id}",
-                'Refund',
-                'rose',
-                "{$refund->quotation->inquiry->reference} refund",
-                $refund->quotation->inquiry->client->full_name,
-                'Owner',
-                $refund->created_at,
-                route('owner.refunds.show', $refund, absolute: false),
-                Money::pesos($refund->amount),
-            )))
-            ->concat($records->toCheck()->with('client')->addSelect(['inquiries.*', 'paid_at' => DB::raw(RecordsWork::PAID_AT)])->get()->map(fn (Inquiry $inquiry): array => $this->row(
-                "order-{$inquiry->id}",
-                'Order',
-                'sky',
-                "{$inquiry->reference} order check",
-                $inquiry->client->full_name,
-                'Records Coordinator',
-                $inquiry->getAttribute('paid_at') === null ? null : Carbon::parse($inquiry->getAttribute('paid_at')),
-                route('records.checks.show', $inquiry, absolute: false),
-                null,
-            )))
-            ->concat($records->quotations()->map(fn (Quotation $quotation): array => $this->answer("quotation-{$quotation->id}", 'Client answer', $quotation->inquiry, "{$quotation->name()} for the client", $quotation->approval?->decided_at)))
-            ->concat($records->visits()->map(fn (SiteVisit $visit): array => $this->answer("visit-{$visit->id}", 'Visit', $visit->inquiry, 'Site visit date', $visit->created_at)))
-            ->concat($records->schedules()->map(fn (Schedule $schedule): array => $this->answer("schedule-{$schedule->id}", 'Schedule', $schedule->inquiry, 'Schedule', $schedule->sent_at)))
-            ->sortBy('sort')
-            ->values();
-
-        $owners = User::role(Role::Owner->value)->active()->orderBy('name')->get();
+        $waiting = $work->waiting($request->user());
+        // One that is not waiting any more, from an old link, gives way to the first.
+        $open = $waiting->firstWhere('key', $request->query('item')) ?? $waiting->first();
 
         return Inertia::render('admin/approvals', [
-            'waiting' => $rows->map(fn (array $row): array => collect($row)->except('sort')->all()),
-            'owners' => $owners->map(function (User $owner) use ($backups): array {
+            'waiting' => $waiting->map(fn (array $row): array => $this->card($row))->values(),
+            'open' => $open === null ? null : $this->open($open),
+            'owners' => User::role(Role::Owner->value)->active()->orderBy('name')->get()->map(function (User $owner) use ($backups): array {
                 $named = $backups->of($owner);
 
                 return [
@@ -86,42 +48,102 @@ class ApprovalController extends Controller
                     'backup' => $named === null ? null : [
                         'id' => $named->backup_id,
                         'name' => $named->backup->name,
-                        'days' => LocalTime::day($named->starts_at).' to '.LocalTime::day($named->ends_at->subSecond()),
                         'from' => LocalTime::from($named->starts_at)->format('Y-m-d'),
                         'to' => LocalTime::from($named->ends_at->subSecond())->format('Y-m-d'),
                     ],
                 ];
-            })->values(),
+            }),
             'colleagues' => User::query()->active()->whereHas('roles', fn ($role) => $role->whereNotIn('name', ['client', Role::Owner->value, Role::Administrator->value]))
-                ->orderBy('name')->get()
-                ->map(fn (User $person): array => ['value' => (string) $person->id, 'label' => $person->name])->values(),
-            'today' => LocalTime::now()->format('Y-m-d'),
+                ->with('roles')->orderBy('name')->get()
+                ->map(fn (User $person): array => ['value' => (string) $person->id, 'label' => "{$person->name}, ".AccountPresenter::role($person)?->label()]),
+            'now' => ['date' => LocalTime::now()->format('Y-m-d'), 'time' => LocalTime::now()->format('H:i')],
         ]);
     }
 
-    /** @return array<string, mixed> */
-    private function row(string $key, string $kind, string $tone, string $what, string $client, string $waitingFor, ?CarbonInterface $since, string $url, ?string $note): array
+    /**
+     * One in the list, as the page of its role shows it.
+     *
+     * @param  array{key: string, type: string, item: Quotation|Refund|Inquiry|SiteVisit|Schedule}  $row
+     * @return array<string, string|null>
+     */
+    private function card(array $row): array
     {
+        $item = $row['item'];
+
         return [
-            'key' => $key,
-            'kind' => ['label' => $kind, 'tone' => $tone],
-            'what' => $what,
-            'client' => $client,
-            'note' => $note,
-            'waiting_for' => $waitingFor,
-            'since' => $since === null ? null : LocalTime::ago($since),
-            'url' => $url,
-            'sort' => $since?->getTimestamp() ?? PHP_INT_MAX,
+            ...match (true) {
+                $item instanceof Inquiry => [...OrderCheckPresenter::card($item), 'kind' => 'Order check'],
+                $item instanceof Refund => $this->decision(ApprovalPresenter::refundCard($item)),
+                $item instanceof Quotation && $row['type'] === 'quotation' => $this->decision(ApprovalPresenter::card($item)),
+                default => [...ClientAnswerPresenter::card($item), 'kind' => 'Client’s answer'],
+            },
+            'url' => $this->url($row['key']),
         ];
     }
 
     /**
-     * A yes a client gave outside the app, which the Records Coordinator, or the Administrator, records with proof.
+     * @param  array<string, mixed>  $card
+     * @return array<string, string|null>
+     */
+    private function decision(array $card): array
+    {
+        return [
+            'kind' => $card['kind'],
+            'waiting' => $card['waiting'],
+            'heading' => $card['reference'].' · '.($card['name'] ?? 'Refund'),
+            'who' => $card['client'].($card['by'] === null ? '' : ", by {$card['by']}"),
+            'amount' => $card['total'],
+        ];
+    }
+
+    /**
+     * The one that is open, in full, under its own type.
      *
+     * @param  array{key: string, type: string, item: Quotation|Refund|Inquiry|SiteVisit|Schedule}  $row
      * @return array<string, mixed>
      */
-    private function answer(string $key, string $kind, Inquiry $inquiry, string $what, ?CarbonInterface $since): array
+    private function open(array $row): array
     {
-        return $this->row($key, $kind, 'green', "{$inquiry->reference} {$what}", $inquiry->client->full_name, 'Client, recorded with proof', $since, route('records.approvals', ['item' => $key], absolute: false), null);
+        $item = $row['item'];
+        $inquiry = match (true) {
+            $item instanceof Inquiry => $item,
+            $item instanceof Refund => $item->quotation->inquiry,
+            default => $item->inquiry,
+        };
+
+        if ($item instanceof Quotation) {
+            QuotationPresenter::load($inquiry);
+        }
+
+        return [
+            'url' => $this->url($row['key']),
+            'title' => $inquiry->reference.($item instanceof Refund ? ' refund' : ''),
+            ...match (true) {
+                $item instanceof Inquiry => ['check' => $this->check($item)],
+                $item instanceof Refund => ['refund' => ApprovalPresenter::refund($item->load([
+                    ...array_map(fn (string $relation): string => "quotation.inquiry.{$relation}", PaymentLedger::LOAD),
+                    'quotation.inquiry.projects', 'quotation.inquiry.statusHistory', 'quotation.inquiry.staff.user',
+                ]))],
+                $item instanceof Quotation && $row['type'] === 'quotation' => ['quotation' => ApprovalPresenter::detail($item)],
+                default => [
+                    'answer' => [...ClientAnswerPresenter::card($item), ...ClientAnswerPresenter::detail($item)],
+                    'recorded' => ClientAnswerPresenter::recorded(),
+                ],
+            },
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function check(Inquiry $inquiry): array
+    {
+        return OrderCheckPresenter::of(
+            $inquiry->load(OrderCheckPresenter::LOAD),
+            fn (string $tab): string => route('owner.inquiries.show', ['inquiry' => $inquiry, 'tab' => $tab], absolute: false),
+        );
+    }
+
+    private function url(string $key): string
+    {
+        return route('admin.approvals', ['item' => $key], absolute: false);
     }
 }

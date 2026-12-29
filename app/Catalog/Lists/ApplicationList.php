@@ -4,7 +4,6 @@ namespace App\Catalog\Lists;
 
 use App\Catalog\CatalogListDefinition;
 use App\Models\Application;
-use App\Models\StoneType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -15,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ApplicationList extends CatalogListDefinition
 {
+    protected ?string $usedColumn = 'stone_types_count';
+
     public function title(): string
     {
         return 'Applications';
@@ -50,7 +51,7 @@ class ApplicationList extends CatalogListDefinition
     public function fields(): array
     {
         return [
-            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'group' => 'Identity', 'required' => true, 'max' => 150, 'hint' => 'Such as Kitchen islands.'],
+            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'required' => true, 'max' => 150],
         ];
     }
 
@@ -67,7 +68,8 @@ class ApplicationList extends CatalogListDefinition
     public function row(Model $item): array
     {
         return [
-            'cells' => [self::count((int) $item->getAttribute('stone_types_count'), 'stone type')],
+            'cells' => [(string) $item->getAttribute('stone_types_count')],
+            'facts' => [['Stone types', (string) $item->getAttribute('stone_types_count')]],
             'values' => ['name' => $item->name],
         ];
     }
@@ -79,13 +81,11 @@ class ApplicationList extends CatalogListDefinition
 
     public function usage(Model $item): ?string
     {
-        $types = StoneType::query()->whereNull('archived_at')->whereHas('applications', fn (Builder $any) => $any->whereKey($item->id))->count();
-
-        return $types === 0 ? null : self::count($types, 'stone type').' list it';
+        return self::uses((int) $item->getAttribute('stone_types_count'), 'stone type');
     }
 
     public function snapshot(Model $item): array
     {
-        return ['name' => $item->name];
+        return ['name' => $item->name, 'switched_on' => $item->is_active];
     }
 }

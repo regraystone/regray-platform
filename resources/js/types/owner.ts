@@ -78,6 +78,11 @@ export type Backup = {
 export type OwnerInquiryRow = ListedInquiry & {
     review: Review | null;
     chat_id: number | null;
+    /** Who works on it, while that can change. */
+    team: {
+        sales: { id: number; name: string };
+        draftsman: { id: number; name: string };
+    } | null;
 };
 
 export type AuditEntry = {

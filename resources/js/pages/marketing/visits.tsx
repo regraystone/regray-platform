@@ -1,13 +1,16 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { AssignVisit, BookVisitWindow } from '@/components/admin/visit-windows';
+import type { Booking } from '@/components/admin/visit-windows';
 import { ClaimButton } from '@/components/staff/claim-button';
 import {
     ActionBar,
     Badge,
     EmptyRow,
     PageHead,
+    StaffButton,
     staffButton,
     tabClass,
     TabCount,
@@ -33,6 +36,8 @@ type Props = {
     confirmed: ListedVisit[];
     past: ListedVisit[] | null;
     selected: SelectedVisit | null;
+    /** For the Administrator, who books in a window. */
+    booking: Booking | null;
     times: Option[];
     today: string;
 };
@@ -248,6 +253,7 @@ export default function Visits({
     confirmed,
     past,
     selected,
+    booking,
     times,
     today,
 }: Props) {
@@ -266,24 +272,39 @@ export default function Visits({
         confirmed: 'No confirmed visits yet.',
         past: 'No past visits yet.',
     };
+    const toAssign = needsAction.some((visit) => visit.id === selected?.id);
     const selectedTab: StageTab =
         (['waiting', 'confirmed'] as const).find((key) =>
             lists[key].some((visit) => visit.id === selected?.id),
         ) ?? 'waiting';
     const [tab, setTab] = useState<StageTab>(past ? 'past' : selectedTab);
+    const [isBooking, setIsBooking] = useState(false);
+    // Closing a window takes what it opened for out of the address.
+    const leave = () =>
+        router.get(visitsPage(), {}, { preserveScroll: true, replace: true });
+    const book = (size: 'base' | 'bar') => {
+        const label = (
+            <>
+                <Plus aria-hidden={true} className="size-4" />
+                Book for a client
+            </>
+        );
+
+        return booking ? (
+            <StaffButton size={size} onClick={() => setIsBooking(true)}>
+                {label}
+            </StaffButton>
+        ) : (
+            <Link href={create()} className={staffButton({ size })}>
+                {label}
+            </Link>
+        );
+    };
 
     return (
         <>
             <Head title="Showroom visits" />
-            <PageHead
-                title="Showroom visits"
-                action={
-                    <Link href={create()} className={staffButton()}>
-                        <Plus aria-hidden={true} className="size-4" />
-                        Book for a client
-                    </Link>
-                }
-            >
+            <PageHead title="Showroom visits" action={book('base')}>
                 <span className="max-lg:sr-only">
                     Claim the client’s lead, then choose the sales person. They
                     approve the visit.
@@ -415,7 +436,29 @@ export default function Visits({
                 )}
             </div>
 
-            {selected?.asked && (
+            {booking && (isBooking || booking.client !== null) && (
+                <BookVisitWindow
+                    key={booking.client}
+                    booking={booking}
+                    times={times}
+                    today={today}
+                    onClose={() => {
+                        setIsBooking(false);
+
+                        if (booking.client !== null) {
+                            leave();
+                        }
+                    }}
+                />
+            )}
+            {booking && selected?.asked && toAssign && (
+                <AssignVisit
+                    key={selected.id}
+                    visit={selected}
+                    onClose={leave}
+                />
+            )}
+            {selected?.asked && !(booking && toAssign) && (
                 <VisitDialog
                     key={selected.id}
                     visit={selected}
@@ -424,12 +467,7 @@ export default function Visits({
                 />
             )}
 
-            <ActionBar>
-                <Link href={create()} className={staffButton({ size: 'bar' })}>
-                    <Plus aria-hidden={true} className="size-4" />
-                    Book for a client
-                </Link>
-            </ActionBar>
+            <ActionBar>{book('bar')}</ActionBar>
         </>
     );
 }

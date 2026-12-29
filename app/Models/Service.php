@@ -74,7 +74,7 @@ class Service extends Model
     }
 
     /**
-     * Its price list, every price it has had and the ones to come.
+     * Every price it has had. App\Services\PriceList picks the one in force.
      *
      * @return HasMany<ServicePrice, $this>
      */

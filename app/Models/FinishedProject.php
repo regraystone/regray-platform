@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * A finished project shown on the website, as one of its Blogs.
@@ -64,6 +65,18 @@ class FinishedProject extends Model
     public function images(): HasMany
     {
         return $this->hasMany(FinishedProjectImage::class)->orderBy('position');
+    }
+
+    /**
+     * Its cover, then its other photos, each once. The images may hold the cover too.
+     *
+     * @return Collection<int, File>
+     */
+    public function photos(): Collection
+    {
+        $this->loadMissing(['cover', 'images.file']);
+
+        return collect([$this->cover, ...$this->images->map(fn (FinishedProjectImage $image): File => $image->file)])->unique('id')->values();
     }
 
     /** @return BelongsToMany<ProjectCategory, $this> */

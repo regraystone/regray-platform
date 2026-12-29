@@ -13,14 +13,13 @@ beforeEach(function () {
     $this->admin = staff(Role::Administrator, 'Andrea Villanueva');
 });
 
-test('the Administrator lands on the approvals, with their own menu counts', function () {
-    $this->actingAs($this->admin)->get(route('dashboard'))->assertRedirect(route('admin.approvals'));
-    $this->get(route('admin.approvals'))->assertInertia(fn (Assert $page) => $page
-        ->component('admin/approvals')
+test('the Administrator lands on their Home, with their own menu counts', function () {
+    $this->actingAs($this->admin)->get(route('dashboard'))->assertRedirect(route('admin.home'));
+    $this->get(route('admin.home'))->assertInertia(fn (Assert $page) => $page
+        ->component('admin/home')
         ->where('staff.role', 'Administrator')
         ->has('staff.counts.approvals')
         ->has('staff.counts.links')
-        ->has('staff.counts.checks')
         ->has('staff.counts.inbox'));
 });
 
@@ -61,25 +60,10 @@ test('a policy still checks the step, so nothing is done out of order', function
     $this->get(route('owner.approvals.show', $quotation))->assertRedirect(route('owner.inquiries.show', $inquiry));
 });
 
-test('the approvals list every kind that waits, each opening on the page that gives it', function () {
-    Storage::fake('local');
-    (new QuotationTermSeeder)->run();
-    $paolo = staff(Role::Sales, 'Paolo Santiago');
-    $quotation = submittedFor(qualifiedFor($paolo), $paolo);
-
-    $this->actingAs($this->admin)->get(route('admin.approvals'))->assertInertia(fn (Assert $page) => $page
-        ->has('waiting', 1)
-        ->where('waiting.0.kind.label', 'Quotation')
-        ->where('waiting.0.waiting_for', 'Owner')
-        ->where('waiting.0.url', route('owner.approvals.show', $quotation, absolute: false)));
-
-    $this->get(route('owner.approvals.show', $quotation))->assertOk();
-});
-
 test('only the Administrator opens the Administrator pages', function (Role $role) {
     $this->actingAs(staff($role));
 
-    foreach (['admin.approvals', 'admin.accounts', 'admin.roles', 'admin.people', 'admin.prices', 'admin.holidays', 'admin.settings', 'admin.legal'] as $page) {
+    foreach (['admin.home', 'admin.approvals', 'admin.accounts', 'admin.roles', 'admin.clients', 'admin.holidays', 'admin.legal', 'admin.terms', 'admin.limits', 'admin.sign-ins', 'admin.failed', 'admin.health'] as $page) {
         $this->get(route($page))->assertForbidden();
     }
 })->with([Role::Owner, Role::Marketing, Role::Sales, Role::Accounting, Role::SupplyOperations]);

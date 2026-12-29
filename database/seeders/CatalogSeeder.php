@@ -53,7 +53,7 @@ class CatalogSeeder extends Seeder
                 'logo_file_id' => self::file($data['logo'])->id,
                 'cover_file_id' => $data['cover'] ? self::file($data['cover'])->id : null,
                 'is_active' => true,
-                'sort_order' => $order,
+                'sort_order' => $order + 1,
             ]);
 
             $brand->facts()->delete();
@@ -87,7 +87,7 @@ class CatalogSeeder extends Seeder
                     'image_file_id' => $data['image'] ? self::file($data['image'])->id : null,
                     'is_advisory' => $data['is_advisory'],
                     'is_active' => true,
-                    'sort_order' => $order,
+                    'sort_order' => $order + 1,
                 ]);
             }
         }
@@ -99,7 +99,7 @@ class CatalogSeeder extends Seeder
                 'image_file_id' => $data['image'] ? self::file($data['image'])->id : null,
                 'is_backlit' => $data['is_backlit'],
                 'is_active' => true,
-                'sort_order' => $order,
+                'sort_order' => $order + 1,
             ]);
 
             $ordered = fn (array $ids): array => collect($ids)
@@ -131,7 +131,7 @@ class CatalogSeeder extends Seeder
         foreach ($this->data('furniture_types') as $order => $data) {
             FurnitureType::query()->updateOrCreate(['slug' => $data['slug']], [
                 'name' => $data['name'],
-                'sort_order' => $order,
+                'sort_order' => $order + 1,
             ]);
         }
     }

@@ -6,6 +6,7 @@ use App\Enums\BookingStatus;
 use App\Enums\ContactType;
 use App\Enums\ConversationType;
 use App\Enums\Permission;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\ChatPresenter;
 use App\Http\Requests\Staff\MessageRequest;
@@ -81,7 +82,7 @@ class InboxController extends Controller
                 ->with('roles')
                 ->orderBy('name')
                 ->get()
-                ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'role' => ucfirst((string) $person->getRoleNames()->first())]),
+                ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'role' => $this->role($person)]),
         ]);
     }
 
@@ -194,7 +195,7 @@ class InboxController extends Controller
                 $unclaimed => 'Not claimed yet. Every Marketing person can read this chat.',
                 $chat->type === ConversationType::Team => 'Your lead. Only you reply here.',
                 $chat->type === ConversationType::Inquiry => $canSend ? ChatPresenter::members($chat) : ($chat->inquiry?->title() ?? '').'. You can read this chat, and Sales replies.',
-                default => ucfirst((string) $chat->members->first(fn (ConversationMember $member): bool => $member->user_id !== $user->id)?->user->getRoleNames()->first()),
+                default => $this->role($chat->members->first(fn (ConversationMember $member): bool => $member->user_id !== $user->id)?->user),
             },
             'unclaimed' => $unclaimed,
             'lead_id' => $lead?->id,
@@ -205,6 +206,12 @@ class InboxController extends Controller
             'client' => $chat->type === ConversationType::Team ? $this->client($chat) : null,
             'group' => $chat->inquiry === null ? null : $this->group($chat, $chat->inquiry, $user),
         ];
+    }
+
+    /** "Records Coordinator" */
+    private function role(?User $person): string
+    {
+        return Role::tryFrom((string) $person?->getRoleNames()->first())?->label() ?? '';
     }
 
     /** @return array<string, mixed> */

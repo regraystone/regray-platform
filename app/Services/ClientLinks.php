@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Exceptions\ActionBlocked;
 use App\Models\Client;
 use App\Models\Conversation;
+use App\Models\Inquiry;
 use App\Models\User;
 use App\Notifications\WorkNotice;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,7 +32,7 @@ class ClientLinks
      * Each record with no account and the new account it matches, the newest
      * account first.
      *
-     * @return Collection<int, array{record: Client, user: User, by: non-empty-list<string>}>
+     * @return Collection<int, array{record: Client, account: Client, by: non-empty-list<string>}>
      */
     public function waiting(): Collection
     {
@@ -62,7 +63,7 @@ class ClientLinks
                 $by = $account->user === null ? [] : $this->matchedBy($record, $account->user, $account);
 
                 if ($by !== [] && ! in_array("{$record->id}:{$account->user_id}", $dismissed, true)) {
-                    $matches[] = ['record' => $record, 'user' => $account->user, 'by' => $by];
+                    $matches[] = ['record' => $record, 'account' => $account, 'by' => $by];
                 }
             }
         }
@@ -95,7 +96,7 @@ class ClientLinks
     /** Tells the Administrator when a new account matches a client already on file. */
     public function noticeAccount(User $user): void
     {
-        $match = $this->waiting()->first(fn (array $match): bool => $match['user']->is($user));
+        $match = $this->waiting()->first(fn (array $match): bool => $match['account']->user_id === $user->id);
 
         if ($match !== null) {
             // Asked by name, so a system with no Administrator yet still registers clients.
@@ -104,7 +105,7 @@ class ClientLinks
                 'client.on_file',
                 "{$user->name} may already be on file",
                 'Their new account has the same '.implode(' and ', $match['by'])." as the record of {$match['record']->full_name}. Link them, or say they are not the same person.",
-                route('admin.people', absolute: false),
+                route('admin.clients', ['tab' => 'link'], absolute: false),
                 "client:{$match['record']->id}",
             ));
         }
@@ -117,19 +118,33 @@ class ClientLinks
     public function link(User $by, Client $record, User $user): void
     {
         DB::transaction(function () use ($by, $record, $user): void {
-            $record = Client::query()->whereKey($record->id)->lockForUpdate()->with(['contacts', 'inquiries.staff.user', 'inquiries.conversation', 'lead.owner'])->firstOrFail();
+            $record = Client::query()->whereKey($record->id)->lockForUpdate()->with('contacts')->firstOrFail();
             $made = Client::query()->where('user_id', $user->id)->lockForUpdate()->with('contacts')->first();
 
             if ($record->user_id !== null) {
                 throw new ActionBlocked("{$record->full_name} is already linked to an account.");
             }
 
-            if ($made !== null && ($made->lead()->exists() || $made->inquiries()->exists() || $made->teamChat()->exists())) {
+            if ($made === null || $this->matchedBy($record, $user, $made) === []) {
+                throw new ActionBlocked("{$record->full_name} and this account no longer have the same phone or verified email.");
+            }
+
+            if ($made->lead()->exists() || $made->inquiries()->exists() || $made->teamChat()->exists()) {
                 throw new ActionBlocked("{$user->name} has already started their own chat or inquiry, so the two records cannot be joined here.");
             }
 
-            $contacts = $made === null ? new Collection : $made->contacts;
-            $made?->delete();
+            if ($made->loyaltyEntries()->exists() && $record->loyaltyEntries()->exists()) {
+                throw new ActionBlocked("{$record->full_name} and this account both have points already, so the two records cannot be joined here.");
+            }
+
+            // Locked before they are read, so a lead or a team that changes at the same time never leaves the old person in a new chat.
+            $record->inquiries()->orderBy('id')->lockForUpdate()->get(['id']);
+            $record->lead()->lockForUpdate()->first(['id']);
+            $record->load(['inquiries.staff.user', 'inquiries.conversation', 'lead.owner']);
+
+            $contacts = $made->contacts;
+            $made->loyaltyEntries()->update(['client_id' => $record->id]);
+            $made->delete();
 
             $record->update(['user_id' => $user->id, 'full_name' => $user->name]);
 
@@ -139,13 +154,9 @@ class ClientLinks
 
             // With an account, the client now has the group chat of each inquiry under way.
             foreach ($record->inquiries as $inquiry) {
-                $sales = $inquiry->assigned(Role::Sales);
-                $draftsman = $inquiry->assigned(Role::Draftsman);
-
-                if ($inquiry->conversation === null && $sales !== null && $draftsman !== null && $record->lead?->owner !== null
-                    && in_array($inquiry->status, InquiryStatus::open(), true)) {
+                if (self::opensChat($record, $inquiry)) {
                     $inquiry->setRelation('client', $record);
-                    $this->chats->inquiryChat($inquiry, $record->lead->owner, $sales, $draftsman);
+                    $this->chats->inquiryChat($inquiry, $record->lead->owner, $inquiry->assigned(Role::Sales), $inquiry->assigned(Role::Draftsman));
                 }
             }
 
@@ -156,19 +167,45 @@ class ClientLinks
             }
 
             $this->audit->record($by, 'client.linked', $record, ['account' => [null, $user->email]]);
+            $record->lead?->owner?->notify(new WorkNotice(
+                'client.linked',
+                "{$record->full_name} has an account now",
+                "{$by->name} linked your lead to the account they made.",
+                route('marketing.leads', absolute: false),
+                "client:{$record->id}",
+            ));
         });
+    }
+
+    /** Whether linking the record opens the group chat of this inquiry of theirs. */
+    public static function opensChat(Client $record, Inquiry $inquiry): bool
+    {
+        return $inquiry->conversation === null
+            && $record->lead?->owner !== null
+            && $inquiry->assigned(Role::Sales) !== null
+            && $inquiry->assigned(Role::Draftsman) !== null
+            && in_array($inquiry->status, InquiryStatus::open(), true);
     }
 
     public function dismiss(User $by, Client $record, User $user): void
     {
         DB::transaction(function () use ($by, $record, $user): void {
-            DB::table('client_link_dismissals')->insertOrIgnore([
+            $made = Client::query()->where('user_id', $user->id)->with('contacts')->first();
+
+            if ($record->user_id !== null || $made === null || $this->matchedBy($record, $user, $made) === []) {
+                throw new ActionBlocked("{$record->full_name} and this account do not match any more.");
+            }
+
+            $isNew = DB::table('client_link_dismissals')->insertOrIgnore([
                 'client_id' => $record->id,
                 'user_id' => $user->id,
                 'dismissed_by' => $by->id,
                 'created_at' => now(),
             ]);
-            $this->audit->record($by, 'client.link_dismissed', $record, ['account' => [$user->email, null]]);
+
+            if ($isNew > 0) {
+                $this->audit->record($by, 'client.link_dismissed', $record, ['account' => [$user->email, null]]);
+            }
         });
     }
 }

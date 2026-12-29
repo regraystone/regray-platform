@@ -4,7 +4,8 @@ import { FieldError, labelClass } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
 import type { StockPhoto } from '@/types/supply';
 
-const MAX_PHOTOS = 12;
+// PHP drops files past its max_file_uploads, which is 20 unless changed.
+const MAX_NEW = 20;
 const MAX_BYTES = 10 * 1024 * 1024;
 // The same as StockPhotos::MOST_BYTES. Photos that are saved already are not sent again.
 const MAX_TOTAL_BYTES = 60 * 1024 * 1024;
@@ -53,22 +54,31 @@ function problemOf(file: File): string | null {
         return `${file.name} is an iPhone photo (HEIC). Save it as a JPG first.`;
     }
 
-    if (!/\.(png|jpe?g)$/i.test(file.name)) {
-        return `${file.name} is not a PNG or JPG.`;
+    if (!/\.(png|jpe?g|webp)$/i.test(file.name)) {
+        return `${file.name} is not a PNG, JPG or WebP.`;
     }
 
     return file.size > MAX_BYTES ? `${file.name} is over 10 MB.` : null;
 }
 
-/** One to 12 photos. The one with the star shows first everywhere. */
+/** One photo or more. The one with the star shows first everywhere. */
 export function PhotosField({
     value,
     onChange,
     error,
+    max = 12,
+    main: mainWord = 'main',
+    stacked = false,
 }: {
     value: PickedPhotos;
     onChange: (value: PickedPhotos) => void;
     error?: string;
+    /** The most it holds. The server checks the same number. */
+    max?: number;
+    /** What the page calls the photo with the star. */
+    main?: 'main' | 'cover';
+    /** The large photo stays above the others, for half a window. */
+    stacked?: boolean;
 }) {
     const name = useId();
     const [problems, setProblems] = useState<string[]>([]);
@@ -93,12 +103,16 @@ export function PhotosField({
 
     const add = (files: File[]) => {
         const good = files.filter((file) => problemOf(file) === null);
-        const room = MAX_PHOTOS - items.length;
+        const room = max - items.length;
         let total = items.reduce(
             (sum, photo) => sum + (photo.file?.size ?? 0),
             0,
         );
-        const fitting = good.slice(0, room).filter((file) => {
+        const count = items.filter((photo) => photo.file).length;
+        const isOver = good.length > room;
+        const isMany = count + Math.min(good.length, room) > MAX_NEW;
+        const tried = good.slice(0, Math.min(room, MAX_NEW - count));
+        const fitting = tried.filter((file) => {
             const fits = total + file.size <= MAX_TOTAL_BYTES;
             total += fits ? file.size : 0;
 
@@ -113,10 +127,15 @@ export function PhotosField({
 
         setProblems([
             ...files.flatMap((file) => problemOf(file) ?? []),
-            ...(good.length > room
-                ? [`Only ${MAX_PHOTOS} photos fit. The rest were left out.`]
+            ...(isOver
+                ? [`Only ${max} photos fit. The rest were left out.`]
                 : []),
-            ...(fitting.length < Math.min(good.length, room)
+            ...(isMany
+                ? [
+                      `Only ${MAX_NEW} new photos can be saved at once. Save these first, then add the rest.`,
+                  ]
+                : []),
+            ...(fitting.length < tried.length
                 ? [
                       'New photos can be up to 60 MB together. Those that did not fit were left out. Save these first, or add smaller ones.',
                   ]
@@ -142,7 +161,7 @@ export function PhotosField({
         <input
             type="file"
             multiple
-            accept="image/png,image/jpeg"
+            accept="image/png,image/jpeg,image/webp"
             aria-label="Add photos"
             onChange={(event) => {
                 add([...(event.target.files ?? [])]);
@@ -160,12 +179,12 @@ export function PhotosField({
             <legend className={labelClass}>Photos</legend>
             <p className="mt-1 mb-2 text-[13px] text-quiet">
                 {items.length === 0 ? (
-                    `Add at least 1, up to ${MAX_PHOTOS}. With more than one, you choose the main photo.`
+                    `Add at least 1, up to ${max}. With more than one, you choose the ${mainWord} photo.`
                 ) : (
                     <>
                         <span className="sm:hidden">Tap</span>
                         <span className="max-sm:hidden">Click</span> a photo to
-                        make it the main one. It shows first everywhere.
+                        make it the {mainWord} photo. It shows first everywhere.
                     </>
                 )}
             </p>
@@ -179,11 +198,17 @@ export function PhotosField({
                     Add photos
                 </label>
             ) : (
-                <div className="grid gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-3.5">
+                <div
+                    className={cn(
+                        'grid gap-2.5',
+                        !stacked &&
+                            'sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-3.5',
+                    )}
+                >
                     <div className="relative h-50 overflow-hidden rounded-md bg-neutral-100 sm:h-54">
                         <img
                             src={shown?.url}
-                            alt="Main"
+                            alt={mainWord === 'main' ? 'Main' : 'Cover'}
                             className="size-full object-cover"
                         />
                         <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-semibold text-neutral-50">
@@ -191,7 +216,7 @@ export function PhotosField({
                                 aria-hidden={true}
                                 className="size-3.5 fill-current"
                             />
-                            Main photo
+                            {mainWord === 'main' ? 'Main' : 'Cover'} photo
                         </span>
                     </div>
                     <div className="min-w-0">
@@ -207,8 +232,8 @@ export function PhotosField({
                                         <label
                                             title={
                                                 isMain
-                                                    ? 'The main photo'
-                                                    : 'Make this the main photo'
+                                                    ? `The ${mainWord} photo`
+                                                    : `Make this the ${mainWord} photo`
                                             }
                                             className={cn(
                                                 'relative block h-21 cursor-pointer overflow-hidden rounded-md bg-neutral-100 has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue-600',
@@ -227,7 +252,7 @@ export function PhotosField({
                                                         main: photo.key,
                                                     })
                                                 }
-                                                aria-label={`Photo ${index + 1} as the main photo`}
+                                                aria-label={`Photo ${index + 1} as the ${mainWord} photo`}
                                                 className="sr-only"
                                             />
                                             <img
@@ -269,7 +294,7 @@ export function PhotosField({
                                     </div>
                                 );
                             })}
-                            {items.length < MAX_PHOTOS && (
+                            {items.length < max && (
                                 <label className={cn(addClass, 'h-21')}>
                                     {input}
                                     <ImagePlus
@@ -281,7 +306,7 @@ export function PhotosField({
                             )}
                         </div>
                         <p className="mt-2 text-[13px] text-quiet">
-                            {items.length} of {MAX_PHOTOS} photos
+                            {items.length} of {max} photos
                         </p>
                     </div>
                 </div>

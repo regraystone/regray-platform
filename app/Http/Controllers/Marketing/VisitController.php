@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketing;
 
 use App\Enums\BookingStatus;
 use App\Enums\ContactType;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\VisitPresenter;
@@ -22,16 +23,17 @@ use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class VisitController extends Controller
 {
-    private const array LOADS = ['lead.client', 'lead.inquiries.staff.user', 'sales', 'responses.sales'];
+    private const array LOADS = ['lead.client', 'lead.owner', 'lead.inquiries.staff.user', 'sales', 'responses.sales'];
 
     /** What the tables read. */
-    private const array LISTED = [...self::LOADS, 'lead.owner', 'lead.client.contacts', 'lead.client.user', 'lead.client.teamChat', 'bookedBy'];
+    private const array LISTED = [...self::LOADS, 'lead.client.contacts', 'lead.client.inquiries.conversation', 'lead.client.user', 'lead.client.teamChat', 'bookedBy'];
 
     public function index(Request $request, MarketingWork $work, StaffPicker $staff): Response
     {
@@ -42,12 +44,12 @@ class VisitController extends Controller
         $upcoming = $this->mine($user)->where('starts_at', '>', now())->with(self::LISTED)->orderBy('starts_at')->get();
 
         $selected = $this->selected($user, $request->integer('visit'))
-            ?? $needsAction->first(fn (ShowroomBooking $visit): bool => $visit->lead->isOwnedBy($user));
+            ?? $needsAction->first(fn (ShowroomBooking $visit): bool => $visit->lead->isHandledBy($user));
 
         return Inertia::render('marketing/visits', [
-            'needsAction' => $needsAction->map(fn (ShowroomBooking $visit): array => VisitPresenter::row($visit)),
-            'waiting' => $upcoming->where('status', BookingStatus::AwaitingSales)->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit))->values(),
-            'confirmed' => $upcoming->where('status', BookingStatus::Confirmed)->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit))->values(),
+            'needsAction' => $needsAction->map(fn (ShowroomBooking $visit): array => VisitPresenter::row($visit, $user)),
+            'waiting' => $upcoming->where('status', BookingStatus::AwaitingSales)->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit, $user))->values(),
+            'confirmed' => $upcoming->where('status', BookingStatus::Confirmed)->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit, $user))->values(),
             'past' => ! $past ? null : $this->mine($user)
                 ->where(fn (Builder $visit) => $visit
                     ->where('starts_at', '<=', now())
@@ -56,13 +58,20 @@ class VisitController extends Controller
                 ->latest('starts_at')
                 ->limit(50)
                 ->get()
-                ->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit)),
+                ->map(fn (ShowroomBooking $visit): array => VisitPresenter::listed($visit, $user)),
             'selected' => $selected === null ? null : [
-                ...VisitPresenter::selected($selected),
+                ...VisitPresenter::selected($selected, $user),
                 'block' => $staff->block($selected),
                 'people' => $staff->forVisit($selected),
                 'asked' => $request->filled('visit'),
             ],
+            // What the window to book needs. Marketing books on its own page.
+            'booking' => $user->isAdministrator() ? [
+                'clients' => Client::query()->whereHas('lead', fn (Builder $lead) => $lead->handledBy($user))->with('contacts')->orderBy('full_name')->get()
+                    ->map(fn (Client $client): array => ['id' => $client->id, 'name' => implode(', ', array_filter([$client->full_name, self::phone($client)]))]),
+                'salesPeople' => $staff->withOpenInquiries(Role::Sales),
+                'client' => $request->integer('book') ?: null,
+            ] : null,
             'times' => ShowroomBookingService::startTimes(),
             'today' => LocalTime::now()->format('Y-m-d'),
         ]);
@@ -78,13 +87,11 @@ class VisitController extends Controller
             abort(403);
         }
 
-        $phone = $client?->contact(ContactType::Phone);
-
         return Inertia::render('marketing/book-visit', [
             'client' => $client === null ? null : [
                 'id' => $client->id,
                 'name' => $client->full_name,
-                'phone' => $phone === null ? null : PhoneNumber::display($phone),
+                'phone' => self::phone($client),
                 'has_account' => $client->user_id !== null,
             ],
             'clients' => $client !== null ? [] : InquiryController::clientsOf($user),
@@ -119,11 +126,24 @@ class VisitController extends Controller
         abort_if($client->lead === null, 403);
         Gate::authorize('book', $client->lead);
 
-        $visit = $visits->book($client->lead, $request->user(), $request->startsAt(), $request->validated('notes'));
+        $sales = $request->filled('sales_id') ? User::query()->findOrFail($request->integer('sales_id')) : null;
+        Gate::allowIf($sales === null || $request->user()->can(Permission::BookingsAssign->value));
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'The visit is booked. Now pick a sales person.']);
+        $visit = DB::transaction(function () use ($request, $visits, $client, $sales): ShowroomBooking {
+            $visit = $visits->book($client->lead, $request->user(), $request->startsAt(), $request->validated('notes'));
 
-        return to_route('marketing.visits', ['visit' => $visit->id]);
+            if ($sales !== null) {
+                $visits->assign($visit, $request->user(), $sales);
+            }
+
+            return $visit;
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $sales === null
+            ? 'The visit is booked. Now pick a sales person.'
+            : "The visit is booked, and {$sales->name} has been asked to take it."]);
+
+        return to_route('marketing.visits', $sales === null ? ['visit' => $visit->id] : []);
     }
 
     public function assign(Request $request, ShowroomBooking $booking, ShowroomBookingService $visits): RedirectResponse
@@ -176,10 +196,17 @@ class VisitController extends Controller
         return to_route('marketing.visits');
     }
 
+    private static function phone(Client $client): ?string
+    {
+        $phone = $client->contact(ContactType::Phone);
+
+        return $phone === null ? null : PhoneNumber::display($phone);
+    }
+
     /** @return Builder<ShowroomBooking> */
     private function mine(User $user): Builder
     {
-        return ShowroomBooking::query()->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id));
+        return ShowroomBooking::query()->whereHas('lead', fn (Builder $lead) => $lead->handledBy($user));
     }
 
     private function selected(User $user, int $id): ?ShowroomBooking

@@ -3,16 +3,16 @@
 namespace App\Catalog\Lists;
 
 use App\Catalog\CatalogListDefinition;
+use App\Catalog\Offered;
 use App\Models\Application;
 use App\Models\CareTip;
 use App\Models\EdgeProfile;
 use App\Models\Finish;
-use App\Models\Service;
-use App\Models\Stone;
 use App\Models\StoneType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The kinds of stone, such as Marble, with the finishes, edge profiles,
@@ -22,15 +22,11 @@ use Illuminate\Validation\Rule;
  */
 class StoneTypeList extends CatalogListDefinition
 {
-    public bool $hasSwitch = true;
+    public bool $isWide = true;
 
     public bool $hasOrder = true;
 
     public ?string $slugColumn = 'slug';
-
-    public ?string $imageColumn = 'image_file_id';
-
-    public string $folder = 'stone-types';
 
     /** Each list it shows, by its field: the pivot table and its key. */
     private const array LISTS = [
@@ -52,7 +48,7 @@ class StoneTypeList extends CatalogListDefinition
 
     public function subtitle(): string
     {
-        return 'The kinds of stone, with the finishes, edge profiles, applications and care tips their stones show.';
+        return 'The types of stone, and what their stones’ pages show.';
     }
 
     public function model(): string
@@ -63,40 +59,35 @@ class StoneTypeList extends CatalogListDefinition
     public function query(string $search): Builder
     {
         return self::search($this->live(), $search)
-            ->with(['image', 'finishes', 'edgeProfiles', 'applications', 'careTips'])
-            ->withCount(['stones' => fn (Builder $stones) => $stones->whereHas('product', fn (Builder $product) => $product->whereNull('archived_at'))])
+            ->with(['finishes', 'edgeProfiles', 'applications', 'careTips'])
+            ->withCount(['services' => fn (Builder $services) => $services->whereNull('services.archived_at'), 'stones' => fn (Builder $stones) => $stones->whereHas('product', fn (Builder $product) => $product->whereNull('archived_at'))])
             ->orderBy('sort_order')->orderBy('name');
     }
 
     public function columns(): array
     {
-        return ['Stones', 'On its stones’ pages', 'Order'];
+        return ['Stones', 'Order'];
     }
 
     public function fields(): array
     {
-        $options = fn (Builder $query, string $label = 'name'): array => $query->whereNull('archived_at')->get()
-            ->map(fn (Model $item): array => ['value' => (string) $item->getKey(), 'label' => (string) $item->getAttribute($label)])->values()->all();
-
         return [
-            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'group' => 'Identity', 'required' => true, 'max' => 150],
-            ['name' => 'slug', 'label' => 'Slug', 'type' => 'slug', 'group' => 'Identity'],
-            ['name' => 'image', 'label' => 'Thumbnail', 'type' => 'image', 'group' => 'Images'],
-            ['name' => 'description', 'label' => 'Description', 'type' => 'textarea', 'group' => 'Details', 'required' => true, 'max' => 2000, 'hint' => 'A stone of this type without its own description shows this.'],
-            ['name' => 'is_backlit', 'label' => 'Can be backlit', 'type' => 'switch', 'group' => 'Details', 'hint' => 'Its stones can be lit from behind, so the inquiry form offers backlighting.'],
-            ['name' => 'finishes', 'label' => 'Finishes', 'type' => 'multiselect', 'group' => 'On its stones’ pages', 'options' => $options(Finish::query()->where('is_advisory', false)->orderBy('sort_order')->orderBy('name'))],
-            ['name' => 'edge_profiles', 'label' => 'Edge profiles', 'type' => 'multiselect', 'group' => 'On its stones’ pages', 'options' => $options(EdgeProfile::query()->where('is_advisory', false)->orderBy('sort_order')->orderBy('name'))],
-            ['name' => 'applications', 'label' => 'Applications', 'type' => 'multiselect', 'group' => 'On its stones’ pages', 'options' => $options(Application::query()->orderBy('name'))],
-            ['name' => 'care_tips', 'label' => 'Care tips', 'type' => 'multiselect', 'group' => 'On its stones’ pages', 'options' => $options(CareTip::query()->orderBy('tip'), 'tip')],
+            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'width' => 'half', 'required' => true, 'max' => 150],
             self::orderField(),
-            self::activeField('On the website', 'When it is off, a new stone cannot be filed under it.'),
+            ['name' => 'description', 'label' => 'Description', 'type' => 'textarea', 'required' => true, 'max' => 2000],
+            ['name' => 'finishes', 'label' => 'Finishes', 'type' => 'multiselect', 'width' => 'third', 'options' => Offered::options(Finish::query()->where('is_advisory', false)->orderBy('sort_order')->orderBy('name'), fn (Finish $one): string => $one->name)],
+            ['name' => 'edge_profiles', 'label' => 'Edge profiles', 'type' => 'multiselect', 'width' => 'third', 'options' => Offered::options(EdgeProfile::query()->where('is_advisory', false)->orderBy('sort_order')->orderBy('name'), fn (EdgeProfile $one): string => $one->name)],
+            ['name' => 'applications', 'label' => 'Applications', 'type' => 'multiselect', 'width' => 'third', 'options' => Offered::options(Application::query()->orderBy('name'), fn (Application $one): string => $one->name)],
+            ['name' => 'care_tips', 'label' => 'Care tips', 'type' => 'multiselect', 'options' => Offered::options(CareTip::query()->orderBy('tip'), fn (CareTip $one): string => $one->tip)],
+            ['name' => 'is_backlit', 'label' => 'Can be backlit', 'type' => 'check'],
         ];
     }
 
     public function rules(?Model $item): array
     {
         $listed = ['nullable', 'array', 'max:50'];
-        $each = fn (string $table, bool $isStoneOption): array => ['integer', 'distinct', Rule::exists($table, 'id')->whereNull('archived_at')
+        $has = fn (string $field): array => $item === null ? [] : DB::table(self::LISTS[$field][0])->where('stone_type_id', $item->id)->pluck(self::LISTS[$field][1])->all();
+        $each = fn (string $table, bool $isStoneOption): array => ['integer', 'distinct', Offered::rule($table, $has($table))
             ->when($isStoneOption, fn ($rule) => $rule->where('is_advisory', false))];
 
         return [
@@ -127,27 +118,30 @@ class StoneTypeList extends CatalogListDefinition
 
     public function row(Model $item): array
     {
-        $shown = collect([
-            self::count($item->finishes->count(), 'finish', 'finishes'),
-            self::count($item->edgeProfiles->count(), 'edge'),
-            self::count($item->applications->count(), 'application'),
-            self::count($item->careTips->count(), 'tip'),
-        ])->implode(', ');
+        $names = fn (Collection $items, string $label = 'name'): string => $items->pluck($label)->implode(', ') ?: 'None yet';
 
         return [
-            'image' => $item->image?->url(),
-            'cells' => [self::count((int) $item->getAttribute('stones_count'), 'stone'), $shown, (string) $item->sort_order],
+            'cells' => [(string) $item->getAttribute('stones_count'), (string) $item->sort_order],
+            'facts' => [
+                ['Finishes', $names($item->finishes)],
+                ['Edge profiles', $names($item->edgeProfiles)],
+                ['Applications', $names($item->applications)],
+                ['Care tips', $names($item->careTips, 'tip')],
+                ['Can be backlit', $item->is_backlit ? 'Yes' : 'No'],
+                ['Description', $item->description ?: 'None yet'],
+                ['Stones', (string) $item->getAttribute('stones_count')],
+                ['Order', (string) $item->sort_order],
+            ],
+            // What was archived meanwhile cannot be chosen, so saving takes it off.
             'values' => [
                 'name' => $item->name,
-                'slug' => $item->slug,
                 'description' => $item->description,
                 'is_backlit' => $item->is_backlit,
-                'finishes' => $item->finishes->map(fn (Finish $one): string => (string) $one->id)->all(),
-                'edge_profiles' => $item->edgeProfiles->map(fn (EdgeProfile $one): string => (string) $one->id)->all(),
-                'applications' => $item->applications->map(fn (Application $one): string => (string) $one->id)->all(),
-                'care_tips' => $item->careTips->map(fn (CareTip $one): string => (string) $one->id)->all(),
+                'finishes' => $item->finishes->whereNull('archived_at')->values()->map(fn (Finish $one): string => (string) $one->id)->all(),
+                'edge_profiles' => $item->edgeProfiles->whereNull('archived_at')->values()->map(fn (EdgeProfile $one): string => (string) $one->id)->all(),
+                'applications' => $item->applications->whereNull('archived_at')->values()->map(fn (Application $one): string => (string) $one->id)->all(),
+                'care_tips' => $item->careTips->whereNull('archived_at')->values()->map(fn (CareTip $one): string => (string) $one->id)->all(),
                 'sort_order' => (string) $item->sort_order,
-                'is_active' => $item->is_active,
             ],
         ];
     }
@@ -173,15 +167,7 @@ class StoneTypeList extends CatalogListDefinition
 
     public function usage(Model $item): ?string
     {
-        $stones = Stone::query()->where('stone_type_id', $item->id)->whereHas('product', fn (Builder $product) => $product->whereNull('archived_at'))->count();
-
-        if ($stones > 0) {
-            return self::count($stones, 'stone').' '.($stones === 1 ? 'is' : 'are').' of this type';
-        }
-
-        $services = Service::query()->whereNull('archived_at')->whereHas('stoneTypes', fn (Builder $any) => $any->whereKey($item->id))->count();
-
-        return $services === 0 ? null : self::count($services, 'service').' '.($services === 1 ? 'is' : 'are').' made from it';
+        return self::uses((int) $item->getAttribute('stones_count'), 'stone') ?? self::uses((int) $item->getAttribute('services_count'), 'service');
     }
 
     public function snapshot(Model $item): array
@@ -189,7 +175,6 @@ class StoneTypeList extends CatalogListDefinition
         return [
             'name' => $item->name,
             'description' => $item->description,
-            'image_file_id' => $item->image_file_id,
             'is_backlit' => $item->is_backlit,
             'finishes' => $item->finishes()->pluck('name')->implode(', '),
             'edge_profiles' => $item->edgeProfiles()->pluck('name')->implode(', '),

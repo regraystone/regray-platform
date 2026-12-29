@@ -1,9 +1,9 @@
 import { useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import { Field, inputClass, StaffButton } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -44,11 +44,17 @@ export function ReasonDialog({
 }) {
     const [opened, setOpened] = useState(false);
     const open = isOpen ?? opened;
-    const setOpen = onOpenChange ?? setOpened;
     const form = useForm({ reason: '' });
+    const setOpen = (next: boolean) => {
+        if (!next) {
+            form.resetAndClearErrors();
+        }
+
+        (onOpenChange ?? setOpened)(next);
+    };
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <LeaveDialog open={open} onOpenChange={setOpen}>
             {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             <DialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
@@ -111,6 +117,6 @@ export function ReasonDialog({
                     </div>
                 </form>
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }

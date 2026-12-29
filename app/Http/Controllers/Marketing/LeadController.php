@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketing;
 
 use App\Enums\BookingStatus;
 use App\Enums\InquiryDecisionType;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\InquiryPresenter;
@@ -43,6 +44,7 @@ class LeadController extends Controller
                 'client.user',
                 'client.teamChat',
                 'client.inquiries.projects',
+                'client.inquiries.conversation',
                 'owner',
                 'notes.user',
                 'latestInquiry.projects',
@@ -52,7 +54,7 @@ class LeadController extends Controller
             ->when($sort === 'oldest', fn (Builder $query) => $query->oldest('claimed_at')->oldest('id'), fn (Builder $query) => $query->latest('claimed_at')->latest('id')));
 
         $visits = $work->visitsToAssign($user)
-            ->with(['lead.client', 'lead.inquiries.staff.user', 'sales', 'responses.sales'])
+            ->with(['lead.client', 'lead.owner', 'lead.inquiries.staff.user', 'sales', 'responses.sales'])
             ->get();
 
         $qualify = $this->toQualify($user, $request->query('inquiry'));
@@ -62,7 +64,7 @@ class LeadController extends Controller
             'filters' => ['q' => $search, 'status' => $status, 'sort' => $sort],
             'sorts' => InquiryPresenter::sorts(),
             'paging' => Paging::present($rows),
-            'leads' => $rows->getCollection()->map(fn (Lead $lead): array => [...LeadPresenter::row($lead), 'view' => LeadPresenter::view($lead)]),
+            'leads' => $rows->getCollection()->map(fn (Lead $lead): array => [...LeadPresenter::row($lead), 'view' => LeadPresenter::view($lead, $user)]),
             'qualify' => $qualify === null ? null : [
                 'reference' => $qualify->reference,
                 'title' => $qualify->title(),
@@ -73,8 +75,10 @@ class LeadController extends Controller
             ],
             'salesPeople' => $staff->withOpenInquiries(Role::Sales),
             'draftsmen' => $staff->withOpenInquiries(Role::Draftsman),
+            // Whom a lead can move to, for who may move one.
+            'owners' => $user->can(Permission::LeadsReassign->value) ? $staff->marketing() : null,
             'visitsToAssign' => $visits->map(fn (ShowroomBooking $visit): array => [
-                ...VisitPresenter::row($visit),
+                ...VisitPresenter::row($visit, $user),
                 'hours' => LocalTime::day($visit->starts_at).', '.LocalTime::clock($visit->starts_at).' to '.LocalTime::clock($visit->ends_at),
                 'declined' => ($refusal = VisitPresenter::declined($visit)) === null ? null : ['name' => $refusal->sales->name, 'reason' => $refusal->reason],
                 'people' => $staff->forVisit($visit),
@@ -104,7 +108,7 @@ class LeadController extends Controller
     /** @return Builder<Lead> */
     private function tab(User $user, string $tab): Builder
     {
-        $mine = Lead::query()->ownedBy($user);
+        $mine = Lead::query()->handledBy($user);
 
         return match ($tab) {
             'qualified' => $mine->decided(InquiryDecisionType::Qualified),
@@ -117,7 +121,7 @@ class LeadController extends Controller
     private function toQualify(User $user, mixed $reference): ?Inquiry
     {
         return Inquiry::query()
-            ->whereHas('lead', fn ($lead) => $lead->where('owner_id', $user->id))
+            ->whereHas('lead', fn (Builder $lead) => $lead->handledBy($user))
             ->whereDoesntHave('decision')
             ->where('status', 'pending')
             ->when(is_string($reference), fn ($query) => $query->orderByRaw('reference = ? desc', [$reference]))

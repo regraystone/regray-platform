@@ -3,8 +3,6 @@
 namespace App\Catalog\Lists;
 
 use App\Models\Finish;
-use App\Models\StockItem;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * The finishes a stone type comes in and an inquiry asks for, such as Honed.
@@ -14,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 class FinishList extends StoneOptionList
 {
     public string $folder = 'finishes';
+
+    protected bool $isOnPieces = true;
 
     public function title(): string
     {
@@ -43,13 +43,5 @@ class FinishList extends StoneOptionList
     protected function itemColumn(): string
     {
         return 'finish_id';
-    }
-
-    /** A piece in stock that has the finish uses it too. */
-    public function usage(Model $item): ?string
-    {
-        $pieces = StockItem::query()->where('finish_id', $item->id)->count();
-
-        return parent::usage($item) ?? ($pieces === 0 ? null : self::count($pieces, 'piece').' in stock '.($pieces === 1 ? 'has' : 'have').' it');
     }
 }

@@ -77,7 +77,7 @@ class JobOrderController extends Controller
         return Inertia::render('operations/job-order', [
             'waiting' => $this->work->waiting()->map(fn (Inquiry $row): array => JobOrderPresenter::card($row)),
             'job_order' => $inquiry === null ? null : JobOrderPresenter::of($inquiry),
-            'inquiry_url' => $inquiry === null ? null : route('operations.inquiries.show', $inquiry, absolute: false),
+            'inquiry_url' => $inquiry === null ? null : route(request()->user()?->isAdministrator() ? 'owner.inquiries.show' : 'operations.inquiries.show', $inquiry, absolute: false),
         ]);
     }
 }

@@ -1,4 +1,6 @@
 import { useForm } from '@inertiajs/react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { Details } from '@/components/staff/details';
 import { ReasonDialog } from '@/components/staff/reason-dialog';
 import {
@@ -11,7 +13,6 @@ import {
 } from '@/components/staff/ui';
 import { VisitTimeFields } from '@/components/staff/visit-time-fields';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -51,7 +52,7 @@ export function MoveVisit({
     onCloseAutoFocus,
 }: Props & { times: Option[]; today: string }) {
     return (
-        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+        <LeaveDialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
                 className={cn(
@@ -79,7 +80,7 @@ export function MoveVisit({
                     onClose={onClose}
                 />
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -107,7 +108,7 @@ function MoveForm({
                 event.stopPropagation();
                 form.submit(update(visit.id), {
                     preserveScroll: true,
-                    onSuccess: onClose,
+                    onSuccess: unlessBlocked(onClose),
                 });
             }}
             className="flex flex-col gap-[18px]"

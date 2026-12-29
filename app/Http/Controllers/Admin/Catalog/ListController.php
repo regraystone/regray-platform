@@ -21,9 +21,23 @@ class ListController extends CatalogController
     {
         $catalogList = CatalogList::from($list);
         $definition = $catalogList->definition();
+        $words = $definition->words();
+        $statuses = [
+            ...($definition->hasSwitch && $definition->canSwitchOff
+                ? [['value' => 'active', 'label' => $words['on']], ['value' => 'inactive', 'label' => $words['off']]]
+                : [['value' => 'used', 'label' => 'In use']]),
+            ['value' => 'archived', 'label' => 'Archived'],
+        ];
         $search = trim($request->string('q')->toString());
-        $status = $definition->hasSwitch && in_array($request->query('status'), ['active', 'inactive'], true) ? (string) $request->query('status') : null;
-        $page = $definition->page($search, $status === null ? null : $status === 'active');
+        $status = in_array($request->query('status'), array_column($statuses, 'value'), true) ? (string) $request->query('status') : null;
+        $pick = fn (string $key, array $options): ?string => in_array($request->query($key), array_column($options, 'value'), true) && $request->query($key) !== '' ? (string) $request->query($key) : null;
+        $filters = ['status' => $status, 'sort' => $pick('sort', $definition->sorts())];
+
+        foreach ($definition->filters() as $filter) {
+            $filters[$filter['key']] = $pick($filter['key'], $filter['options']);
+        }
+
+        $page = $definition->page($search, $filters);
 
         return Inertia::render('admin/catalog/list', [
             'list' => [
@@ -35,9 +49,16 @@ class ListController extends CatalogController
                 'columns' => $definition->columns(),
                 'fields' => $definition->fields(),
                 'has_switch' => $definition->hasSwitch,
-                'removes' => ! $definition->keepsArchived,
+                'can_switch_off' => $definition->canSwitchOff,
+                'is_wide' => $definition->isWide,
+                'has_image' => $definition->imageColumn !== null,
+                'words' => $words,
+                'statuses' => $statuses,
+                'sorts' => $definition->sorts(),
+                'filters' => $definition->filters(),
+                'restore_text' => $definition->restoreText(),
             ],
-            'filters' => ['q' => $search, 'status' => $status],
+            'filters' => ['q' => $search, ...$filters],
             'paging' => $page['paging'],
             'rows' => $page['rows'],
         ]);
@@ -60,12 +81,12 @@ class ListController extends CatalogController
     public function switch(CatalogActionRequest $request, string $list, int $id): RedirectResponse
     {
         $definition = CatalogList::from($list)->definition();
-        abort_unless($definition->hasSwitch, 404);
-        $definition->find($id);
         $on = $request->boolean('on');
+        abort_unless($definition->hasSwitch && ($on || $definition->canSwitchOff), 404);
+        $definition->find($id);
         $name = $definition->switch($id, $request->by(), $on);
 
-        return self::done(Str::ucfirst($name).($on ? ' is on.' : ' is off.'));
+        return self::done(Str::ucfirst($name).' is '.Str::lower($definition->words()[$on ? 'on' : 'off']).'.');
     }
 
     public function archive(CatalogActionRequest $request, string $list, int $id): RedirectResponse
@@ -74,6 +95,6 @@ class ListController extends CatalogController
         $definition->find($id);
         $name = $definition->archive($id, $request->by());
 
-        return self::done(Str::ucfirst($name).($definition->keepsArchived ? ' archived.' : ' removed.'));
+        return self::done(Str::ucfirst($name).' archived.');
     }
 }

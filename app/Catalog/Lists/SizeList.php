@@ -7,22 +7,22 @@ use App\Enums\ProductType;
 use App\Models\ProductVariant;
 use App\Models\Size;
 use App\Support\Measurement;
+use App\Support\SlabSizes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * The slab sizes a stone can come in, one row each. A size no stone uses is
- * removed when it is archived, as it holds nothing else.
+ * The slab sizes a stone can come in, one row each.
  *
  * @extends CatalogListDefinition<Size>
  */
 class SizeList extends CatalogListDefinition
 {
-    public const array UNITS = ['cm', 'm', 'mm', 'in', 'ft'];
+    protected ?string $usedColumn = 'stones_count';
 
-    public bool $keepsArchived = false;
+    public const array UNITS = ['cm', 'm', 'mm', 'in', 'ft'];
 
     public function title(): string
     {
@@ -50,21 +50,23 @@ class SizeList extends CatalogListDefinition
             ->when($search !== '', fn (Builder $query) => $query->whereRaw("concat(trim_scale(width), ' x ', trim_scale(length), ' ', unit) ilike ?", ['%'.addcslashes($search, '%_\\').'%']))
             ->select('sizes.*')
             ->addSelect(['stones_count' => ProductVariant::query()->selectRaw('count(distinct product_id)')->whereColumn('size_id', 'sizes.id')
-                ->whereHas('product', fn (Builder $product) => $product->where('type', ProductType::Stone)->whereNull('archived_at'))])
+                ->whereHas('product', fn (Builder $product) => $product->where('type', ProductType::Stone)->whereNull('archived_at')),
+                'archived_count' => ProductVariant::query()->selectRaw('count(distinct product_id)')->whereColumn('size_id', 'sizes.id')
+                    ->whereHas('product', fn (Builder $product) => $product->whereNotNull('archived_at'))])
             ->orderBy('unit')->orderBy('width')->orderBy('length');
     }
 
     public function columns(): array
     {
-        return ['Stones'];
+        return ['Stones that use it'];
     }
 
     public function fields(): array
     {
         return [
-            ['name' => 'width', 'label' => 'Width', 'type' => 'number', 'group' => 'Details', 'required' => true, 'step' => '0.01'],
-            ['name' => 'length', 'label' => 'Length', 'type' => 'number', 'group' => 'Details', 'required' => true, 'step' => '0.01'],
-            ['name' => 'unit', 'label' => 'Unit', 'type' => 'select', 'group' => 'Details', 'required' => true, 'options' => array_map(fn (string $unit): array => ['value' => $unit, 'label' => $unit], self::UNITS)],
+            ['name' => 'width', 'label' => 'Width', 'type' => 'number', 'width' => 'half', 'required' => true, 'step' => '0.01'],
+            ['name' => 'length', 'label' => 'Length', 'type' => 'number', 'width' => 'half', 'required' => true, 'step' => '0.01'],
+            ['name' => 'unit', 'label' => 'Unit', 'type' => 'select', 'width' => 'half', 'required' => true, 'options' => array_map(fn (string $unit): array => ['value' => $unit, 'label' => $unit], self::UNITS)],
         ];
     }
 
@@ -92,8 +94,12 @@ class SizeList extends CatalogListDefinition
         $taken = Size::query()->where('width', $data['width'])->where('length', $data['length'])->where('unit', $data['unit'])
             ->when($item !== null, fn (Builder $query) => $query->whereKeyNot($item?->id))->exists();
 
-        if ($taken) {
-            $validator->errors()->add('width', 'This size is already on the list.');
+        $metres = SlabSizes::METRES[$data['unit']];
+
+        if (! SlabSizes::isSlab((float) $data['width'] * $metres, (float) $data['length'] * $metres)) {
+            $validator->errors()->add('width', 'A slab cannot be this size. Check the unit.');
+        } elseif ($taken) {
+            $validator->errors()->add('width', 'This size is already on the list, maybe an archived one.');
         }
     }
 
@@ -105,7 +111,8 @@ class SizeList extends CatalogListDefinition
     public function row(Model $item): array
     {
         return [
-            'cells' => [self::count((int) $item->getAttribute('stones_count'), 'stone')],
+            'cells' => [(string) $item->getAttribute('stones_count')],
+            'facts' => [['Stones that use it', (string) $item->getAttribute('stones_count')]],
             'values' => ['width' => Measurement::number($item->width), 'length' => Measurement::number($item->length), 'unit' => $item->unit],
         ];
     }
@@ -115,15 +122,14 @@ class SizeList extends CatalogListDefinition
         $item->fill(['width' => (string) $data['width'], 'length' => (string) $data['length'], 'unit' => (string) $data['unit']]);
     }
 
+    /** An archived stone keeps it too, since the stone can be restored. */
     public function usage(Model $item): ?string
     {
-        $products = ProductVariant::query()->where('size_id', $item->id)->distinct()->count('product_id');
-
-        return $products === 0 ? null : self::count($products, 'product').' come in it';
+        return self::uses((int) $item->getAttribute('stones_count'), 'stone') ?? self::uses((int) $item->getAttribute('archived_count'), 'archived stone');
     }
 
     public function snapshot(Model $item): array
     {
-        return ['size' => $item->label()];
+        return ['size' => $item->label(), 'switched_on' => $item->is_active];
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Models\StockItem;
 use App\Queries\SupplyWork;
+use App\Services\PriceList;
 use App\Services\StockCatalog;
 use App\Services\StockPhotos;
 use Illuminate\Http\RedirectResponse;
@@ -51,7 +52,7 @@ class InventoryFurnitureController extends Controller
         return back(303);
     }
 
-    /** @return array{name: string, furniture_type_id: int, inquiry_id: int|null, condition: string, condition_note: string|null, width: string, length: string, height: string, description: string|null, photos: array<array-key, UploadedFile>, main: string|null} */
+    /** @return array{name: string, furniture_type_id: int, inquiry_id: int|null, condition: string, condition_note: string|null, width: string, length: string, height: string, description: string|null, photos: array<array-key, UploadedFile>, main: string|null, price?: string|null, unit?: string|null} */
     private function validated(Request $request, ?StockItem $item = null): array
     {
         $side = ['required', 'integer', 'min:1', 'max:9900'];
@@ -64,11 +65,13 @@ class InventoryFurnitureController extends Controller
             'width' => $side, 'length' => $side, 'height' => $side,
             'description' => ['nullable', 'string', 'max:2000'],
             ...StockPhotos::rules(),
+            ...PriceList::rulesFor($request->user()),
         ], [
             'name.required' => 'Enter what the piece is.',
             'furniture_type_id.required' => 'Choose the furniture type.',
             'condition.required' => 'Choose its condition.',
             'condition_note.required_if' => 'Say what the marks are.',
+            'unit.required_with' => 'Choose what the price is per.',
             'width.*' => 'Enter the width in whole centimetres.',
             'length.*' => 'Enter the length in whole centimetres.',
             'height.*' => 'Enter the height in whole centimetres.',
@@ -93,6 +96,7 @@ class InventoryFurnitureController extends Controller
             'description' => $data['description'] ?? null,
             'photos' => $request->file('photos') ?? [],
             'main' => $data['main'] ?? null,
+            ...(array_key_exists('price', $data) ? ['price' => $data['price'], 'unit' => $data['unit'] ?? null] : []),
         ];
     }
 }

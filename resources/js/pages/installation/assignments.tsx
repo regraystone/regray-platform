@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import {
     decisionBox,
     decisionGrid,
+    decisionSide,
     NextInLine,
     NextWaiting,
     Rows,
@@ -38,9 +40,9 @@ import {
     Panel,
     StaffButton,
     staffButton,
+    stickyTop,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -349,7 +351,12 @@ function Order({
                 ))}
             </div>
 
-            <div className="flex min-w-0 flex-col gap-5">
+            <div
+                className={cn(
+                    decisionSide,
+                    'flex min-w-0 flex-col gap-5 lg:-m-px lg:p-px',
+                )}
+            >
                 <section
                     aria-labelledby="your-assignment"
                     className={decisionBox}
@@ -484,7 +491,7 @@ function Order({
                     onOpenChange={close}
                 />
             )}
-            <Dialog open={opened === 'submit'} onOpenChange={close}>
+            <LeaveDialog open={opened === 'submit'} onOpenChange={close}>
                 <DialogContent className={dialogClass}>
                     <DialogTitle className={dialogTitleClass}>
                         Submit the materials list for {reference}?
@@ -544,7 +551,7 @@ function Order({
                         />
                     </form>
                 </DialogContent>
-            </Dialog>
+            </LeaveDialog>
         </>
     );
 }
@@ -757,9 +764,9 @@ function InstallerWindow({
     const isSame = data.installer_id === (installer?.id ?? null);
 
     return (
-        <Dialog open onOpenChange={onOpenChange}>
+        <LeaveDialog open onOpenChange={onOpenChange}>
             <DialogContent className={cn(dialogClass, 'sm:max-w-[560px]')}>
-                <DialogTitle className={dialogTitleClass}>
+                <DialogTitle className={cn(dialogTitleClass, stickyTop)}>
                     {isReplacing
                         ? `Replace ${installer.name}`
                         : `Assign an installer to ${reference}`}
@@ -874,7 +881,7 @@ function InstallerWindow({
                     />
                 </form>
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -905,7 +912,7 @@ function MaterialWindow({
     });
 
     return (
-        <Dialog open onOpenChange={onOpenChange}>
+        <LeaveDialog open onOpenChange={onOpenChange}>
             <DialogContent className={cn(dialogClass, 'sm:max-w-[560px]')}>
                 <DialogTitle className={dialogTitleClass}>
                     {supply
@@ -1024,7 +1031,7 @@ function MaterialWindow({
                     />
                 </form>
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 

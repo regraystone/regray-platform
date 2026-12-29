@@ -1,13 +1,19 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Eye, Pencil, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ViewWindow } from '@/components/admin/view-window';
 import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
 import {
     ActiveLabel,
     ActiveWindow,
     InstallerForm,
 } from '@/components/staff/installer-windows';
-import { iconButton, RowMenu } from '@/components/staff/row-actions';
+import {
+    dangerItem,
+    iconButton,
+    RowMenu,
+    ViewButton,
+} from '@/components/staff/row-actions';
 import {
     ActionBar,
     Badge,
@@ -17,6 +23,7 @@ import {
     thClass,
 } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useIsAdministrator } from '@/hooks/use-mine';
 import { cn } from '@/lib/utils';
 import { installers as installersPage } from '@/routes/installation';
 import { show } from '@/routes/installation/installers';
@@ -49,9 +56,10 @@ const columns: [string, string][] = [
 export default function Installers({ filters, installers }: Props) {
     const [search, setSearch] = useState(filters.q);
     const [opened, setOpened] = useState<{
-        window: 'edit' | 'active';
+        window: 'view' | 'edit' | 'active';
         installer: InstallerRow;
     } | null>(null);
+    const isAdministrator = useIsAdministrator();
     const [isAdding, setIsAdding] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -90,6 +98,7 @@ export default function Installers({ filters, installers }: Props) {
             </DropdownMenuItem>
             <DropdownMenuItem
                 onSelect={() => setOpened({ window: 'active', installer })}
+                className={installer.active ? dangerItem : undefined}
             >
                 <ActiveLabel active={installer.active} />
             </DropdownMenuItem>
@@ -199,16 +208,33 @@ export default function Installers({ filters, installers }: Props) {
                                             </td>
                                             <td className="py-3 pr-5 pl-3">
                                                 <div className="flex justify-end">
-                                                    <Link
-                                                        href={show(row.id)}
-                                                        aria-label={`View ${row.name}`}
-                                                        className={iconButton}
-                                                    >
-                                                        <Eye
-                                                            aria-hidden={true}
-                                                            className="size-4"
+                                                    {isAdministrator ? (
+                                                        <ViewButton
+                                                            name={row.name}
+                                                            onClick={() =>
+                                                                setOpened({
+                                                                    window: 'view',
+                                                                    installer:
+                                                                        row,
+                                                                })
+                                                            }
                                                         />
-                                                    </Link>
+                                                    ) : (
+                                                        <Link
+                                                            href={show(row.id)}
+                                                            aria-label={`View ${row.name}`}
+                                                            className={
+                                                                iconButton
+                                                            }
+                                                        >
+                                                            <Eye
+                                                                aria-hidden={
+                                                                    true
+                                                                }
+                                                                className="size-4"
+                                                            />
+                                                        </Link>
+                                                    )}
                                                     {menu(row)}
                                                 </div>
                                             </td>
@@ -250,6 +276,37 @@ export default function Installers({ filters, installers }: Props) {
             <ActionBar>{addButton('bar')}</ActionBar>
 
             <InstallerForm open={isAdding} onOpenChange={setIsAdding} />
+            {opened?.window === 'view' && (
+                <ViewWindow
+                    title={opened.installer.name}
+                    description={opened.installer.phone_display ?? undefined}
+                    onClose={() => setOpened(null)}
+                    rows={[
+                        [
+                            'Availability',
+                            <Badge
+                                key="availability"
+                                {...opened.installer.availability}
+                            />,
+                        ],
+                        [
+                            'Booked on',
+                            opened.installer.work.length === 0
+                                ? 'Nothing booked'
+                                : opened.installer.work.map((one) => (
+                                      <span
+                                          key={one.reference}
+                                          className="block"
+                                      >
+                                          {one.reference}, {one.title},{' '}
+                                          {one.when}
+                                      </span>
+                                  )),
+                        ],
+                        ['Next free', opened.installer.next_free],
+                    ]}
+                />
+            )}
             {opened?.window === 'edit' && (
                 <InstallerForm
                     installer={opened.installer}

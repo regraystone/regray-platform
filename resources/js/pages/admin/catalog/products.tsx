@@ -1,30 +1,75 @@
-import { Head, Link } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
-import { useListFilters } from '@/components/admin/ui';
-import { useDrawer } from '@/components/admin/catalog/fields';
+import { Head, router } from '@inertiajs/react';
 import {
-    CatalogTable,
+    Archive,
+    ClipboardList,
+    Eye,
+    Ban,
+    Pencil,
+    Plus,
+    SlidersHorizontal,
+    TriangleAlert,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import {
+    ArchivedTable,
+    CAN_RESTORE,
     FilterSelect,
     ListToolbar,
-    NameCell,
-    RowActions,
-    RowSwitch,
-    useArchive,
+    useAsk,
+    useRestore,
 } from '@/components/admin/catalog/list-parts';
-import { CatalogHead, catalogCrumbs } from '@/components/admin/catalog/nav';
-import { ProductDrawer } from '@/components/admin/catalog/product-drawer';
-import { Paging } from '@/components/staff/paging';
-import { Badge, StaffButton } from '@/components/staff/ui';
 import {
-    checks as checksPage,
-    products as productsPage,
-} from '@/routes/admin/catalog';
+    EditProduct,
+    furnitureUnits,
+    ViewArchived,
+    ViewMaterial,
+    ViewProduct,
+    WebsiteBadge,
+} from '@/components/admin/catalog/product-windows';
+import { useListFilters } from '@/components/admin/ui';
+import { StockAction } from '@/components/staff/inventory-actions';
+import type { StockActionName } from '@/components/staff/inventory-actions';
+import {
+    AddItem,
+    AddMaterial,
+    AddStone,
+    FurnitureForm,
+} from '@/components/staff/inventory-forms';
+import { Badges, ItemPhoto } from '@/components/staff/inventory-view';
+import { ListFoot } from '@/components/admin/data-list';
+import { Paging } from '@/components/staff/paging';
+import {
+    dangerItem,
+    NoMenu,
+    RowMenu,
+    ViewButton,
+} from '@/components/staff/row-actions';
+import {
+    Badge,
+    EmptyRow,
+    PageHead,
+    StaffButton,
+    thClass,
+} from '@/components/staff/ui';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useWindows } from '@/hooks/use-windows';
+import { cn } from '@/lib/utils';
+import { products as productsPage } from '@/routes/admin/catalog';
 import { archive, switchMethod } from '@/routes/admin/catalog/products';
+import { visits } from '@/routes/marketing';
 import type {
+    MaterialRow,
     Paging as PagingData,
     ProductChoices,
     ProductRow,
 } from '@/types/catalog';
+import type {
+    InventoryChoices,
+    InventoryRow,
+    StockPiece,
+} from '@/types/supply';
+
+type Row = ProductRow | MaterialRow;
 
 type Props = {
     filters: {
@@ -34,196 +79,564 @@ type Props = {
         status: string | null;
     };
     paging: PagingData;
-    products: ProductRow[];
-    /** How many new stones and returned pieces wait to be checked. */
-    checks: number;
+    products: Row[];
     choices: ProductChoices;
+    /** What Supply's own windows pick from, for someone who can manage the stock. */
+    stock_choices: InventoryChoices | null;
+    /** Can add, count and correct stock. */
+    can_stock: boolean;
 };
 
+/** The window that is open. */
+type Opened =
+    | { window: 'add' | 'stone' | 'furniture' | 'material' }
+    | { window: 'view' | 'archived'; row: Row }
+    | { window: 'edit' | 'stock'; product: ProductRow }
+    | { window: StockActionName; stock: InventoryRow; piece: StockPiece };
+
 const columns: [string, string][] = [
-    ['Product', ''],
-    ['Kind', 'w-[11%]'],
-    ['Brand', 'w-[14%]'],
-    ['Type', 'w-[14%]'],
-    ['Details', 'w-[18%]'],
-    ['Status', 'w-[170px]'],
-    ['', 'w-[148px]'],
+    ['Product', 'w-[26%]'],
+    ['Type', 'w-[11%]'],
+    ['Details', ''],
+    ['In stock', 'w-[10%]'],
+    ['Price', 'w-[14%]'],
+    ['State', 'w-[14%]'],
+    ['Actions', 'w-[132px]'],
 ];
 
-/** All products: the stones and furniture on the website. */
+/** The inventory: the stones, furniture and materials, with their prices and stock. */
 export default function Products({
     filters,
     paging,
     products,
-    checks,
     choices,
+    stock_choices: stockChoices,
+    can_stock: canStock,
 }: Props) {
     const { search, find, apply } = useListFilters(productsPage().url, filters);
-    const drawer = useDrawer<ProductRow>();
-    const archiving = useArchive();
+    const { opened, open, close } = useWindows<Opened>();
+    const { ask, dialog } = useAsk();
+    const restoring = useRestore();
+    const isArchive = filters.status === 'archived';
+
+    const turn = (product: ProductRow, on: boolean) =>
+        router.patch(
+            switchMethod(product.id).url,
+            { on },
+            { preserveScroll: true, preserveState: true },
+        );
+    const askHide = (product: ProductRow) =>
+        ask({
+            title: `Hide ${product.name}?`,
+            description:
+                'Clients no longer see it on the website or pick it on the inquiry form. Quotations that use it stay as they are.',
+            confirm: 'Hide product',
+            tone: 'solid',
+            onConfirm: () => turn(product, false),
+        });
+    const askShow = (product: ProductRow) =>
+        ask({
+            title: `Show ${product.name} on the website?`,
+            description:
+                'Clients can see it and pick it on the inquiry form right away.',
+            confirm: 'Show product',
+            tone: 'solid',
+            onConfirm: () => turn(product, true),
+        });
+    const askArchive = (product: ProductRow) =>
+        ask(
+            product.busy === null
+                ? {
+                      title: `Archive ${product.name}?`,
+                      description: `It leaves this page. ${CAN_RESTORE}`,
+                      confirm: 'Archive product',
+                      onConfirm: () =>
+                          router.delete(archive(product.id).url, {
+                              preserveScroll: true,
+                          }),
+                  }
+                : {
+                      title: `${product.name} is still in use`,
+                      description: `${product.busy}, so it cannot be archived.${product.active ? ' Hide it from the website instead.' : ''}`,
+                      confirm: product.active ? 'Hide instead' : 'Close',
+                      tone: 'solid',
+                      onConfirm: () => product.active && askHide(product),
+                  },
+        );
+    const askRestore = (row: Row) =>
+        restoring.ask(
+            row,
+            'product',
+            'It returns to this page, hidden. Show it when it is ready for the website.',
+        );
+
+    /** Supply's window adds to the stones on the website. */
+    const canAdd = (row: Row) =>
+        stockChoices?.stones.some((stone) => stone.value === String(row.id));
+
+    /** What can be done to the stock of a material. */
+    const stockActions = (stock: InventoryRow | null) => {
+        const piece = stock?.pieces[0];
+
+        if (!canStock || !stock || !piece) {
+            return [];
+        }
+
+        return [
+            {
+                label: 'Record a count',
+                icon: ClipboardList,
+                shows: piece.can_count,
+                run: () => open({ window: 'count', stock, piece }),
+            },
+            {
+                label: 'Low-stock level',
+                icon: SlidersHorizontal,
+                shows: true,
+                run: () => open({ window: 'level', stock, piece }),
+            },
+            {
+                label: 'Mark damaged',
+                icon: TriangleAlert,
+                shows: piece.can_damage,
+                danger: true,
+                run: () => open({ window: 'damaged', stock, piece }),
+            },
+        ].filter((action) => action.shows);
+    };
+
+    const menu = (row: Row): ReactNode => {
+        if (row.kind === 'supply') {
+            const actions = stockActions(row.stock);
+
+            return (
+                actions.length > 0 && (
+                    <RowMenu name={row.name}>
+                        {actions.map(({ label, icon: Icon, danger, run }) => (
+                            <DropdownMenuItem
+                                key={label}
+                                onSelect={run}
+                                className={danger ? dangerItem : undefined}
+                            >
+                                <Icon aria-hidden={true} className="size-4" />
+                                {label}
+                            </DropdownMenuItem>
+                        ))}
+                    </RowMenu>
+                )
+            );
+        }
+
+        const Shown = row.active ? Ban : Eye;
+
+        return (
+            <RowMenu name={row.name}>
+                <DropdownMenuItem
+                    onSelect={() => open({ window: 'edit', product: row })}
+                >
+                    <Pencil aria-hidden={true} className="size-4" />
+                    Edit
+                </DropdownMenuItem>
+                {canAdd(row) && (
+                    <DropdownMenuItem
+                        onSelect={() => open({ window: 'stock', product: row })}
+                    >
+                        <Plus aria-hidden={true} className="size-4" />
+                        Add stock
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                    onSelect={() => (row.active ? askHide(row) : askShow(row))}
+                >
+                    <Shown aria-hidden={true} className="size-4" />
+                    {row.active
+                        ? 'Hide from the website'
+                        : 'Show on the website'}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    onSelect={() => askArchive(row)}
+                    className={dangerItem}
+                >
+                    <Archive aria-hidden={true} className="size-4" />
+                    Archive
+                </DropdownMenuItem>
+            </RowMenu>
+        );
+    };
+
+    const photo = (row: Row) => (
+        <ItemPhoto
+            src={row.thumbnail}
+            kind={row.kind === 'supply' ? 'material' : row.kind}
+        />
+    );
+    /** Its brand, or the order it came back from. */
+    const under = (row: Row) => {
+        const from = row.stock?.facts.find(
+            ([label]) => label === 'Returned from',
+        )?.[1];
+
+        return row.kind === 'furniture' && from
+            ? from.startsWith('No order')
+                ? 'Returned'
+                : `Returned, from ${from}`
+            : row.brand;
+    };
+    const price = (row: Row) =>
+        row.price ??
+        (row.kind !== 'supply' && <Badge label="No price" tone="amber" />);
+    const state = (row: Row) =>
+        row.kind === 'supply' ? (
+            <Badges
+                badges={(row.stock?.states ?? []).map((badge) =>
+                    badge.label === 'Available'
+                        ? { ...badge, label: 'In stock' }
+                        : badge,
+                )}
+            />
+        ) : (
+            <WebsiteBadge product={row} />
+        );
+    /** The eye and the three dots. */
+    const actions = (row: Row) => (
+        <>
+            <ViewButton
+                name={row.name}
+                onClick={() => open({ window: 'view', row })}
+            />
+            {menu(row) || <NoMenu />}
+        </>
+    );
+    const edited = opened?.window === 'edit' ? opened.product : null;
 
     return (
         <>
-            <Head title="All products" />
-            <CatalogHead
-                title="Products"
-                section="products"
-                current="all"
+            <Head title="Inventory" />
+            <PageHead
+                title="Inventory"
+                keepAction
                 action={
-                    <StaffButton onClick={drawer.add}>
-                        <Plus aria-hidden={true} className="size-4" />
-                        Add product
-                    </StaffButton>
+                    canStock &&
+                    !isArchive && (
+                        <StaffButton onClick={() => open({ window: 'add' })}>
+                            <Plus aria-hidden={true} className="size-4" />
+                            Add item
+                        </StaffButton>
+                    )
                 }
             >
-                The stones and furniture on the website. Returned furniture and
-                supplies are added by Supply Operations.
-            </CatalogHead>
+                Stones, furniture and materials in one list. Clients never see
+                the prices.
+            </PageHead>
 
-            <div className="flex flex-col gap-4">
-                {checks > 0 && (
-                    <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                        {checks === 1
-                            ? '1 new product waits'
-                            : `${checks} new products wait`}{' '}
-                        to be checked before{' '}
-                        {checks === 1 ? 'it shows' : 'they show'} on the
-                        website.{' '}
-                        <Link
-                            href={checksPage()}
-                            className="font-semibold underline underline-offset-2"
-                        >
-                            Check them
-                        </Link>
-                    </p>
-                )}
-
+            <div className="flex flex-col gap-4 max-lg:mt-5 lg:-mt-2">
                 <ListToolbar
-                    id="product-search"
+                    narrow={!isArchive}
+                    id="item-search"
                     label="Search by name"
                     search={search}
                     onSearch={find}
                 >
+                    {!isArchive && (
+                        <>
+                            <FilterSelect
+                                narrow={!isArchive}
+                                id="filter-kind"
+                                label="Type"
+                                all="All types"
+                                value={filters.kind}
+                                options={[
+                                    { value: 'stone', label: 'Stones' },
+                                    { value: 'furniture', label: 'Furniture' },
+                                    { value: 'supply', label: 'Materials' },
+                                ]}
+                                onChange={(kind) => apply({ kind })}
+                            />
+                            <FilterSelect
+                                narrow={!isArchive}
+                                id="filter-brand"
+                                label="Brand"
+                                all="All brands"
+                                value={filters.brand}
+                                options={choices.brands.filter(
+                                    ({ off }) => !off,
+                                )}
+                                onChange={(brand) => apply({ brand })}
+                            />
+                        </>
+                    )}
                     <FilterSelect
-                        id="product-kind"
-                        label="Kind"
-                        all="All kinds"
-                        value={filters.kind}
-                        options={[
-                            { value: 'stone', label: 'Stones' },
-                            { value: 'furniture', label: 'Furniture' },
-                        ]}
-                        onChange={(kind) => apply({ kind })}
-                    />
-                    <FilterSelect
-                        id="product-brand"
-                        label="Brand"
-                        all="All brands"
-                        value={filters.brand}
-                        options={choices.brands}
-                        onChange={(brand) => apply({ brand })}
-                    />
-                    <FilterSelect
-                        id="product-status"
+                        narrow={!isArchive}
+                        id="filter-status"
                         label="Status"
                         all="All statuses"
                         value={filters.status}
                         options={[
-                            { value: 'active', label: 'Active' },
-                            { value: 'inactive', label: 'Inactive' },
+                            { value: 'active', label: 'On website' },
+                            { value: 'inactive', label: 'Hidden' },
+                            { value: 'low', label: 'Low stock' },
+                            { value: 'archived', label: 'Archived' },
                         ]}
-                        onChange={(status) => apply({ status })}
+                        onChange={(status) =>
+                            // The archive has no other filters.
+                            apply(
+                                status === 'archived'
+                                    ? { status, kind: null, brand: null }
+                                    : { status },
+                            )
+                        }
                     />
                 </ListToolbar>
 
-                <CatalogTable
-                    label="Products"
-                    columns={columns}
-                    minWidth="min-w-[960px]"
-                    empty={
-                        products.length > 0
-                            ? null
-                            : filters.q ||
+                {isArchive ? (
+                    <div id="stock" className="scroll-mt-20">
+                        <ArchivedTable
+                            label="Archived products"
+                            rows={products}
+                            empty={
+                                filters.q
+                                    ? 'Nothing matches. Try another name.'
+                                    : 'Nothing is archived.'
+                            }
+                            onView={(row) => open({ window: 'archived', row })}
+                            onRestore={askRestore}
+                        />
+                    </div>
+                ) : (
+                    <div
+                        id="stock"
+                        className="scroll-mt-20 rounded-md border border-neutral-200"
+                    >
+                        {products.length === 0 ? (
+                            <EmptyRow>
+                                {filters.q ||
                                 filters.kind ||
                                 filters.brand ||
                                 filters.status
-                              ? 'No product matches. Try another search or filter.'
-                              : 'No products yet. Add the first one.'
-                    }
-                >
-                    {products.map((product) => (
-                        <tr key={product.id}>
-                            <NameCell
-                                name={product.name}
-                                image={product.thumbnail}
-                            />
-                            <td className="p-3 text-sm">
-                                {product.kind === 'stone'
-                                    ? 'Stone'
-                                    : 'Furniture'}
-                            </td>
-                            <td className="p-3 text-sm break-words">
-                                {product.brand ?? '—'}
-                            </td>
-                            <td className="p-3 text-sm break-words">
-                                {product.type ?? '—'}
-                            </td>
-                            <td className="p-3 text-sm break-words">
-                                {product.details}
-                            </td>
-                            <td className="p-3">
-                                <span className="flex items-center gap-2">
-                                    <RowSwitch
-                                        name={product.name}
-                                        on={product.active}
-                                        route={switchMethod(product.id)}
-                                    />
-                                    <Badge
-                                        label={
-                                            product.active
-                                                ? 'On website'
-                                                : 'Hidden'
-                                        }
-                                        tone={
-                                            product.active ? 'green' : 'slate'
-                                        }
-                                    />
-                                </span>
-                            </td>
-                            <td className="py-3 pr-5 pl-3">
-                                <RowActions
-                                    name={product.name}
-                                    onView={() => drawer.view(product)}
-                                    onEdit={() => drawer.edit(product)}
-                                    onArchive={() =>
-                                        archiving.ask(
-                                            product.name,
-                                            archive(product.id),
-                                        )
-                                    }
-                                />
-                            </td>
-                        </tr>
-                    ))}
-                </CatalogTable>
-                <Paging paging={paging} list="catalog-list" />
+                                    ? 'Nothing matches. Try another search or filter.'
+                                    : 'Nothing here yet. Add an item to start.'}
+                            </EmptyRow>
+                        ) : (
+                            <>
+                                <table className="hidden w-full table-fixed border-collapse lg:table">
+                                    <thead>
+                                        <tr className="border-b border-neutral-200">
+                                            {columns.map(([name, width]) => (
+                                                <th
+                                                    key={name}
+                                                    scope="col"
+                                                    className={cn(
+                                                        thClass,
+                                                        'first:pl-5 last:pr-5 last:text-right',
+                                                        width,
+                                                    )}
+                                                >
+                                                    {name}
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-neutral-200">
+                                        {products.map((row) => (
+                                            <tr key={row.id}>
+                                                <td className="py-3 pr-3 pl-5">
+                                                    <span className="flex items-center gap-3">
+                                                        {photo(row)}
+                                                        <span className="min-w-0">
+                                                            <span className="block font-semibold break-words">
+                                                                {row.name}
+                                                            </span>
+                                                            {under(row) && (
+                                                                <span className="block text-[13px] break-words text-quiet">
+                                                                    {under(row)}
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    </span>
+                                                </td>
+                                                <td className="p-3 text-sm">
+                                                    {row.kind_label}
+                                                </td>
+                                                <td className="p-3 text-sm break-words">
+                                                    {row.detail}
+                                                </td>
+                                                <td className="p-3 text-sm">
+                                                    {row.stock_label}
+                                                </td>
+                                                <td className="p-3 text-sm break-words">
+                                                    {price(row)}
+                                                </td>
+                                                <td className="p-3">
+                                                    {state(row)}
+                                                </td>
+                                                <td className="py-3 pr-5 pl-3">
+                                                    <span className="flex justify-end">
+                                                        {actions(row)}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                <ul className="divide-y divide-neutral-200 lg:hidden">
+                                    {products.map((row) => (
+                                        <li
+                                            key={row.id}
+                                            className="flex items-start gap-1 py-3 pr-2 pl-4"
+                                        >
+                                            <span className="flex min-w-0 flex-1 items-start gap-3">
+                                                {photo(row)}
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block font-semibold break-words">
+                                                        {row.name}
+                                                    </span>
+                                                    <span className="block text-[13px] break-words text-quiet">
+                                                        {[
+                                                            row.kind_label,
+                                                            under(row),
+                                                            row.detail,
+                                                            row.stock_label ===
+                                                            'None'
+                                                                ? 'None in stock'
+                                                                : row.stock_label,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(', ')}
+                                                    </span>
+                                                    {price(row) && (
+                                                        <span className="mt-1 block text-sm">
+                                                            {price(row)}
+                                                        </span>
+                                                    )}
+                                                    <span className="mt-1.5 block">
+                                                        {state(row)}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            {actions(row)}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </>
+                        )}
+                    </div>
+                )}
+                <div className="-mt-4 lg:[&>nav]:px-0">
+                    {isArchive ? (
+                        <ListFoot paging={paging} list="stock" />
+                    ) : (
+                        <Paging paging={paging} list="stock" />
+                    )}
+                </div>
             </div>
 
-            {drawer.state && (
-                <ProductDrawer
-                    key={drawer.state.item?.id ?? 'new'}
-                    mode={drawer.state.mode}
-                    product={drawer.state.item}
-                    choices={choices}
-                    onClose={drawer.close}
-                    onEdit={drawer.toEdit}
+            {opened?.window === 'add' && (
+                <AddItem
+                    onChoose={(window) => open({ window })}
+                    onOpenChange={close}
                 />
             )}
-            {archiving.dialog}
+            {stockChoices &&
+                (opened?.window === 'stone' || opened?.window === 'stock') && (
+                    <AddStone
+                        choices={stockChoices}
+                        units={choices.units}
+                        product={
+                            opened.window === 'stock'
+                                ? String(opened.product.id)
+                                : undefined
+                        }
+                        onBack={() =>
+                            opened.window === 'stock'
+                                ? close(false)
+                                : open({ window: 'add' })
+                        }
+                        onOpenChange={close}
+                    />
+                )}
+            {opened?.window === 'furniture' && stockChoices && (
+                <FurnitureForm
+                    choices={stockChoices}
+                    pricing={{
+                        price: '',
+                        unit: 'pc',
+                        units: furnitureUnits(choices.units, 'pc'),
+                    }}
+                    onBack={() => open({ window: 'add' })}
+                    onOpenChange={close}
+                />
+            )}
+            {opened?.window === 'material' && stockChoices && (
+                <AddMaterial
+                    materials={stockChoices.materials}
+                    onBack={() => open({ window: 'add' })}
+                    onOpenChange={close}
+                />
+            )}
+            {edited &&
+                (edited.stock?.kind === 'furniture' &&
+                edited.stock.edit &&
+                stockChoices ? (
+                    <FurnitureForm
+                        piece={edited.stock.pieces[0]}
+                        furniture={edited.stock.edit}
+                        choices={stockChoices}
+                        pricing={{
+                            price: edited.values.price,
+                            unit: edited.values.unit,
+                            units: furnitureUnits(
+                                choices.units,
+                                edited.values.unit,
+                            ),
+                        }}
+                        onOpenChange={close}
+                    />
+                ) : (
+                    <EditProduct
+                        product={edited}
+                        choices={choices}
+                        onOpenChange={close}
+                    />
+                ))}
+            {opened?.window === 'view' &&
+                (opened.row.kind === 'supply' ? (
+                    <ViewMaterial
+                        material={opened.row}
+                        badge={state(opened.row)}
+                        onOpenChange={close}
+                    />
+                ) : (
+                    <ViewProduct product={opened.row} onOpenChange={close} />
+                ))}
+            {opened?.window === 'archived' && (
+                <ViewArchived
+                    product={opened.row}
+                    onRestore={() => {
+                        close(false);
+                        askRestore(opened.row);
+                    }}
+                    onOpenChange={close}
+                />
+            )}
+            {(opened?.window === 'count' ||
+                opened?.window === 'damaged' ||
+                opened?.window === 'level') && (
+                <StockAction
+                    row={opened.stock}
+                    piece={opened.piece}
+                    action={opened.window}
+                    onOpenChange={close}
+                />
+            )}
+            {dialog}
+            {restoring.dialog}
         </>
     );
 }
 
 Products.layout = {
-    breadcrumbs: catalogCrumbs('All products', productsPage().url),
+    breadcrumbs: [
+        { title: 'Team pages', href: visits() },
+        { title: 'Inventory', href: productsPage() },
+    ],
 };

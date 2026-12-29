@@ -2,7 +2,9 @@
 
 namespace App\Http\Presenters;
 
+use App\Enums\InquiryStatus;
 use App\Enums\QuotationState;
+use App\Enums\Role;
 use App\Models\Inquiry;
 use App\Models\Quotation;
 use App\Support\Money;
@@ -12,7 +14,7 @@ class OwnerInquiryPresenter
 {
     /**
      * The columns Sales sees, and what waits for the Owner. Needs
-     * SalesInquiryPresenter::LISTED, conversation, projects, refunds, and the quotations
+     * SalesInquiryPresenter::LISTED, conversation, projects, refunds, staff.user, and the quotations
      * with their approval and response.
      *
      * @return array<string, mixed>
@@ -23,7 +25,23 @@ class OwnerInquiryPresenter
             ...SalesInquiryPresenter::listed($inquiry),
             'review' => self::review($inquiry),
             'chat_id' => $inquiry->conversation?->id,
+            'team' => self::team($inquiry),
         ];
+    }
+
+    /**
+     * Who works on it, while it is open. None before Marketing qualifies it.
+     *
+     * @return array{sales: array<string, mixed>, draftsman: array<string, mixed>}|null
+     */
+    private static function team(Inquiry $inquiry): ?array
+    {
+        $sales = $inquiry->assigned(Role::Sales);
+        $draftsman = $inquiry->assigned(Role::Draftsman);
+
+        return $sales === null || $draftsman === null || ! in_array($inquiry->status, InquiryStatus::open(), true)
+            ? null
+            : ['sales' => $sales->only(['id', 'name']), 'draftsman' => $draftsman->only(['id', 'name'])];
     }
 
     /**

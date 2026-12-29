@@ -1,7 +1,9 @@
 import { useForm } from '@inertiajs/react';
 import { Clock } from 'lucide-react';
-import { useRef } from 'react';
+import { useState } from 'react';
+import { decisionSide } from '@/components/staff/decision-parts';
 import { Details } from '@/components/staff/details';
+import { FormDialog, WhatHappens } from '@/components/staff/supply-window';
 import {
     ActionBar,
     Badge,
@@ -17,21 +19,17 @@ import type { RefundDetail } from '@/types/owner';
 
 /** One refund: why, what the client paid, and the owner's answer. */
 export function RefundDecision({ refund }: { refund: RefundDetail }) {
-    const reason = useRef<HTMLTextAreaElement>(null);
+    const [asking, setAsking] = useState<'approve' | 'decline' | null>(null);
     const form = useForm({ decision: '', reason: '' });
 
     const send = (decision: 'approved' | 'declined') => {
-        if (decision === 'declined' && form.data.reason.trim() === '') {
-            form.setError('reason', 'Write why you decline it.');
-            reason.current?.focus();
-
-            return;
-        }
-
         form.transform((data) => ({ ...data, decision }));
-        form.submit(decide(refund.id), {
-            onError: () => reason.current?.focus(),
-        });
+        form.submit(decide(refund.id));
+    };
+    const close = () => {
+        form.reset();
+        form.clearErrors();
+        setAsking(null);
     };
     const steps = refund.is_zero
         ? [['The inquiry is cancelled', 'There is nothing to pay back.']]
@@ -100,7 +98,12 @@ export function RefundDecision({ refund }: { refund: RefundDetail }) {
                 </Panel>
             </div>
 
-            <div className="flex flex-col gap-6">
+            <div
+                className={cn(
+                    decisionSide,
+                    'flex flex-col gap-6 lg:-m-px lg:p-px',
+                )}
+            >
                 <section
                     aria-labelledby="decision"
                     className="flex flex-col gap-4 rounded-md border border-neutral-200 p-4 lg:border-neutral-900 lg:p-6 lg:ring-1 lg:ring-neutral-900"
@@ -127,35 +130,16 @@ export function RefundDecision({ refund }: { refund: RefundDetail }) {
                         ]}
                     />
                     <StaffButton
-                        disabled={form.processing}
-                        onClick={() => send('approved')}
+                        size="bar"
+                        onClick={() => setAsking('approve')}
                         className="max-lg:hidden"
                     >
                         {approve}
                     </StaffButton>
-                    <Field
-                        id="reason"
-                        label="Reason, if you decline it"
-                        error={form.errors.reason}
-                    >
-                        <textarea
-                            ref={reason}
-                            id="reason"
-                            rows={3}
-                            maxLength={1000}
-                            value={form.data.reason}
-                            onChange={(event) => {
-                                form.clearErrors('reason');
-                                form.setData('reason', event.target.value);
-                            }}
-                            aria-invalid={!!form.errors.reason}
-                            className={cn(inputClass, 'scroll-mt-24')}
-                        />
-                    </Field>
                     <StaffButton
                         variant="danger"
-                        disabled={form.processing}
-                        onClick={() => send('declined')}
+                        size="bar"
+                        onClick={() => setAsking('decline')}
                         className="max-lg:hidden"
                     >
                         Decline
@@ -166,6 +150,9 @@ export function RefundDecision({ refund }: { refund: RefundDetail }) {
                             {refund.back_to} and the work continues.
                         </p>
                     )}
+                    <p className="text-[13px] text-quiet">
+                        Each asks you to confirm in a window first.
+                    </p>
                 </section>
 
                 <Panel title="If you approve" bodyClassName="p-4 lg:p-5">
@@ -192,6 +179,71 @@ export function RefundDecision({ refund }: { refund: RefundDetail }) {
                 </Panel>
             </div>
 
+            {asking === 'approve' && (
+                <FormDialog
+                    onOpenChange={close}
+                    className="sm:max-w-[432px]"
+                    title={`Approve the refund for ${refund.reference}?`}
+                    back="Cancel"
+                    confirm={approve}
+                    processing={form.processing}
+                    onSubmit={() => send('approved')}
+                >
+                    <p className="text-sm">
+                        {refund.is_zero
+                            ? `Nothing is paid back to ${refund.client}, and the inquiry is cancelled.`
+                            : `Accounting pays ${refund.total} back to ${refund.client}, then the inquiry is cancelled.`}
+                    </p>
+                    <Details
+                        lined
+                        rows={[
+                            ['Client paid', refund.paid],
+                            ['We keep for work done', refund.kept],
+                            ['Refund', refund.total],
+                        ]}
+                    />
+                </FormDialog>
+            )}
+            {asking === 'decline' && (
+                <FormDialog
+                    onOpenChange={close}
+                    title="Decline this refund"
+                    description={`${refund.reference}, ${refund.client}, ${refund.total}`}
+                    back="Cancel"
+                    confirm="Decline refund"
+                    danger
+                    processing={form.processing}
+                    onSubmit={() => send('declined')}
+                >
+                    <Field
+                        id="reason"
+                        label="Reason (required)"
+                        hint={`${refund.by ?? 'Sales'} sees this and tells the client.`}
+                        error={form.errors.reason}
+                    >
+                        <textarea
+                            id="reason"
+                            required
+                            rows={2}
+                            maxLength={1000}
+                            value={form.data.reason}
+                            onChange={(event) =>
+                                form.setData('reason', event.target.value)
+                            }
+                            aria-invalid={!!form.errors.reason}
+                            className={inputClass}
+                        />
+                    </Field>
+                    <WhatHappens
+                        items={[
+                            refund.back_to
+                                ? `The inquiry goes back to ${refund.back_to}, and the work continues.`
+                                : 'The work continues.',
+                        ]}
+                    />
+                </FormDialog>
+            )}
+
             <ActionBar>
                 <p className="flex items-center justify-between">
                     <span>Refund</span>
@@ -203,8 +255,7 @@ export function RefundDecision({ refund }: { refund: RefundDetail }) {
                     <StaffButton
                         size="bar"
                         className="flex-1"
-                        disabled={form.processing}
-                        onClick={() => send('approved')}
+                        onClick={() => setAsking('approve')}
                     >
                         {approve}
                     </StaffButton>
@@ -212,8 +263,7 @@ export function RefundDecision({ refund }: { refund: RefundDetail }) {
                         variant="danger"
                         size="bar"
                         className="w-auto"
-                        disabled={form.processing}
-                        onClick={() => send('declined')}
+                        onClick={() => setAsking('decline')}
                     >
                         Decline
                     </StaffButton>

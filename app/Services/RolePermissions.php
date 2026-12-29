@@ -29,7 +29,7 @@ class RolePermissions
         }
 
         return DB::transaction(function () use ($by, $role, $chosen): bool {
-            $model = RoleModel::query()->where(['name' => $role->value, 'guard_name' => 'web'])->firstOrFail();
+            $model = RoleModel::query()->where(['name' => $role->value, 'guard_name' => 'web'])->lockForUpdate()->firstOrFail();
             $before = $model->permissions->pluck('name')->all();
 
             // A fixed permission keeps what the role has now, whatever was sent.

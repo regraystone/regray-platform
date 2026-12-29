@@ -5,13 +5,14 @@ namespace App\Http\Controllers\Supply;
 use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Models\Finish;
-use App\Models\Product;
 use App\Models\StockItem;
 use App\Models\StoneType;
 use App\Queries\InventoryList;
+use App\Services\PriceList;
 use App\Services\StockCatalog;
 use App\Services\StockPhotos;
 use App\Services\StockService;
+use App\Support\SlabSizes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -22,9 +23,9 @@ use Inertia\Inertia;
 class InventoryStoneController extends Controller
 {
     private const array MESSAGES = [
-        'width.*' => 'Enter the width in metres.',
-        'length.*' => 'Enter the length in metres.',
-        'thickness.*' => 'Enter the thickness in millimetres.',
+        'width.*' => 'Choose the size.',
+        'length.*' => 'Choose the size.',
+        'thickness.*' => 'Choose the thickness.',
         'finished.required' => 'Say whether it is already finished.',
         'finish_id.required_if_accepted' => 'Choose the finish it came with.',
         'product_id.*' => 'Choose the stone.',
@@ -32,6 +33,7 @@ class InventoryStoneController extends Controller
         'stone_type_id.required' => 'Choose the stone type.',
         'brand_id.required' => 'Choose the brand.',
         'origin.required' => 'Enter where it is from.',
+        'unit.required_with' => 'Choose what the price is per.',
     ];
 
     /** Adds one stone, of the list or a new one. */
@@ -39,7 +41,7 @@ class InventoryStoneController extends Controller
     {
         $isNew = $request->boolean('new');
         $data = $request->validate([
-            ...($isNew ? self::aboutStone() : ['product_id' => ['required', 'integer']]),
+            ...($isNew ? [...self::aboutStone(), ...PriceList::rulesFor($request->user())] : ['product_id' => ['required', 'integer']]),
             ...self::aboutPiece(),
             'reason' => ['nullable', 'string', 'max:500'],
         ], self::MESSAGES);
@@ -55,21 +57,9 @@ class InventoryStoneController extends Controller
             'reason' => $data['reason'] ?? null,
         ];
         $item = $product === null
-            ? $catalog->addStone($request->user(), self::stone($data), $piece)
+            ? $catalog->addStone($request->user(), self::stone($data), $piece, ['price' => $data['price'] ?? null, 'unit' => $data['unit'] ?? null])
             : $stock->addPiece($product, $request->user(), $piece);
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$item->label} was added."]);
-
-        return back(303);
-    }
-
-    /** Corrects a new stone itself, until it is checked. */
-    public function update(Request $request, Product $product, StockCatalog $catalog): RedirectResponse
-    {
-        abort_unless($product->type === ProductType::Stone, 404);
-        $data = $request->validate(self::aboutStone(), self::MESSAGES);
-
-        $catalog->updateStone($product, $request->user(), self::stone($data));
-        Inertia::flash('toast', ['type' => 'success', 'message' => "Details of {$data['name']} saved."]);
 
         return back(303);
     }
@@ -81,7 +71,7 @@ class InventoryStoneController extends Controller
         $data = $request->validate([...self::aboutPiece(), 'keep' => ['array'], 'keep.*' => ['integer']], self::MESSAGES);
 
         $item = $stock->updateStone($stockItem, $request->user(), [
-            ...self::piece($data, (int) $stockItem->product->stone?->stone_type_id, $stockItem->finish_id),
+            ...self::piece($data, (int) $stockItem->product->stone?->stone_type_id, $stockItem),
             'photos' => $request->file('photos') ?? [],
             'keep' => array_values(array_map('intval', $data['keep'] ?? [])),
         ]);
@@ -106,9 +96,9 @@ class InventoryStoneController extends Controller
     {
         return [
             'label' => ['nullable', 'string', 'max:150'],
-            'width' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99'],
-            'length' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99'],
-            'thickness' => ['required', 'numeric', 'decimal:0,1', 'gt:0', 'max:999'],
+            'width' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:'.SlabSizes::MOST_METRES],
+            'length' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:'.SlabSizes::MOST_METRES],
+            'thickness' => ['required', 'numeric', 'decimal:0,1', 'gt:0', 'max:'.SlabSizes::MOST_MILLIMETRES],
             'finished' => ['required', 'boolean'],
             'finish_id' => ['required_if_accepted:finished', 'nullable', 'integer'],
             ...StockPhotos::rules(),
@@ -126,17 +116,19 @@ class InventoryStoneController extends Controller
 
     /**
      * @param  array<string, mixed>  $data
-     * @param  int|null  $now  The finish it has, which stays allowed when it is no longer offered.
+     * @param  StockItem|null  $now  The stone as it is. Its finish and size stay allowed when they are no longer offered.
      * @return array{label: string|null, width: string, length: string, thickness: string, finish_id: int|null, main: string|null}
      */
-    private static function piece(array $data, int $type, ?int $now = null): array
+    private static function piece(array $data, int $type, ?StockItem $now = null): array
     {
         $finish = filter_var($data['finished'], FILTER_VALIDATE_BOOLEAN) ? (int) $data['finish_id'] : null;
 
-        if ($finish !== null && $finish !== $now && ! Finish::query()->whereKey($finish)->where('is_active', true)->where('is_advisory', false)
+        if ($finish !== null && $finish !== $now?->finish_id && ! Finish::query()->whereKey($finish)->where('is_active', true)->where('is_advisory', false)
             ->whereIn('id', StoneType::query()->whereKey($type)->first()?->finishes()->select('finishes.id') ?? [])->exists()) {
             throw ValidationException::withMessages(['finish_id' => 'That finish is not one this stone type comes in.']);
         }
+
+        SlabSizes::check(['width' => $data['width'], 'length' => $data['length'], 'thickness' => $data['thickness']], $now?->only(['width', 'length', 'thickness']));
 
         return [
             'label' => $data['label'] ?? null,

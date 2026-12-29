@@ -25,6 +25,7 @@ use App\Queries\SalesWork;
 use App\Queries\StaffPicker;
 use App\Services\InquiryService;
 use App\Services\LeadService;
+use App\Services\WorkNotifier;
 use App\Support\Paging;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -122,16 +123,16 @@ class InquiryController extends Controller
         ]);
     }
 
-    public function store(StoreInquiryRequest $request, InquiryService $inquiries): RedirectResponse
+    public function store(StoreInquiryRequest $request, InquiryService $inquiries, WorkNotifier $notifier): RedirectResponse
     {
         $inquiry = $inquiries->create($request->client(), $request->user(), $request->details());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} is saved. Qualify it when you are ready."]);
 
-        return to_route('marketing.inquiries.show', $inquiry);
+        return redirect()->to($notifier->inquiryUrl($request->user(), $inquiry));
     }
 
-    public function qualify(QualifyInquiryRequest $request, Inquiry $inquiry, LeadService $leads): RedirectResponse
+    public function qualify(QualifyInquiryRequest $request, Inquiry $inquiry, LeadService $leads, WorkNotifier $notifier): RedirectResponse
     {
         $leads->qualify(
             $inquiry,
@@ -145,10 +146,10 @@ class InquiryController extends Controller
             ? "{$inquiry->reference} is qualified. Sales will contact the client."
             : "{$inquiry->reference} is qualified, and the group chat is open."]);
 
-        return to_route('marketing.inquiries.show', $inquiry);
+        return redirect()->to($notifier->inquiryUrl($request->user(), $inquiry));
     }
 
-    public function markLost(Request $request, Inquiry $inquiry, LeadService $leads): RedirectResponse
+    public function markLost(Request $request, Inquiry $inquiry, LeadService $leads, WorkNotifier $notifier): RedirectResponse
     {
         Gate::authorize('update', $inquiry);
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
@@ -156,18 +157,18 @@ class InquiryController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} is marked as lost."]);
 
-        return to_route('marketing.inquiries.show', $inquiry);
+        return redirect()->to($notifier->inquiryUrl($request->user(), $inquiry));
     }
 
     /**
-     * The clients whose lead the user owns, to pick from.
+     * The clients whose lead the user works on, to pick from.
      *
      * @return list<array{id: int, name: string}>
      */
     public static function clientsOf(User $user): array
     {
         return array_values(Client::query()
-            ->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id))
+            ->whereHas('lead', fn (Builder $lead) => $lead->handledBy($user))
             ->orderBy('full_name')
             ->get(['id', 'full_name'])
             ->map(fn (Client $client): array => ['id' => $client->id, 'name' => $client->full_name])

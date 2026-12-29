@@ -36,7 +36,7 @@ use Illuminate\Validation\Validator;
  */
 abstract class InquiryDetailsRequest extends FormRequest
 {
-    public const array SIZE_UNITS = ['cm', 'm', 'in', 'ft'];
+    public const array SIZE_UNITS = ['cm', 'm', 'mm', 'in', 'ft'];
 
     public const array THICKNESS_UNITS = ['mm', 'cm', 'in'];
 

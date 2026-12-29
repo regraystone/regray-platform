@@ -3,6 +3,7 @@
 namespace App\Catalog\Lists;
 
 use App\Catalog\CatalogListDefinition;
+use App\Catalog\Offered;
 use App\Enums\AnswerType;
 use App\Enums\ChoiceKind;
 use App\Enums\QuestionScope;
@@ -15,6 +16,7 @@ use App\Models\InquiryAnswer;
 use App\Models\Service;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -33,13 +35,17 @@ use Illuminate\Validation\Validator;
  */
 class QuestionList extends CatalogListDefinition
 {
+    public bool $hasSwitch = false;
+
+    public bool $isOnForm = true;
+
     public ?string $slugColumn = 'slug';
 
     public string $slugSeparator = '_';
 
     public const array ANSWER_TYPES = ['choice' => 'Choice', 'number' => 'Number', 'text' => 'Text', 'boolean' => 'Yes or no'];
 
-    private const array SCOPES = ['stone' => 'On each stone row', 'project' => 'For the project'];
+    private const array SCOPES = ['project' => 'For the project', 'stone' => 'On each stone'];
 
     /** Questions the inquiry form reads by name, so they stay. */
     private const array NEEDED = [DetailField::TABLE_SHAPE, DetailField::SIZE];
@@ -58,7 +64,7 @@ class QuestionList extends CatalogListDefinition
 
     public function subtitle(): string
     {
-        return 'What a service can ask about a project or a stone row.';
+        return 'What a service can ask, about the project or about each stone.';
     }
 
     public function model(): string
@@ -69,7 +75,7 @@ class QuestionList extends CatalogListDefinition
     public function query(string $search): Builder
     {
         return self::search($this->live(), $search)
-            ->with(['options', 'suggestions'])
+            ->with(['options.choice', 'suggestions'])
             ->withCount(['services' => fn (Builder $services) => $services->whereNull('services.archived_at')])
             ->orderBy('sort_order')->orderBy('id');
     }
@@ -84,19 +90,16 @@ class QuestionList extends CatalogListDefinition
         $options = fn (array $labels): array => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label], array_keys($labels), $labels);
 
         return [
-            ['name' => 'name', 'label' => 'Question', 'type' => 'text', 'group' => 'Identity', 'required' => true, 'max' => 150, 'hint' => 'As the client reads it, such as How many seaters?'],
-            ['name' => 'scope', 'label' => 'Answered', 'type' => 'select', 'group' => 'Identity', 'options' => $options(self::SCOPES), 'locked' => true, 'default' => 'project',
-                'hint' => 'A stone-row question has its own place on each stone row, so a new question is answered for the project.'],
-            ['name' => 'answer_type', 'label' => 'Answer type', 'type' => 'select', 'group' => 'Answer', 'required' => true, 'options' => $options(self::ANSWER_TYPES),
-                'hint' => 'It stays once the question is added.'],
-            ['name' => 'choices', 'label' => 'Its choices', 'type' => 'multiselect', 'group' => 'Answer', 'showWhen' => ['field' => 'answer_type', 'in' => ['choice']],
-                'hint' => 'In the order the client sees them, from the Choices list. One custom and one “advise me” choice at most.',
-                'options' => Choice::query()->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])
-                    ->map(fn (Choice $choice): array => ['value' => (string) $choice->id, 'label' => $choice->name])->all()],
-            ['name' => 'suggestions', 'label' => 'Suggested answers', 'type' => 'suggestions', 'group' => 'Answer', 'showWhen' => self::FREE,
+            ['name' => 'name', 'label' => 'Question', 'type' => 'text', 'required' => true, 'max' => 150],
+            ['name' => 'scope', 'label' => 'Asked', 'type' => 'select', 'width' => 'half', 'options' => $options(self::SCOPES), 'locked' => true, 'default' => 'project'],
+            ['name' => 'answer_type', 'label' => 'Answer', 'type' => 'select', 'width' => 'half', 'required' => true, 'options' => $options(self::ANSWER_TYPES)],
+            ['name' => 'choices', 'label' => 'Choices it offers', 'type' => 'multiselect', 'split' => true, 'showWhen' => ['field' => 'answer_type', 'in' => ['choice']],
+                'link' => ['label' => 'Edit the choices themselves', 'list' => 'choices'],
+                'options' => Offered::options(Choice::query()->orderBy('sort_order')->orderBy('name'), fn (Choice $choice): string => $choice->name)],
+            ['name' => 'suggestions', 'label' => 'Suggested answers', 'type' => 'suggestions', 'showWhen' => self::FREE,
                 'hint' => 'Shown beside the box for the client to pick, such as 12 with the note 1.2m x 2.8m.'],
-            ['name' => 'custom_label', 'label' => 'What the own answer reads', 'type' => 'text', 'group' => 'Answer', 'max' => 50, 'showWhen' => self::FREE, 'hint' => 'Such as Custom size. Left empty, it reads Other.'],
-            ['name' => 'custom_hint', 'label' => 'The line under it', 'type' => 'text', 'group' => 'Answer', 'max' => 150, 'showWhen' => self::FREE, 'hint' => 'Such as Enter your desired size.'],
+            ['name' => 'custom_label', 'label' => 'What the own answer reads', 'type' => 'text', 'max' => 50, 'showWhen' => self::FREE, 'hint' => 'Such as Custom size. Left empty, it reads Other.'],
+            ['name' => 'custom_hint', 'label' => 'Line under the question', 'type' => 'text', 'max' => 150, 'showWhen' => self::FREE],
         ];
     }
 
@@ -173,13 +176,18 @@ class QuestionList extends CatalogListDefinition
             'cells' => [
                 self::ANSWER_TYPES[$item->answer_type->value],
                 self::SCOPES[$item->scope->value],
-                self::count((int) $item->getAttribute('services_count'), 'service'),
+                (string) $item->getAttribute('services_count'),
+            ],
+            'facts' => [
+                ['Answer', self::ANSWER_TYPES[$item->answer_type->value]],
+                ...($item->answer_type === AnswerType::Choice && $this->hasOwnChoices($item) ? [['Choices', self::listed($item)->map(fn (DetailFieldOption $option): string => $option->choice->name)->implode(', ') ?: 'None yet']] : []),
+                ['Asked by', self::count((int) $item->getAttribute('services_count'), 'service')],
             ],
             'values' => [
                 'name' => $item->name,
                 'scope' => $item->scope->value,
                 'answer_type' => $item->answer_type->value,
-                'choices' => $item->options->map(fn (DetailFieldOption $option): string => (string) $option->choice_id)->all(),
+                'choices' => self::listed($item)->map(fn (DetailFieldOption $option): string => (string) $option->choice_id)->all(),
                 'suggestions' => $item->suggestions->map(fn (DetailFieldSuggestion $suggestion): array => ['value' => $suggestion->value, 'note' => (string) $suggestion->note])->all(),
                 'custom_label' => (string) $item->custom_label,
                 'custom_hint' => (string) $item->custom_hint,
@@ -241,23 +249,51 @@ class QuestionList extends CatalogListDefinition
 
     public function usage(Model $item): ?string
     {
-        if ($item->scope === QuestionScope::Stone) {
-            return 'every stone row asks it';
-        }
+        return match (true) {
+            $item->scope === QuestionScope::Stone => 'every stone of an inquiry asks it',
+            in_array($item->slug, self::NEEDED, true) => 'the inquiry form needs it to ask a table’s size',
+            default => null,
+        };
+    }
 
-        if (in_array($item->slug, self::NEEDED, true)) {
-            return 'the inquiry form needs it to ask a table’s size';
-        }
+    public function filters(): array
+    {
+        $options = fn (array $labels): array => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label], array_keys($labels), $labels);
 
-        $services = Service::query()->whereNull('archived_at')->whereHas('questions', fn (Builder $any) => $any->whereKey($item->id))->count();
+        return [
+            ['key' => 'asked', 'label' => 'Asked', 'all' => 'Asked anywhere', 'options' => $options(self::SCOPES)],
+            ['key' => 'answer', 'label' => 'Answer', 'all' => 'All answers', 'options' => $options(self::ANSWER_TYPES)],
+        ];
+    }
 
-        if ($services > 0) {
-            return self::count($services, 'service').' '.($services === 1 ? 'asks' : 'ask').' it';
-        }
+    public function restoreText(): string
+    {
+        return 'It returns to this page, and no service asks it until you add it to one.';
+    }
 
-        $answers = InquiryAnswer::query()->where('detail_field_id', $item->id)->count();
+    protected function filter(Builder $query, array $filters): void
+    {
+        $query->when($filters['asked'] ?? null, fn (Builder $query, string $scope) => $query->where('scope', $scope))
+            ->when($filters['answer'] ?? null, fn (Builder $query, string $type) => $query->where('answer_type', $type))
+            ->when(($filters['status'] ?? null) === 'used', fn (Builder $query) => $query->whereHas('services', fn (Builder $services) => $services->whereNull('services.archived_at')));
+    }
 
-        return $answers === 0 ? null : self::count($answers, 'inquiry').' answered it';
+    protected function about(Model $item): string
+    {
+        return $item->scope === QuestionScope::Stone ? 'Asked on each stone' : 'Asked for the project';
+    }
+
+    protected function archiveText(Model $item): string
+    {
+        $services = (int) $item->getAttribute('services_count');
+
+        return ($services === 0 ? 'No service asks it.' : self::count($services, 'service').($services === 1 ? ' stops' : ' stop').' asking it.').' Answers already given stay.';
+    }
+
+    /** No service asks it any more, also after it is restored. */
+    protected function archiving(Model $item): void
+    {
+        $item->services()->detach();
     }
 
     public function snapshot(Model $item): array
@@ -271,6 +307,12 @@ class QuestionList extends CatalogListDefinition
             'custom_label' => $item->custom_label,
             'custom_hint' => $item->custom_hint,
         ];
+    }
+
+    /** @return Collection<int, DetailFieldOption> The choices it offers, without the archived ones. */
+    private static function listed(DetailField $item): Collection
+    {
+        return $item->options->filter(fn (DetailFieldOption $option): bool => $option->choice->archived_at === null)->values()->toBase();
     }
 
     /** A stone row's finish and edge profile are picked from their own lists, not from choices. */
@@ -288,7 +330,8 @@ class QuestionList extends CatalogListDefinition
      */
     private function writeChoices(DetailField $item, array $ids): void
     {
-        $options = $item->allOptions()->get()->keyBy('choice_id');
+        // An archived choice keeps its place, for when it is restored.
+        $options = $item->allOptions()->with('choice')->get()->reject(fn (DetailFieldOption $option): bool => $option->choice->archived_at !== null)->keyBy('choice_id');
 
         foreach ($ids as $order => $choiceId) {
             $option = $options->get($choiceId) ?? new DetailFieldOption(['detail_field_id' => $item->id, 'choice_id' => $choiceId]);

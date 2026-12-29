@@ -9,9 +9,11 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import {
     decisionBox,
     decisionGrid,
+    decisionSide,
     DialogButtons,
     NextInLine,
     NextWaiting,
@@ -37,7 +39,6 @@ import {
     staffButton,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -293,7 +294,12 @@ function Order({
                 <OrderFiles files={order.files} />
             </div>
 
-            <div className="flex flex-col gap-5 max-lg:contents">
+            <div
+                className={cn(
+                    decisionSide,
+                    'flex flex-col gap-5 max-lg:contents lg:-m-px lg:p-px',
+                )}
+            >
                 <section
                     aria-labelledby="your-job-order"
                     className={cn(
@@ -467,7 +473,7 @@ function Order({
 
             <LeaveWarning when={hasUnsaved} />
 
-            <Dialog open={isAsking} onOpenChange={setIsAsking}>
+            <LeaveDialog open={isAsking} onOpenChange={setIsAsking}>
                 <DialogContent className={cn(dialogClass, sheetClass)}>
                     <DialogTitle className={dialogTitleClass}>
                         {isUpdate
@@ -512,7 +518,7 @@ function Order({
                         onCancel={() => setIsAsking(false)}
                     />
                 </DialogContent>
-            </Dialog>
+            </LeaveDialog>
 
             {canEdit && (
                 <ActionBar>
@@ -570,7 +576,7 @@ function LeaveWarning({ when }: { when: boolean }) {
     }, [when]);
 
     return (
-        <Dialog
+        <LeaveDialog
             open={goingTo !== null}
             onOpenChange={(open) => !open && setGoingTo(null)}
         >
@@ -598,7 +604,7 @@ function LeaveWarning({ when }: { when: boolean }) {
                     onCancel={() => setGoingTo(null)}
                 />
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 

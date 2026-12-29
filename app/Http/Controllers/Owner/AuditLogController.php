@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 /** Every change in the system. It can only be read. */
 class AuditLogController extends Controller
 {
-    private const int PAGE = 20;
+    private const int PAGE = 10;
 
     public function __construct(private readonly AuditTrail $trail) {}
 

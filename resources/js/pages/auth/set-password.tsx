@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { logout } from '@/routes';
 import set from '@/routes/password/set';
 
-/** An account made with a temporary password chooses its own. */
+/** A new or reset account has a password made for it, and chooses its own. */
 export default function SetPassword({
     passwordRules,
 }: {
@@ -28,6 +28,7 @@ export default function SetPassword({
                     {...set.store.form()}
                     resetOnSuccess
                     resetOnError
+                    onError={() => setPassword('')}
                     className="flex flex-col gap-7"
                 >
                     {({ processing, errors }) => (
@@ -96,5 +97,5 @@ SetPassword.layout = {
     eyebrow: 'Account',
     title: 'Set your password',
     description:
-        'Your account was made with a temporary password. Choose your own to continue.',
+        'You signed in with a password made for you. Choose your own to continue.',
 };

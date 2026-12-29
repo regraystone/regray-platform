@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\PublicCatalog;
+use App\Models\File;
 use App\Models\FinishedProject;
-use App\Models\FinishedProjectImage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,7 +37,7 @@ class FinishedProjectController extends Controller
         return [
             ...PublicCatalog::project($project),
             'categories' => $project->categories->pluck('name'),
-            'images' => $project->images->map(fn (FinishedProjectImage $image): string => $image->file->url()),
+            'images' => $project->photos()->skip(1)->map(fn (File $file): string => $file->url())->values(),
             'stones' => $project->products->map(PublicCatalog::product(...)),
         ];
     }

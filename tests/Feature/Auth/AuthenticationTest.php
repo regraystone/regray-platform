@@ -63,6 +63,14 @@ test('users can logout', function () {
     $this->assertGuest();
 });
 
+test('one place cannot try many emails', function () {
+    foreach (range(1, 30) as $number) {
+        $this->post(route('login.store'), ['email' => "person{$number}@example.com", 'password' => 'wrong']);
+    }
+
+    $this->post(route('login.store'), ['email' => 'person31@example.com', 'password' => 'wrong'])->assertTooManyRequests();
+});
+
 test('users are rate limited', function () {
     $user = User::factory()->create();
 

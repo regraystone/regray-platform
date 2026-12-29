@@ -1,17 +1,19 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, Download, Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { LabelledFilter } from '@/components/admin/data-list';
+import { SearchField } from '@/components/admin/ui';
+import { DatesDialog } from '@/components/staff/dates-dialog';
 import { Details } from '@/components/staff/details';
 import {
     ViewButton,
     ViewDialog,
     ViewSection,
 } from '@/components/staff/row-actions';
-import { Select } from '@/components/staff/select';
+import { FormDialog } from '@/components/staff/supply-window';
 import {
     Badge,
     EmptyRow,
-    Field,
     inputClass,
     PageHead,
     StaffButton,
@@ -46,13 +48,37 @@ type Props = {
     entries: AuditEntry[];
 };
 
-const none: Filters = {
-    q: '',
-    history: null,
-    person: null,
-    from: null,
-    to: null,
-};
+/** The day some days ago, as the address writes it, in Manila like the server. */
+const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv-SE', {
+        timeZone: 'Asia/Manila',
+    });
+
+/** The last days a list can show, today included. */
+const periods = [
+    ['Today', 0],
+    ['Last 7 days', 6],
+    ['Last 30 days', 29],
+] as const;
+
+const dayText = (day: string, withYear = true) =>
+    new Date(`${day}T00:00`).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: withYear ? 'numeric' : undefined,
+    });
+
+/** "Dec 1 to Dec 15, 2026", also with only one of the two. */
+const rangeText = ({ from, to }: Filters) =>
+    from === to && from
+        ? dayText(from)
+        : from && to
+          ? `${dayText(from, from.slice(0, 4) !== to.slice(0, 4))} to ${dayText(to)}`
+          : from
+            ? `Since ${dayText(from)}`
+            : to
+              ? `Until ${dayText(to)}`
+              : 'Any day';
 
 /** Only the filters in use go in the address. */
 const queryOf = (filters: Filters) =>
@@ -72,6 +98,8 @@ export default function AuditLog({
 }: Props) {
     const [search, setSearch] = useState(filters.q);
     const [showsFilters, setShowsFilters] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
+    const [picksDates, setPicksDates] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
     useEffect(() => () => clearTimeout(timer.current), []);
@@ -91,11 +119,14 @@ export default function AuditLog({
         clearTimeout(timer.current);
         timer.current = setTimeout(() => filter({ q }), 300);
     };
-    const clear = () => {
-        setSearch('');
-        visit(none);
-    };
-
+    const when =
+        !filters.from && !filters.to
+            ? ''
+            : (periods.find(
+                  ([, days]) =>
+                      filters.from === daysAgo(days) &&
+                      filters.to === daysAgo(0),
+              )?.[0] ?? 'picked');
     const exportUrl = exportMethod({ query: queryOf(filters) }).url;
     const goTo = (to: number) =>
         auditLog({ query: { ...queryOf(filters), page: to } });
@@ -106,14 +137,13 @@ export default function AuditLog({
             <PageHead
                 title="Audit log"
                 action={
-                    <a
-                        href={exportUrl}
-                        download
-                        className={staffButton({ variant: 'outline' })}
+                    <StaffButton
+                        variant="outline"
+                        onClick={() => setIsExporting(true)}
                     >
                         <Download aria-hidden={true} className="size-4" />
                         Export to Excel
-                    </a>
+                    </StaffButton>
                 }
             >
                 Every change in the system. Nobody can edit or delete an entry,
@@ -129,8 +159,8 @@ export default function AuditLog({
                     <input
                         type="search"
                         value={search}
-                        placeholder="Inquiry or client"
-                        aria-label="Inquiry or client"
+                        placeholder="Search an inquiry or client"
+                        aria-label="Search an inquiry or client"
                         onChange={(event) => find(event.target.value)}
                         className={cn(inputClass, 'pl-10')}
                     />
@@ -144,14 +174,14 @@ export default function AuditLog({
                 >
                     <SlidersHorizontal aria-hidden={true} className="size-4" />
                 </StaffButton>
-                <a
-                    href={exportUrl}
-                    download
+                <StaffButton
+                    variant="outline"
+                    size="tap"
                     aria-label="Export to Excel"
-                    className={staffButton({ variant: 'outline', size: 'tap' })}
+                    onClick={() => setIsExporting(true)}
                 >
                     <Download aria-hidden={true} className="size-4" />
-                </a>
+                </StaffButton>
             </div>
 
             <div
@@ -179,74 +209,50 @@ export default function AuditLog({
 
             <div
                 className={cn(
-                    'grid-cols-2 gap-3 lg:my-6 lg:grid lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto] lg:items-end',
-                    showsFilters ? 'grid' : 'hidden',
+                    'flex-col gap-3 lg:mt-5 lg:mb-4 lg:flex lg:flex-row lg:items-center lg:gap-6',
+                    showsFilters ? 'flex' : 'hidden',
                 )}
             >
-                <Field
-                    id="audit-search"
-                    label="Inquiry or client"
-                    className="hidden lg:flex"
-                >
-                    <input
+                <div className="flex flex-1 max-lg:hidden">
+                    <SearchField
                         id="audit-search"
-                        type="search"
+                        label="Search an inquiry or client"
                         value={search}
-                        onChange={(event) => find(event.target.value)}
-                        className={inputClass}
+                        onChange={find}
                     />
-                </Field>
-                <Field
+                </div>
+                <LabelledFilter
                     id="audit-person"
                     label="Person"
-                    className="max-lg:col-span-2"
-                >
-                    <Select
-                        id="audit-person"
-                        value={filters.person ?? ''}
-                        onChange={(event) =>
-                            filter({ person: event.target.value || null })
+                    value={filters.person ?? ''}
+                    options={[{ value: '', label: 'Everyone' }, ...people]}
+                    onChange={(person) => filter({ person: person || null })}
+                />
+                <LabelledFilter
+                    id="audit-when"
+                    label="When"
+                    value={when}
+                    options={[
+                        { value: '', label: 'Any day' },
+                        ...periods.map(([label]) => ({ value: label, label })),
+                        ...(when === 'picked'
+                            ? [{ value: 'picked', label: rangeText(filters) }]
+                            : []),
+                        { value: 'pick', label: 'Choose dates' },
+                    ]}
+                    onChange={(value) => {
+                        const days = periods.find(([label]) => label === value);
+
+                        if (value === 'pick') {
+                            setPicksDates(true);
+                        } else if (value !== 'picked') {
+                            filter({
+                                from: days ? daysAgo(days[1]) : null,
+                                to: days ? daysAgo(0) : null,
+                            });
                         }
-                    >
-                        <option value="">Everyone</option>
-                        {people.map((person) => (
-                            <option key={person.value} value={person.value}>
-                                {person.label}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
-                <Field id="audit-from" label="From">
-                    <input
-                        id="audit-from"
-                        type="date"
-                        max={filters.to ?? undefined}
-                        value={filters.from ?? ''}
-                        onChange={(event) =>
-                            filter({ from: event.target.value || null })
-                        }
-                        className={inputClass}
-                    />
-                </Field>
-                <Field id="audit-to" label="To">
-                    <input
-                        id="audit-to"
-                        type="date"
-                        min={filters.from ?? undefined}
-                        value={filters.to ?? ''}
-                        onChange={(event) =>
-                            filter({ to: event.target.value || null })
-                        }
-                        className={inputClass}
-                    />
-                </Field>
-                <StaffButton
-                    variant="outline"
-                    className="max-lg:col-span-2"
-                    onClick={clear}
-                >
-                    Clear
-                </StaffButton>
+                    }}
+                />
             </div>
 
             {entries.length === 0 ? (
@@ -278,6 +284,45 @@ export default function AuditLog({
                         </PageLink>
                     </div>
                 </nav>
+            )}
+
+            {picksDates && (
+                <DatesDialog
+                    from={filters.from ?? daysAgo(29)}
+                    to={filters.to ?? daysAgo(0)}
+                    today={daysAgo(0)}
+                    confirm="Show entries"
+                    onClose={() => setPicksDates(false)}
+                    onConfirm={(from, to) => {
+                        setPicksDates(false);
+                        filter({ from, to });
+                    }}
+                />
+            )}
+            {isExporting && (
+                <FormDialog
+                    onOpenChange={setIsExporting}
+                    title="Export the audit log"
+                    description="What your search and filters show now"
+                    confirm="Export"
+                    back="Cancel"
+                    className="sm:max-w-[432px]"
+                    processing={false}
+                    disabled={total === 0}
+                    onSubmit={() => {
+                        setIsExporting(false);
+                        // A download: the page stays.
+                        window.location.assign(exportUrl);
+                    }}
+                >
+                    <Details
+                        lined
+                        rows={[
+                            ['Entries', total.toLocaleString('en-US')],
+                            ['File', 'Excel'],
+                        ]}
+                    />
+                </FormDialog>
             )}
         </>
     );

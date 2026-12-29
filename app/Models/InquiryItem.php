@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Measurement;
+use App\Support\SlabSizes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -36,9 +37,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['inquiry_project_id', 'position', 'product_id', 'finish_id', 'edge_profile_id', 'width', 'length', 'size_unit', 'thickness', 'thickness_unit', 'is_backlit', 'quantity'])]
 class InquiryItem extends Model
 {
-    /** How many metres each size unit is. */
-    private const array METRES = ['cm' => 0.01, 'm' => 1, 'in' => 0.0254, 'ft' => 0.3048];
-
     protected function casts(): array
     {
         return ['width' => 'decimal:2', 'length' => 'decimal:2', 'thickness' => 'decimal:2', 'is_backlit' => 'boolean'];
@@ -87,7 +85,7 @@ class InquiryItem extends Model
      */
     public function sizeInMetres(): ?array
     {
-        $metres = self::METRES[$this->size_unit ?? 'cm'] ?? null;
+        $metres = SlabSizes::METRES[$this->size_unit ?? 'cm'] ?? null;
 
         return $metres === null || $this->width === null || $this->length === null
             ? null
@@ -97,7 +95,7 @@ class InquiryItem extends Model
     /** Its thickness in millimetres, to match it with a slab. */
     public function thicknessMm(): ?float
     {
-        return $this->thickness === null ? null : (float) $this->thickness * ($this->thickness_unit === 'cm' ? 10 : 1);
+        return $this->thickness === null ? null : round((float) $this->thickness * SlabSizes::MILLIMETRES[$this->thickness_unit ?? 'mm'], 1);
     }
 
     /** "3.15 x 1.98 m", as a size is written. */
@@ -117,7 +115,7 @@ class InquiryItem extends Model
     /** The area of all its pieces in square metres, or 0 without a size. */
     public function squareMetres(): float
     {
-        $metres = self::METRES[$this->size_unit ?? 'cm'] ?? 0;
+        $metres = SlabSizes::METRES[$this->size_unit ?? 'cm'] ?? 0;
 
         return $this->width === null || $this->length === null
             ? 0

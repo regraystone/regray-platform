@@ -128,7 +128,7 @@ export function PageHead({
                 <div
                     className={cn(
                         'flex flex-wrap items-center gap-3',
-                        wideText && 'min-w-0 max-lg:flex-1 max-lg:gap-y-1.5',
+                        wideText && 'min-w-min max-lg:flex-1 max-lg:gap-y-1.5',
                     )}
                 >
                     <h1 className="text-[26px] leading-tight font-bold tracking-[-0.04em] lg:text-[30px]">
@@ -231,7 +231,13 @@ export function Panel({
 
 /** The staff modals' box, which scrolls when it is taller than the screen. */
 export const dialogClass =
-    'max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white text-neutral-950 scheme-light';
+    'max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white text-neutral-950 scheme-light [&>button:last-child]:z-20';
+
+/** Keep the title and the buttons of such a box in view while it scrolls. */
+export const stickyTop =
+    'sticky -top-6 z-10 -mt-6 -mb-2 bg-white pt-6 pb-2 shadow-[-6px_0_0_#fff,6px_0_0_#fff]';
+export const stickyBottom =
+    'sticky -bottom-6 z-10 -mb-6 bg-white pb-6 shadow-[-6px_0_0_#fff,6px_0_0_#fff]';
 
 export const dialogTitleClass =
     'pr-6 font-display text-xl leading-7 font-normal';
@@ -293,7 +299,7 @@ export function tabClass(active: boolean): string {
         'flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 lg:-mb-px lg:rounded-none lg:border-0 lg:border-b-2 lg:px-3 lg:text-[15px]',
         active
             ? 'border-neutral-900 bg-neutral-900 font-semibold text-neutral-50 lg:border-neutral-950 lg:bg-transparent lg:text-neutral-950'
-            : 'border-neutral-300 bg-white font-semibold text-neutral-950 lg:border-transparent lg:font-normal',
+            : 'border-neutral-300 bg-white font-semibold text-neutral-950 lg:border-transparent lg:bg-transparent lg:font-normal',
     );
 }
 

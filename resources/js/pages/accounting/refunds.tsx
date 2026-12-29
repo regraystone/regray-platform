@@ -1,4 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Details } from '@/components/staff/details';
@@ -27,10 +29,11 @@ import {
     PageHead,
     StaffButton,
     staffButton,
+    stickyBottom,
+    stickyTop,
     thClass,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -38,7 +41,9 @@ import {
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { refunds } from '@/routes/accounting';
+import { useIsAdministrator } from '@/hooks/use-mine';
 import { show } from '@/routes/accounting/inquiries';
+import { show as ownerShow } from '@/routes/owner/inquiries';
 import { online, store } from '@/routes/accounting/refunds';
 import type { Option, Paging as PagingData } from '@/types/marketing';
 import type { Payout, RefundListRow } from '@/types/payments';
@@ -189,7 +194,9 @@ function RefundRow({
     methods: Option[];
     today: string;
 }) {
-    const page = show(row.reference, { query: { tab: 'payments' } });
+    const page = (useIsAdministrator() ? ownerShow : show)(row.reference, {
+        query: { tab: 'payments' },
+    });
     const cell = 'p-3 align-middle';
 
     return (
@@ -246,6 +253,7 @@ function RefundActions({
     methods: Option[];
     today: string;
 }) {
+    const isAdministrator = useIsAdministrator();
     const [open, setOpen] = useState<'view' | 'pay' | null>(null);
     const dots = useRef<HTMLButtonElement>(null);
     const name = `the refund of ${row.reference}`;
@@ -273,9 +281,12 @@ function RefundActions({
                 footer={
                     <>
                         <Link
-                            href={show(row.reference, {
-                                query: { tab: 'payments' },
-                            })}
+                            href={(isAdministrator ? ownerShow : show)(
+                                row.reference,
+                                {
+                                    query: { tab: 'payments' },
+                                },
+                            )}
                             className={staffButton({ variant: 'outline' })}
                         >
                             Open inquiry
@@ -392,7 +403,7 @@ function PayRefundDialog({
     const [sending, setSending] = useState(false);
 
     return (
-        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+        <LeaveDialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
                 className={cn(
@@ -400,7 +411,7 @@ function PayRefundDialog({
                     'grid-cols-[minmax(0,1fr)] gap-5 text-sm sm:max-w-[640px]',
                 )}
             >
-                <div>
+                <div className={stickyTop}>
                     <DialogTitle className={statusTitleClass}>
                         Pay refund
                     </DialogTitle>
@@ -492,7 +503,7 @@ function PayRefundDialog({
                     />
                 )}
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -531,7 +542,7 @@ function ByHand({
                 form.submit(store(refund.id), {
                     preserveScroll: true,
                     forceFormData: true,
-                    onSuccess: onClose,
+                    onSuccess: unlessBlocked(onClose),
                 });
             }}
             className="flex flex-col gap-4 border-t border-neutral-200 pt-5"
@@ -638,7 +649,12 @@ function ByHand({
             <FieldError
                 message={(errors as Record<string, string | undefined>).refund}
             />
-            <div className="flex flex-col-reverse gap-2 border-t border-neutral-200 pt-5 sm:flex-row sm:justify-end">
+            <div
+                className={cn(
+                    stickyBottom,
+                    'flex flex-col-reverse gap-2 border-t border-neutral-200 pt-5 sm:flex-row sm:justify-end',
+                )}
+            >
                 <StaffButton variant="outline" onClick={onClose}>
                     Cancel
                 </StaffButton>
