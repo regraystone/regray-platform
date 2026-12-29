@@ -212,6 +212,8 @@ Marketing decides this for each inquiry. A client keeps one lead and one lead ow
 - The system posts cards for site visits, quotations, billing statements, payment reminders, receipts, schedules and status changes.
 - A card never shows a quotation the owner has not approved.
 - A client with no account has no group chat. Sales logs the negotiation as notes on the inquiry.
+- When that client registers and the Administrator links the record to the account, each of their qualified inquiries that is not completed or cancelled gets its group chat, with the client, the sales person and the draftsman in it, and the lead owner as a reader.
+- The chat stays open for a year after the inquiry is completed or cancelled, so the client can still write about the warranty or an aftercare question. After that everyone can read it, but nobody can write in it.
 
 ### Chat cards
 
@@ -819,7 +821,7 @@ Regray Stone & Furnitures Corp is responsible for the personal data, under the D
 
 - Three conversation types: the Regray team chat (one per client), the inquiry group chat and direct staff chat.
 - Messages arrive in real time over WebSockets, through Laravel Reverb, with unread counts, read receipts, typing status, replies and search.
-- Images, PDFs and drawings can be sent and previewed.
+- Images and files can be sent and previewed: PDF, PNG and JPG. A drawing is sent as one of these.
 - An away message replies outside business hours.
 - Deleted messages are hidden, and the audit log keeps the record.
 
@@ -1247,7 +1249,6 @@ erDiagram
 | `messages`             | conversation\_id, sender\_id, type, body, reply\_to\_id, edited\_at, deleted\_at | Messages                                                           |
 | `message_files`        | message\_id, file\_id                                                            | Files sent in a message                                            |
 | `message_cards`        | message\_id, subject\_type, subject\_id                                          | The quotation, payment, schedule or status a card shows            |
-| `message_alerts`       | user\_id, message\_id, due\_at, sent\_at, closed\_at                             | Chat emails waiting to be sent                                     |
 
 ### Accounts, files, history and AI
 
