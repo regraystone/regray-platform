@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { UserRoundCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Select } from '@/components/staff/select';
@@ -16,25 +16,34 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
-import { destroy, store } from '@/routes/owner/backup';
+import { store } from '@/routes/admin/backup';
 import type { Option } from '@/types/marketing';
-import type { Backup } from '@/types/owner';
 
-/** Names who approves while the owner is away. */
+export type NamedBackup = {
+    id: number;
+    name: string;
+    from: string;
+    to: string;
+    days: string;
+};
+
+/** The Administrator names who approves while the owner is away. */
 export function BackupDialog({
+    owner,
     backup,
     colleagues,
     today,
     className,
 }: {
-    backup: Backup | null;
+    owner: { id: number; name: string };
+    backup: NamedBackup | null;
     colleagues: Option[];
     today: string;
     className?: string;
 }) {
     const [open, setOpen] = useState(false);
     const form = useForm({
+        owner_id: owner.id,
         backup_id: backup ? String(backup.id) : '',
         from: backup && backup.from > today ? backup.from : today,
         to: backup?.to ?? '',
@@ -53,9 +62,9 @@ export function BackupDialog({
                     Name a backup
                 </DialogTitle>
                 <DialogDescription className="text-sm text-quiet">
-                    They approve or return quotations for you on these days, and
-                    get the notices. You can still decide yourself. Nobody
-                    approves a quotation they sent.
+                    They approve or return quotations and refunds for{' '}
+                    {owner.name} on these days, and get the notices. The owner
+                    can still decide. Nobody approves a quotation they sent.
                 </DialogDescription>
                 <form
                     onSubmit={(event) => {
@@ -69,7 +78,7 @@ export function BackupDialog({
                 >
                     <Field
                         id="backup"
-                        label="Who approves for you"
+                        label={`Who approves for ${owner.name}`}
                         error={form.errors.backup_id}
                     >
                         <Select
@@ -141,39 +150,5 @@ export function BackupDialog({
                 </form>
             </DialogContent>
         </Dialog>
-    );
-}
-
-/** Who the backup is, with a way to stop it early. */
-export function BackupNotice({
-    backup,
-    className,
-}: {
-    backup: Backup;
-    className?: string;
-}) {
-    return (
-        <section
-            aria-label="Your backup"
-            className={cn(
-                'flex flex-wrap items-center justify-between gap-3 rounded-md border border-sky-200 bg-sky-50 p-4 text-sky-800',
-                className,
-            )}
-        >
-            <p>
-                <strong>{backup.name}</strong>{' '}
-                {backup.started ? 'approves' : 'will approve'} for you,{' '}
-                {backup.days}.
-            </p>
-            <StaffButton
-                variant="outline"
-                size="tap"
-                onClick={() =>
-                    router.delete(destroy(), { preserveScroll: true })
-                }
-            >
-                {backup.started ? 'End now' : 'Remove'}
-            </StaffButton>
-        </section>
     );
 }

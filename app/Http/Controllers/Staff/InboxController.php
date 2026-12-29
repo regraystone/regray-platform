@@ -124,7 +124,7 @@ class InboxController extends Controller
      */
     private function filters(User $user): array
     {
-        return $user->can(Permission::LeadsClaim->value)
+        return $user->can(Permission::LeadsClaim->value) && ! $user->isAdministrator()
             ? ['all', 'unread', 'unclaimed', 'claimed', 'group']
             : ['all', 'unread', 'group'];
     }
@@ -144,7 +144,7 @@ class InboxController extends Controller
         return Conversation::query()
             ->where(fn (Builder $mine) => $mine
                 ->whereHas('members', fn (Builder $member) => $member->where('user_id', $user->id))
-                ->when($user->can(Permission::LeadsClaim->value), fn (Builder $query) => $query
+                ->when($user->can(Permission::LeadsClaim->value) && ! $user->isAdministrator(), fn (Builder $query) => $query
                     ->orWhereHas('client.lead', fn (Builder $lead) => $lead->whereNull('owner_id')))
                 ->when($user->can(Permission::ChatsReadAll->value), fn (Builder $query) => $query
                     ->orWhere('type', ConversationType::Inquiry)))

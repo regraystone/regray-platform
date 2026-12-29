@@ -14,10 +14,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $product_id
  * @property int $furniture_type_id
  * @property bool $is_finished
+ * @property int|null $table_shape_option_id
+ * @property int|null $table_base_design_option_id
  * @property-read Product $product
  * @property-read FurnitureType $furnitureType
  */
-#[Fillable(['product_id', 'furniture_type_id', 'is_finished'])]
+#[Fillable(['product_id', 'furniture_type_id', 'is_finished', 'table_shape_option_id', 'table_base_design_option_id'])]
 class Furniture extends Model
 {
     protected $table = 'furniture';
@@ -31,6 +33,18 @@ class Furniture extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /** @return BelongsTo<DetailFieldOption, $this> */
+    public function tableShape(): BelongsTo
+    {
+        return $this->belongsTo(DetailFieldOption::class, 'table_shape_option_id');
+    }
+
+    /** @return BelongsTo<DetailFieldOption, $this> */
+    public function tableBaseDesign(): BelongsTo
+    {
+        return $this->belongsTo(DetailFieldOption::class, 'table_base_design_option_id');
     }
 
     /** @return BelongsTo<FurnitureType, $this> */

@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * A choice the questions pick from, written once, such as Round or "Not sure
@@ -24,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property SizeKind|null $size_kind
  * @property bool $is_active
  * @property int $sort_order
+ * @property Carbon|null $archived_at
  * @property-read Collection<int, Service> $services
  * @property-read File|null $image
  */
@@ -39,6 +42,12 @@ class Choice extends Model
     public function services(): BelongsToMany
     {
         return $this->belongsToMany(Service::class, 'choice_services');
+    }
+
+    /** @return HasMany<DetailFieldOption, $this> */
+    public function options(): HasMany
+    {
+        return $this->hasMany(DetailFieldOption::class);
     }
 
     /** @return BelongsTo<File, $this> */

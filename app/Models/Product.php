@@ -5,11 +5,13 @@ namespace App\Models;
 use App\Enums\ProductType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -26,16 +28,19 @@ use Illuminate\Support\Str;
  * @property bool $is_active
  * @property bool $needs_check Added by Supply Operations, and off the website until it is checked.
  * @property int $sort_order
+ * @property Carbon|null $archived_at
+ * @property-read Collection<int, ProductImage> $images
+ * @property-read Collection<int, ProductVariant> $variants
  * @property-read Brand|null $brand
  * @property-read Stone|null $stone
  * @property-read Furniture|null $furniture
  */
-#[Fillable(['brand_id', 'type', 'name', 'slug', 'description', 'is_active', 'needs_check', 'sort_order'])]
+#[Fillable(['brand_id', 'type', 'name', 'slug', 'description', 'is_active', 'needs_check', 'sort_order', 'archived_at'])]
 class Product extends Model
 {
     protected function casts(): array
     {
-        return ['type' => ProductType::class, 'is_active' => 'boolean', 'needs_check' => 'boolean'];
+        return ['type' => ProductType::class, 'is_active' => 'boolean', 'needs_check' => 'boolean', 'archived_at' => 'datetime'];
     }
 
     /**
@@ -46,6 +51,8 @@ class Product extends Model
     public function scopeShown(Builder $query): void
     {
         $query->where('is_active', true)
+            ->where('needs_check', false)
+            ->whereNull('archived_at')
             ->whereIn('type', [ProductType::Stone, ProductType::Furniture])
             ->orderBy('sort_order')
             ->orderBy('name');

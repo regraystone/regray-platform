@@ -84,8 +84,8 @@ abstract class InquiryDetailsRequest extends FormRequest
 
             'projects' => ['required', 'array', 'min:1', 'max:'.Inquiry::MAX_PROJECTS],
             'projects.*.name' => ['required', 'string', 'max:100'],
-            'projects.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('is_active', true)->where('is_application', false)],
-            'projects.*.application_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where('is_active', true)->where('is_application', true)],
+            'projects.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('is_active', true)->whereNull('archived_at')->where('is_application', false)],
+            'projects.*.application_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where('is_active', true)->whereNull('archived_at')->where('is_application', true)],
             'projects.*.wants_stone_advice' => ['boolean'],
             'projects.*.notes' => ['nullable', 'string', 'max:1000'],
             'projects.*.brand_no_preference' => ['boolean'],
@@ -106,8 +106,8 @@ abstract class InquiryDetailsRequest extends FormRequest
             'projects.*.answers' => ['array'],
             'projects.*.answers.*.option_id' => ['nullable', 'integer'],
             'projects.*.answers.*.value' => ['nullable', 'string', 'max:255'],
-            'projects.*.files' => ['array', 'max:'.PrivateFiles::MAX_FILES],
-            'projects.*.files.*' => PrivateFiles::RULES,
+            'projects.*.files' => ['array', 'max:'.PrivateFiles::maxFiles()],
+            'projects.*.files.*' => PrivateFiles::rules(),
         ];
     }
 

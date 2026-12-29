@@ -4,9 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -19,15 +21,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $cover_file_id
  * @property bool $is_active
  * @property int $sort_order
+ * @property Carbon|null $archived_at
  * @property-read File $logo
+ * @property-read Collection<int, BrandFact> $facts
+ * @property-read Collection<int, BrandMake> $makes
+ * @property-read Collection<int, BrandSocial> $socials
  * @property-read File|null $cover
  */
-#[Fillable(['slug', 'name', 'tagline', 'description', 'website_url', 'logo_file_id', 'cover_file_id', 'is_active', 'sort_order'])]
+#[Fillable(['slug', 'name', 'tagline', 'description', 'website_url', 'logo_file_id', 'cover_file_id', 'is_active', 'sort_order', 'archived_at'])]
 class Brand extends Model
 {
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'archived_at' => 'datetime'];
     }
 
     /**
@@ -37,7 +43,7 @@ class Brand extends Model
      */
     public function scopeShown(Builder $query): void
     {
-        $query->where('is_active', true)->orderBy('sort_order')->orderBy('name');
+        $query->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->orderBy('name');
     }
 
     /** @return BelongsTo<File, $this> */

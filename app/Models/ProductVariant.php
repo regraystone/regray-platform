@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A size and thickness a product is sold in, and when to send a low-stock alert.
@@ -38,5 +39,15 @@ class ProductVariant extends Model
     public function thickness(): BelongsTo
     {
         return $this->belongsTo(Thickness::class);
+    }
+
+    /**
+     * Its price list, every price it has had and the ones to come.
+     *
+     * @return HasMany<ProductPrice, $this>
+     */
+    public function prices(): HasMany
+    {
+        return $this->hasMany(ProductPrice::class);
     }
 }

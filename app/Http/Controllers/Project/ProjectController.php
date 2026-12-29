@@ -79,18 +79,18 @@ class ProjectController extends Controller
         abort_unless($project->inquiry_id === $inquiry->id, 404);
 
         $request->validate([
-            'photos' => ['array', 'max:'.PrivateFiles::MAX_FILES, function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+            'photos' => ['array', 'max:'.PrivateFiles::maxFiles(), function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
                 $bytes = array_sum(array_map(fn (UploadedFile $file): int => (int) $file->getSize(), array_filter((array) $request->file('photos'))));
 
-                if ($bytes > PrivateFiles::MAX_TOTAL_BYTES) {
-                    $fail('The photos can be up to 50 MB together. Take some off, or add smaller ones.');
+                if ($bytes > PrivateFiles::maxTotalBytes()) {
+                    $fail('The photos can be up to '.(PrivateFiles::maxTotalBytes() / 1024 / 1024).' MB together. Take some off, or add smaller ones.');
                 }
             }],
-            'photos.*' => ['file', 'mimes:png,jpg,jpeg', 'max:10240'],
+            'photos.*' => ['file', 'mimes:png,jpg,jpeg', 'max:'.PrivateFiles::largestKilobytes()],
         ], [
-            'photos.max' => 'Add up to '.PrivateFiles::MAX_FILES.' photos.',
+            'photos.max' => 'Add up to '.PrivateFiles::maxFiles().' photos.',
             'photos.*.mimes' => 'Add JPG or PNG photos.',
-            'photos.*.max' => 'Each photo can be up to 10 MB.',
+            'photos.*.max' => 'Each photo can be up to '.(PrivateFiles::largestKilobytes() / 1024).' MB.',
         ]);
 
         $photos = [];

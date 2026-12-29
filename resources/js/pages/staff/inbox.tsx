@@ -166,9 +166,9 @@ export default function Inbox({
 }: Props) {
     const isMarketing =
         (usePage().props.staff as StaffShared | null)?.role === 'Marketing';
-    // The Owner reads the group chats of everyone.
-    const isOwner =
-        (usePage().props.staff as StaffShared | null)?.role === 'Owner';
+    // The Owner and the Administrator read the group chats of everyone.
+    const role = (usePage().props.staff as StaffShared | null)?.role;
+    const isOwner = role === 'Owner' || role === 'Administrator';
     const [text, setText] = useState(search);
     const [details, setDetails] = useState(false);
     const [opening, setOpening] = useState<ChatRow | null>(null);

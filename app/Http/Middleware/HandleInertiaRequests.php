@@ -8,6 +8,7 @@ use App\Http\Presenters\NotificationPresenter;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Queries\AccountingWork;
+use App\Queries\AdminWork;
 use App\Queries\ApprovalWork;
 use App\Queries\DraftsmanWork;
 use App\Queries\InstallationWork;
@@ -94,6 +95,7 @@ class HandleInertiaRequests extends Middleware
             'approves' => $approves,
             'counts' => [
                 ...match (true) {
+                    $user->isAdministrator() => app(AdminWork::class)->counts($user),
                     $user->can(Permission::LeadsClaim->value) => app(MarketingWork::class)->counts($user),
                     $user->can(Permission::QuotationsSubmit->value) => app(SalesWork::class)->counts($user),
                     $user->can(Permission::PaymentsManage->value) => app(AccountingWork::class)->counts($user),
@@ -105,7 +107,8 @@ class HandleInertiaRequests extends Middleware
                     $user->hasRole(Role::Draftsman->value) => app(DraftsmanWork::class)->counts($user),
                     default => ['inbox' => app(UnreadChats::class)->total($user)],
                 },
-                ...($approves ? ['approvals' => app(ApprovalWork::class)->count($user)] : []),
+                // The Administrator's count of approvals, of every kind, comes from AdminWork.
+                ...($approves && ! $user->isAdministrator() ? ['approvals' => app(ApprovalWork::class)->count($user)] : []),
             ],
             ...self::bell($user),
         ];

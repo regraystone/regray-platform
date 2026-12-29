@@ -243,6 +243,17 @@ class ConversationService
         return $joins;
     }
 
+    /** Someone replaced on the inquiry, or no longer the lead owner, leaves. Their messages stay. */
+    public function removeMember(Conversation $conversation, int $userId): void
+    {
+        $member = ConversationMember::query()->where(['conversation_id' => $conversation->id, 'user_id' => $userId])->whereNull('left_at')->first();
+
+        if ($member !== null) {
+            $member->update(['left_at' => now()]);
+            $this->audit->record(Auth::user(), 'chat.member_removed', $conversation, ['member' => [$member->user->name, null]]);
+        }
+    }
+
     /** Staff join when their part of the inquiry starts, and everyone in the chat sees who joined: "Rhea Santos (Records) joined the chat." */
     public function join(?Conversation $conversation, User $user, string $team): void
     {

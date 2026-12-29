@@ -97,3 +97,5 @@ require __DIR__.'/supply.php';
 require __DIR__.'/project.php';
 require __DIR__.'/draftsman.php';
 require __DIR__.'/client.php';
+require __DIR__.'/admin.php';
+require __DIR__.'/admin-catalog.php';

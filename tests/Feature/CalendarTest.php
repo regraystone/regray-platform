@@ -73,9 +73,9 @@ test('marketing, sales and the draftsman see only their own', function (string $
     expect(($this->seen)($this->{$who}))->toBe(['Ana Reyes' => $kinds]);
 })->with([['bea', $all], ['paolo', $all], ['lea', $back]]);
 
-test('the owner sees everything, unclaimed leads too', function () use ($all) {
-    expect(($this->seen)(staff(Role::Owner)))->toBe(['Ana Reyes' => $all, 'Ben Cruz' => $all, 'Cara Lim' => $all]);
-});
+test('the owner and the Administrator see everything, unclaimed leads too', function (Role $role) use ($all) {
+    expect(($this->seen)(staff($role)))->toBe(['Ana Reyes' => $all, 'Ben Cruz' => $all, 'Cara Lim' => $all]);
+})->with([Role::Owner, Role::Administrator]);
 
 test('the coordinators see every claimed inquiry, but no showroom visit', function (Role $role) use ($back) {
     $user = staff($role);

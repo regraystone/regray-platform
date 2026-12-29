@@ -75,9 +75,25 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(Client::class);
     }
 
+    /**
+     * Where they are the sales person or draftsman, past and present.
+     *
+     * @return HasMany<InquiryStaff, $this>
+     */
+    public function inquiryAssignments(): HasMany
+    {
+        return $this->hasMany(InquiryStaff::class);
+    }
+
     public function isStaff(): bool
     {
         return $this->getRoleNames()->reject('client')->isNotEmpty();
+    }
+
+    /** Whether they have full control of the system, passing every permission check. */
+    public function isAdministrator(): bool
+    {
+        return $this->hasRole(Role::Administrator->value);
     }
 
     /**

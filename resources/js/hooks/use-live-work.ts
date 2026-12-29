@@ -58,7 +58,8 @@ export function useLiveWork(): void {
     // Marketing hears of unclaimed leads, and the Owner's inbox of every group
     // chat. The others listen to their own channel here too.
     const shared =
-        role === 'Owner' && component === 'staff/inbox'
+        (role === 'Owner' || role === 'Administrator') &&
+        component === 'staff/inbox'
             ? 'group-chats'
             : `App.Models.User.${userId}`;
 

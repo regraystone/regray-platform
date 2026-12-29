@@ -34,7 +34,7 @@ class BrandController extends Controller
 
     public function show(Request $request, Brand $brand): Response
     {
-        abort_unless($brand->is_active, 404);
+        abort_unless($brand->is_active && $brand->archived_at === null, 404);
 
         $filters = self::collectionFilters($request);
         $shown = Product::query()->shown()->whereBelongsTo($brand);
@@ -68,8 +68,8 @@ class BrandController extends Controller
                 ->withQueryString()
                 ->through(PublicCatalog::product(...))),
             // The second filter's lists: every type, as Regray offers them.
-            'stoneTypes' => fn () => StoneType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name'),
-            'furnitureTypes' => fn () => FurnitureType::query()->orderBy('sort_order')->orderBy('name')->pluck('name'),
+            'stoneTypes' => fn () => StoneType::query()->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->pluck('name'),
+            'furnitureTypes' => fn () => FurnitureType::query()->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->pluck('name'),
             // Its finished projects are the ones made with its products.
             'projects' => fn () => FinishedProject::query()
                 ->published()

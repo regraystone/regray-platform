@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * What a client can ask for. An application (`is_application`), such as
@@ -29,7 +30,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $lead_days
  * @property bool $offers_backlit
  * @property bool $asks_property_type
+ * @property int|null $image_file_id
+ * @property int $sort_order
  * @property bool $is_active
+ * @property Carbon|null $archived_at
+ * @property-read File|null $image
  * @property-read ServiceType $serviceType
  * @property-read Collection<int, DetailField> $questions
  * @property-read Collection<int, ServiceFeature> $features
@@ -66,6 +71,22 @@ class Service extends Model
     public function questions(): BelongsToMany
     {
         return $this->belongsToMany(DetailField::class, 'service_detail_fields')->withPivot('is_required', 'sort_order')->orderByPivot('sort_order');
+    }
+
+    /**
+     * Its price list, every price it has had and the ones to come.
+     *
+     * @return HasMany<ServicePrice, $this>
+     */
+    public function prices(): HasMany
+    {
+        return $this->hasMany(ServicePrice::class);
+    }
+
+    /** @return BelongsTo<File, $this> */
+    public function image(): BelongsTo
+    {
+        return $this->belongsTo(File::class, 'image_file_id');
     }
 
     /** @return HasMany<ServiceFeature, $this> */

@@ -22,14 +22,15 @@ use Illuminate\Support\Carbon;
  * @property string $overview
  * @property int $cover_file_id
  * @property Carbon|null $published_at
+ * @property Carbon|null $archived_at
  * @property-read File $cover
  */
-#[Fillable(['slug', 'name', 'headline', 'completed_year', 'location', 'overview', 'cover_file_id', 'published_at'])]
+#[Fillable(['slug', 'name', 'headline', 'completed_year', 'location', 'overview', 'cover_file_id', 'published_at', 'archived_at'])]
 class FinishedProject extends Model
 {
     protected function casts(): array
     {
-        return ['published_at' => 'datetime'];
+        return ['published_at' => 'datetime', 'archived_at' => 'datetime'];
     }
 
     /**
@@ -40,6 +41,7 @@ class FinishedProject extends Model
     public function scopePublished(Builder $query): void
     {
         $query->whereNotNull('published_at')
+            ->whereNull('archived_at')
             ->where('published_at', '<=', now())
             ->orderByDesc('completed_year')
             ->orderByDesc('published_at')

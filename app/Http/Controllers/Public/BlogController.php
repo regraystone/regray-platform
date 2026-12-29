@@ -23,7 +23,7 @@ class BlogController extends Controller
 
     public function show(FinishedProject $finishedProject): Response
     {
-        abort_unless($finishedProject->published_at?->isPast(), 404);
+        abort_unless($finishedProject->published_at?->isPast() && $finishedProject->archived_at === null, 404);
 
         $more = FinishedProject::query()
             ->published()

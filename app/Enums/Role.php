@@ -3,9 +3,8 @@
 namespace App\Enums;
 
 /**
- * The staff roles built so far, as docs/system-documentation.md names them.
- * Draftsman is here so others can assign and notify them; their own pages and
- * the rest of their permissions come with their feature.
+ * The staff roles, as docs/system-documentation.md names them. The
+ * Administrator has every permission and passes every permission check.
  */
 enum Role: string
 {
@@ -19,6 +18,7 @@ enum Role: string
     case InstallationCoordinator = 'installation_coordinator';
     case SupplyOperations = 'supply_operations';
     case ProjectCoordinator = 'project_coordinator';
+    case Administrator = 'administrator';
 
     public function label(): string
     {
@@ -33,13 +33,14 @@ enum Role: string
             self::InstallationCoordinator => 'Installation Coordinator',
             self::SupplyOperations => 'Supply Operations',
             self::ProjectCoordinator => 'Project Coordinator',
+            self::Administrator => 'Administrator',
         };
     }
 
     /** Whether the account can be used only with two-factor authentication. */
     public function requiresTwoFactor(): bool
     {
-        return in_array($this, [self::Owner, self::Accounting], true);
+        return in_array($this, [self::Owner, self::Accounting, self::Administrator], true);
     }
 
     /** @return list<Permission> */
@@ -114,6 +115,7 @@ enum Role: string
                 Permission::InstallersRequestChange,
                 ...$everyone,
             ],
+            self::Administrator => Permission::cases(),
         };
     }
 }

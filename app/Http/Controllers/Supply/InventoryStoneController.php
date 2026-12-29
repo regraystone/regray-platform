@@ -95,8 +95,8 @@ class InventoryStoneController extends Controller
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'stone_type_id' => ['required', 'integer', Rule::exists('stone_types', 'id')->where('is_active', true)],
-            'brand_id' => ['required', 'integer', Rule::exists('brands', 'id')->where('is_active', true)],
+            'stone_type_id' => ['required', 'integer', Rule::exists('stone_types', 'id')->where('is_active', true)->whereNull('archived_at')],
+            'brand_id' => ['required', 'integer', Rule::exists('brands', 'id')->where('is_active', true)->whereNull('archived_at')],
             'origin' => ['required', 'string', 'max:255'],
         ];
     }
