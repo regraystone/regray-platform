@@ -5,6 +5,9 @@ use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\Brand;
+use App\Models\Choice;
+use App\Models\DetailField;
+use App\Models\DetailFieldOption;
 use App\Models\File;
 use App\Models\Finish;
 use App\Models\FinishedProject;
@@ -554,4 +557,57 @@ test('a stone hidden from the website stays hidden when it is edited', function 
 
     $this->post(route('admin.catalog.products.update', $product), ($this->stone)(['origin' => 'Greece']))->assertSessionHasNoErrors();
     expect($product->refresh()->is_active)->toBeFalse()->and($product->stone->origin)->toBe('Greece');
+});
+
+test('furniture made by Regray keeps its name beside a returned piece, but not beside another of its own', function () {
+    $type = FurnitureType::create(['slug' => 'side-tables', 'name' => 'Side Tables']);
+    $table = ['name' => 'Duo Table', 'brand_id' => $this->brand->id, 'furniture_type_id' => $type->id, 'photos' => [UploadedFile::fake()->image('t.jpg')]];
+    ($this->product)($table, ProductType::Furniture)->assertSessionHasNoErrors();
+    $duo = Product::query()->sole();
+    $make = function (string $name, string $slug, bool $isFinished) use ($type): Product {
+        $product = Product::create(['type' => ProductType::Furniture, 'name' => $name, 'slug' => $slug, 'brand_id' => $isFinished ? null : $this->brand->id]);
+        $product->furniture()->create(['furniture_type_id' => $type->id, 'is_finished' => $isFinished]);
+
+        return $product;
+    };
+    $make('duo table', 'duo-table-2', true);
+    $oval = $make('Oval Table', 'oval-table', false);
+    Product::create(['type' => ProductType::Stone, 'name' => 'Aurora', 'slug' => 'aurora', 'brand_id' => $this->brand->id]);
+    $save = fn (Product $product, string $name) => $this->post(route('admin.catalog.products.update', $product), [...$table, 'name' => $name, 'photos' => [UploadedFile::fake()->image('t.jpg')]]);
+
+    $save($duo, 'Duo Table')->assertSessionHasNoErrors()->assertInertiaFlash('toast.type', 'success');
+    $save($oval, 'Aurora')->assertSessionHasNoErrors()->assertInertiaFlash('toast.type', 'success');
+    $save($oval, 'DUO TABLE')->assertSessionHasErrors('name');
+    expect($oval->refresh()->name)->toBe('Aurora');
+});
+
+test('furniture keeps an archived table shape, which is offered to no other', function () {
+    $question = DetailField::create(['slug' => DetailField::TABLE_SHAPE, 'name' => 'Table shape', 'scope' => 'project', 'answer_type' => 'choice']);
+    $round = DetailFieldOption::create(['detail_field_id' => $question->id, 'choice_id' => Choice::create(['slug' => 'round', 'name' => 'Round'])->id, 'sort_order' => 0]);
+    $type = FurnitureType::create(['slug' => 'side-tables', 'name' => 'Side Tables']);
+    $table = ['name' => 'Duo Table', 'brand_id' => $this->brand->id, 'furniture_type_id' => $type->id, 'table_shape_option_id' => $round->id, 'photos' => [UploadedFile::fake()->image('t.jpg')]];
+    ($this->product)($table, ProductType::Furniture)->assertSessionHasNoErrors();
+    $round->update(['archived_at' => now()]);
+
+    $this->post(route('admin.catalog.products.update', Product::query()->sole()), [...$table, 'description' => 'A small table.', 'photos' => [UploadedFile::fake()->image('t.jpg')]])
+        ->assertSessionHasNoErrors()->assertInertiaFlash('toast.type', 'success');
+    ($this->product)([...$table, 'name' => 'Oval Table'], ProductType::Furniture)->assertSessionHasErrors('table_shape_option_id');
+    $this->get(route('admin.catalog.products'))->assertInertia(fn (Assert $page) => $page
+        ->where('choices.shapes', [['value' => (string) $round->id, 'label' => 'Round', 'off' => true]]));
+});
+
+test('a returned piece the Administrator archives cannot be shown on the website again', function () {
+    Storage::fake('local');
+    $this->post(route('supply.inventory.furniture.store'), [
+        'name' => 'Duo Side Table', 'furniture_type_id' => FurnitureType::create(['slug' => 'side-tables', 'name' => 'Side Tables'])->id, 'condition' => 'good',
+        'width' => '60', 'length' => '60', 'height' => '45', 'photos' => [UploadedFile::fake()->image('t.jpg')],
+    ])->assertSessionHasNoErrors();
+    $item = StockItem::query()->sole();
+    $show = fn (bool $on) => $this->patch(route('admin.catalog.products.switch', $item->product_id), ['on' => $on]);
+
+    $show(false);
+    $show(true)->assertInertiaFlash('toast.type', 'success');
+    $this->post(route('supply.inventory.furniture.archive', $item))->assertInertiaFlash('toast.type', 'success');
+    $show(true)->assertInertiaFlash('toast.type', 'error');
+    expect($item->product->refresh()->is_active)->toBeFalse();
 });

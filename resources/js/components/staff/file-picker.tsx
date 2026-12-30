@@ -30,8 +30,11 @@ export function FilePicker({
     files,
     onChange,
     error,
+    others = 0,
 }: {
     files: File[];
+    /** How many are picked on the rest of the form, which is saved at once. */
+    others?: number;
     onChange: (files: File[]) => void;
     error?: string;
 }) {
@@ -94,7 +97,10 @@ export function FilePicker({
                                 ...files,
                                 ...Array.from(event.target.files ?? []),
                             ];
-                            const wrong = fileProblem(next, limits);
+                            const wrong =
+                                next.length + others > limits.at_once
+                                    ? `Only ${limits.at_once} new files can be saved at once. Save these first, then add the rest.`
+                                    : fileProblem(next, limits);
                             setProblem(wrong);
 
                             if (!wrong) {

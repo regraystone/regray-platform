@@ -4,8 +4,11 @@ use App\Enums\InquiryStatus;
 use App\Enums\QuotationDecision;
 use App\Enums\QuotationResponseDecision;
 use App\Enums\Role;
+use App\Models\Brand;
 use App\Models\Choice;
 use App\Models\DetailField;
+use App\Models\EdgeProfile;
+use App\Models\File;
 use App\Models\Finish;
 use App\Models\Inquiry;
 use App\Models\Product;
@@ -246,4 +249,105 @@ test('a save made over someone else’s newer one is refused, so neither is lost
         ->assertRedirect(route('staff.inquiries.edit', $this->inquiry));
 
     expect($this->inquiry->projects()->sole()->name)->toBe('Lobby wall');
+});
+
+test('an edit keeps the answers to questions no longer asked, and a choice no longer offered', function () {
+    (new QuestionSeeder)->run();
+    $table = Service::query()->where('slug', 'dining-tables')->with('questions.options')->sole();
+    $question = fn (string $slug): DetailField => $table->questions->firstWhere('slug', $slug);
+    $shape = $question('table_shape')->options->first();
+    $base = $question('table_base_design_dining')->options->first();
+    $answers = [
+        $question('table_shape')->id => ['option_id' => $shape->id, 'value' => 'As drawn'],
+        $question('table_base_design_dining')->id => ['option_id' => $base->id, 'value' => 'As drawn'],
+        $question('seaters')->id => ['value' => '8'],
+    ];
+    $send = fn (array $project) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['service_id' => $table->id, 'answers' => $answers, ...$project]));
+    $send([])->assertSessionHasNoErrors();
+
+    $question('seaters')->update(['archived_at' => now()]);
+    $question('seaters')->services()->detach();
+    $base->update(['archived_at' => now()]);
+    unset($answers[$question('seaters')->id]);
+
+    $this->get(route('staff.inquiries.edit', $this->inquiry))->assertInertia(function (Assert $page) use ($base, $table) {
+        $option = collect($page->toArray()['props']['questions'])->firstWhere('id', $base->detail_field_id)['options'];
+        expect(collect($option)->firstWhere('id', $base->id)['service_ids'])->toBe([$table->id]);
+    });
+    $send(['name' => 'Garden table'])->assertSessionHasNoErrors();
+
+    expect($this->inquiry->projects()->sole())->name->toBe('Garden table')
+        ->answers->toHaveCount(3)
+        ->answers->pluck('value', 'detail_field_id')->toArray()->toHaveKey($question('seaters')->id, '8');
+
+    // A project that did not have the choice cannot pick it, and another service drops the answers.
+    $send(['id' => null])->assertSessionHasErrors(["projects.0.answers.{$base->detail_field_id}" => 'Pick one of the choices listed.']);
+    $send(['service_id' => Service::query()->where('slug', 'slab-supply-only')->value('id')])->assertSessionHasNoErrors();
+    expect($this->inquiry->projects()->sole()->answers)->toBeEmpty();
+});
+
+test('an edit keeps the service, application, finish, edge and stone an inquiry has once they are no longer offered', function () {
+    (new QuestionSeeder)->run();
+    $brand = Brand::query()->create(['name' => 'Stonehaus', 'slug' => 'stonehaus', 'is_active' => true, 'logo_file_id' => File::query()->create(['disk' => 'public', 'path' => 'logo.png', 'original_name' => 'logo.png', 'mime_type' => 'image/png', 'size_bytes' => 1])->id]);
+    $type = StoneType::query()->create(['slug' => 'onyx', 'name' => 'Onyx', 'description' => 'Glows.']);
+    $finish = Finish::query()->create(['name' => 'Polished']);
+    $edge = EdgeProfile::query()->create(['name' => 'Bullnose']);
+    $type->finishes()->attach($finish, ['sort_order' => 0]);
+    $type->edgeProfiles()->attach($edge, ['sort_order' => 0]);
+    [$held, $new] = array_map(function (string $slug) use ($brand, $type): Product {
+        $stone = Product::query()->create(['type' => 'stone', 'name' => $slug, 'slug' => $slug, 'brand_id' => $brand->id, 'is_active' => true]);
+        $stone->stone()->create(['stone_type_id' => $type->id, 'origin' => 'Iran']);
+
+        return $stone;
+    }, ['held-onyx', 'new-onyx']);
+    $service = Service::query()->where('slug', 'slab-supply-and-installation')->sole();
+    $application = Service::query()->where('slug', 'countertop-backsplash')->sole();
+    $application->questions()->detach();
+    $service->stoneTypes()->attach($type);
+    withAddress($this->inquiry);
+    $row = ['product_id' => $held->id, 'quantity' => 2, 'width' => 160, 'length' => 320, 'size_unit' => 'cm', 'finish_id' => $finish->id, 'edge_profile_id' => $edge->id];
+    $send = fn (array $items, array $project = []) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(
+        ['service_id' => $service->id, 'application_id' => $application->id, 'wants_stone_advice' => '0', 'items' => $items, ...$project],
+        ['address' => ['barangay_code' => '137403001', 'street' => 'Sampaguita Street']],
+    ));
+    $send([$row])->assertSessionHasNoErrors();
+    $row['id'] = $this->inquiry->projects()->sole()->items()->sole()->id;
+
+    $service->update(['is_active' => false]);
+    $service->serviceType->update(['is_active' => false]);
+    $application->update(['is_active' => false, 'archived_at' => now()]);
+    $finish->update(['is_active' => false]);
+    $edge->update(['is_active' => false, 'archived_at' => now()]);
+    $brand->update(['is_active' => false]);
+    // The service stops asking how many pieces, too.
+    $service->questions()->detach(DetailField::query()->where('slug', DetailField::QUANTITY)->sole());
+
+    $this->get(route('staff.inquiries.edit', $this->inquiry))->assertInertia(function (Assert $page) use ($service, $application, $type, $finish, $edge, $held, $new) {
+        $props = $page->toArray()['props'];
+        $listed = collect($props['stoneTypes'])->firstWhere('id', $type->id);
+        expect(collect($props['services'])->pluck('id'))->toContain($service->id, $application->id)
+            ->and($listed['finish_ids'])->toBe([$finish->id])->and($listed['edge_ids'])->toBe([$edge->id])
+            ->and(collect($props['products'])->pluck('id'))->toContain($held->id)->not->toContain($new->id);
+    });
+    unset($row['quantity']);
+    $send([$row], ['name' => 'Bar top'])->assertSessionHasNoErrors();
+
+    expect($this->inquiry->projects()->sole())->name->toBe('Bar top')->application_id->toBe($application->id)
+        ->items->sole()->finish_id->toBe($finish->id)
+        ->items->sole()->edge_profile_id->toBe($edge->id)
+        ->items->sole()->quantity->toBe(2);
+
+    $send([$row, ['product_id' => $new->id]])->assertSessionHasErrors(['projects.0.items.1.product_id' => 'That stone is no longer available.']);
+    $send([$row], ['application_id' => Service::query()->where('slug', 'flooring')->tap(fn ($query) => $query->update(['is_active' => false]))->value('id')])->assertSessionHasErrors('projects.0.application_id');
+});
+
+test('a save whose files did not all arrive is refused', function () {
+    $files = [UploadedFile::fake()->create('plan.pdf', 50, 'application/pdf')];
+    $send = fn (int $sent) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)(['files' => $files, 'new_files' => $sent]));
+
+    $send(2)->assertSessionHasErrors('projects.0.files');
+    expect($this->inquiry->projects()->sole()->files()->count())->toBe(0);
+
+    $send(1)->assertSessionHasNoErrors();
+    expect($this->inquiry->projects()->sole()->files()->count())->toBe(1);
 });

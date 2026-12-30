@@ -179,6 +179,24 @@ class Loyalty
         });
     }
 
+    /** Takes back a wrong entry, so the right number can be entered. Only while no other points build on it. */
+    public function removeOpeningPoints(User $by, Client $client, string $reason): void
+    {
+        DB::transaction(function () use ($by, $client, $reason): void {
+            Client::query()->lockForUpdate()->findOrFail($client->id);
+            $entries = $client->loyaltyEntries()->get();
+            $opening = $entries->firstWhere('type', LoyaltyEntryType::Opening)
+                ?? throw new ActionBlocked("{$client->full_name} has no opening points any more.");
+
+            if ($entries->count() > 1) {
+                throw new ActionBlocked("The opening points of {$client->full_name} cannot be removed. Their points have changed since.");
+            }
+
+            $opening->delete();
+            $this->audit->record($by, 'points.opening_removed', $client, ['points' => [$opening->points, null]], $reason);
+        });
+    }
+
     /** Whether something changed. */
     public function saveRules(User $by, float $value, int $minimum): bool
     {

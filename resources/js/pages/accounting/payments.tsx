@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
 import { ViewWindow } from '@/components/admin/view-window';
 import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
@@ -13,6 +13,7 @@ import {
     staffButton,
     thClass,
 } from '@/components/staff/ui';
+import { useFilters } from '@/hooks/use-filters';
 import { useIsAdministrator } from '@/hooks/use-mine';
 import { cn } from '@/lib/utils';
 import { payments as paymentsPage } from '@/routes/accounting';
@@ -43,15 +44,9 @@ export default function Payments({
     methods,
     today,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             paymentsPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -63,16 +58,7 @@ export default function Payments({
                         : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     return (
         <>

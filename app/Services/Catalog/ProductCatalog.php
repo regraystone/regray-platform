@@ -39,21 +39,37 @@ class ProductCatalog
      * The table shapes a piece of furniture can have: the shape question's
      * choices, without a custom or "advise me" one, by option id.
      *
+     * @param  bool  $archived  With the archived ones.
      * @return Collection<int, string>
      */
-    public static function shapes(): Collection
+    public static function shapes(bool $archived = false): Collection
     {
-        return self::options(fn (Builder $question) => $question->where('slug', DetailField::TABLE_SHAPE), false);
+        return self::options(fn (Builder $question) => $question->where('slug', DetailField::TABLE_SHAPE), false, $archived);
     }
 
     /**
      * The table base designs, from each base design question, by option id.
      *
+     * @param  bool  $archived  With the archived ones.
      * @return Collection<int, string>
      */
-    public static function baseDesigns(): Collection
+    public static function baseDesigns(bool $archived = false): Collection
     {
-        return self::options(fn (Builder $question) => $question->where('slug', 'like', 'table_base_design%'), true);
+        return self::options(fn (Builder $question) => $question->where('slug', 'like', 'table_base_design%'), true, $archived);
+    }
+
+    /**
+     * The other products of its type with this name, archived ones too. A
+     * returned piece can share the name of any other, so it never counts.
+     *
+     * @return Builder<Product>
+     */
+    public static function namesakes(Product $product, string $name): Builder
+    {
+        return Product::query()->whereKeyNot($product->id)->where('type', $product->type)
+            ->whereRaw('lower(name) = ?', [mb_strtolower(trim($name))])
+            ->whereDoesntHave('furniture', fn (Builder $furniture) => $furniture->where('is_finished', true))
+            ->when($product->furniture?->is_finished, fn (Builder $query) => $query->whereRaw('false'));
     }
 
     /** @param  array<string, mixed>  $data  The window's checked values. */
@@ -77,6 +93,10 @@ class ProductCatalog
     {
         DB::transaction(function () use ($product, $by, $on): void {
             $product = self::lock($product);
+
+            if ($on && $product->furniture?->is_finished && StockItem::query()->where('product_id', $product->id)->whereNull('archived_at')->doesntExist()) {
+                throw new ActionBlocked("{$product->name} is no longer in the inventory, so it cannot be shown on the website.");
+            }
 
             if ($product->is_active !== $on) {
                 $product->update(['is_active' => $on]);
@@ -234,7 +254,7 @@ class ProductCatalog
     private static function snapshot(Product $product): array
     {
         $product->load(['brand', 'stone.stoneType', 'furniture.furnitureType', 'variants.size', 'variants.thickness', 'variants.prices', 'images']);
-        $shapes = self::shapes()->union(self::baseDesigns());
+        $shapes = self::shapes(true)->union(self::baseDesigns(true));
         $isStone = $product->type === ProductType::Stone;
         $price = fn (?ProductVariant $variant): ?string => $variant === null ? null : PriceList::text(PriceList::current($variant->prices));
 
@@ -261,14 +281,15 @@ class ProductCatalog
      * Choices of the questions picked out, without a custom or "advise me" one, by option id.
      *
      * @param  callable(Builder<DetailField>): mixed  $questions
+     * @param  bool  $archived  With the archived ones.
      * @return Collection<int, string>
      */
-    private static function options(callable $questions, bool $withQuestion): Collection
+    private static function options(callable $questions, bool $withQuestion, bool $archived): Collection
     {
         return DetailFieldOption::query()
-            ->whereNull('archived_at')
-            ->whereHas('question', fn (Builder $question) => $questions($question->whereNull('archived_at')))
-            ->whereHas('choice', fn (Builder $choice) => $choice->whereNull('archived_at')
+            ->when(! $archived, fn (Builder $query) => $query->whereNull('archived_at'))
+            ->whereHas('question', fn (Builder $question) => $questions($question->when(! $archived, fn (Builder $query) => $query->whereNull('archived_at'))))
+            ->whereHas('choice', fn (Builder $choice) => $choice->when(! $archived, fn (Builder $query) => $query->whereNull('archived_at'))
                 ->where(fn (Builder $kind) => $kind->whereNull('kind')->orWhereNotIn('kind', [ChoiceKind::Custom, ChoiceKind::Advisory])))
             ->with(['question', 'choice'])
             ->orderBy('detail_field_id')->orderBy('sort_order')
@@ -287,11 +308,11 @@ class ProductCatalog
         return $locked;
     }
 
-    /** @return array<string, list<array{value: string, label: string}>> The table details a window picks from. */
+    /** @return array<string, list<array{value: string, label: string, off: bool}>> The table details a window picks from. An archived one is `off`, for the furniture that has it. */
     public static function choices(): array
     {
-        $pick = fn (Collection $items): array => array_values($items->map(fn (string $label, int $id): array => ['value' => (string) $id, 'label' => $label])->all());
+        $pick = fn (Collection $all, Collection $offered): array => array_values($all->map(fn (string $label, int $id): array => ['value' => (string) $id, 'label' => $label, 'off' => ! $offered->has($id)])->all());
 
-        return ['shapes' => $pick(self::shapes()), 'base_designs' => $pick(self::baseDesigns())];
+        return ['shapes' => $pick(self::shapes(true), self::shapes()), 'base_designs' => $pick(self::baseDesigns(true), self::baseDesigns())];
     }
 }

@@ -26,9 +26,10 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
 
         Route::middleware('can:'.Permission::AccountsManage->value)->group(function () {
             Route::get('accounts', [AccountController::class, 'index'])->name('accounts');
-            Route::post('accounts', [AccountController::class, 'store'])->middleware('throttle:30,1')->name('accounts.store');
+            Route::post('accounts', [AccountController::class, 'store'])->middleware('throttle:30,1,account-create')->name('accounts.store');
             Route::put('accounts/{user}', [AccountController::class, 'update'])->name('accounts.update');
-            Route::post('accounts/{user}/password', [AccountController::class, 'resetPassword'])->middleware('throttle:10,1')->name('accounts.password');
+            Route::post('accounts/{user}/password', [AccountController::class, 'resetPassword'])->middleware('throttle:10,1,account-password')->name('accounts.password');
+            Route::delete('accounts/{user}/two-factor', [AccountController::class, 'turnOffTwoFactor'])->name('accounts.two-factor');
             Route::post('accounts/{user}/deactivate', [AccountController::class, 'deactivate'])->name('accounts.deactivate');
             Route::post('accounts/{user}/reactivate', [AccountController::class, 'reactivate'])->name('accounts.reactivate');
 

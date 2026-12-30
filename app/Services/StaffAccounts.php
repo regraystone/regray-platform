@@ -2,12 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\BookingStatus;
+use App\Enums\ConversationType;
 use App\Enums\InquiryStatus;
 use App\Enums\Role;
 use App\Exceptions\ActionBlocked;
+use App\Models\Conversation;
 use App\Models\EmailPreference;
 use App\Models\InquiryStaff;
 use App\Models\Lead;
+use App\Models\ShowroomBooking;
 use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,7 +27,10 @@ use SensitiveParameter;
  */
 class StaffAccounts
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly ConversationService $chats,
+    ) {}
 
     /** @param  array{name: string, email: string, phone: string|null, role: Role}  $details */
     public function create(User $by, array $details, #[SensitiveParameter] string $password): User
@@ -95,6 +102,11 @@ class StaffAccounts
 
             if (isset($changes['role'])) {
                 $user->syncRoles([$details['role']->value]);
+
+                // The Administrator can do every team's work, so stays in the chats of theirs.
+                if ($details['role'] !== Role::Administrator) {
+                    $this->leaveWorkChats($user);
+                }
             }
 
             $this->audit->record($by, 'account.updated', $user, $changes);
@@ -114,6 +126,31 @@ class StaffAccounts
             $user->profile()->updateOrCreate([], ['must_change_password' => true]);
             $this->signOutEverywhere($user);
             $this->audit->record($by, 'account.password_reset', $user);
+        });
+    }
+
+    /** For someone who lost their phone and recovery codes. A role that needs two-factor sets it up again first. */
+    public function turnOffTwoFactor(User $by, User $user): void
+    {
+        if ($user->is($by)) {
+            throw new ActionBlocked('Change your own two-factor in Account & Security.');
+        }
+
+        DB::transaction(function () use ($by, $user): void {
+            $this->lock($user);
+
+            if (! $user->hasEnabledTwoFactorAuthentication()) {
+                throw new ActionBlocked("{$user->name} does not have two-factor on.");
+            }
+
+            $user->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+                'remember_token' => null,
+            ])->save();
+            $this->signOutEverywhere($user);
+            $this->audit->record($by, 'account.two_factor_off', $user);
         });
     }
 
@@ -159,11 +196,13 @@ class StaffAccounts
     }
 
     /**
-     * The open inquiries and undecided leads each person looks after, which
-     * someone else must have before the account is deactivated or changes role.
+     * The open inquiries, leads and showroom visits to come that each
+     * person looks after. A lead counts even after it is decided, since its
+     * owner still answers the client's chat. Someone else must have it all
+     * before the account is deactivated or changes role.
      *
      * @param  list<int>  $ids
-     * @return array{inquiries: array<int, int>, leads: array<int, int>}
+     * @return array{inquiries: array<int, int>, leads: array<int, int>, visits: array<int, int>}
      */
     public static function openWork(array $ids): array
     {
@@ -171,8 +210,10 @@ class StaffAccounts
             'inquiries' => InquiryStaff::query()->whereNull('removed_at')->whereIn('user_id', $ids)
                 ->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->whereIn('status', InquiryStatus::open()))
                 ->groupBy('user_id')->selectRaw('user_id, count(distinct inquiry_id) as total')->pluck('total', 'user_id')->all(),
-            'leads' => Lead::query()->undecided()->whereIn('owner_id', $ids)
+            'leads' => Lead::query()->whereIn('owner_id', $ids)
                 ->groupBy('owner_id')->selectRaw('owner_id, count(*) as total')->pluck('total', 'owner_id')->all(),
+            'visits' => ShowroomBooking::query()->whereIn('status', BookingStatus::upcoming())->where('starts_at', '>', Date::now())->whereIn('sales_id', $ids)
+                ->groupBy('sales_id')->selectRaw('sales_id, count(*) as total')->pluck('total', 'sales_id')->all(),
         ];
     }
 
@@ -210,11 +251,20 @@ class StaffAccounts
     {
         $work = self::openWork([$user->id]);
 
-        foreach (['inquiry' => $work['inquiries'][$user->id] ?? 0, 'lead' => $work['leads'][$user->id] ?? 0] as $what => $count) {
+        foreach (['open inquiry' => $work['inquiries'][$user->id] ?? 0, 'lead' => $work['leads'][$user->id] ?? 0, 'showroom visit' => $work['visits'][$user->id] ?? 0] as $what => $count) {
             if ($count > 0) {
-                throw new ActionBlocked("{$user->name} still has {$count} open ".Str::plural($what, $count).'. Give them to someone else first.');
+                throw new ActionBlocked("{$user->name} still has {$count} ".Str::plural($what, $count).'. Give them to someone else first.');
             }
         }
+    }
+
+    /** The chats with clients belong to the old role. Direct chats with colleagues stay. */
+    private function leaveWorkChats(User $user): void
+    {
+        Conversation::query()->where('type', '!=', ConversationType::Staff)
+            ->whereHas('members', fn (Builder $member) => $member->where('user_id', $user->id))
+            ->get()
+            ->each(fn (Conversation $chat) => $this->chats->removeMember($chat, $user->id));
     }
 
     private function signOutEverywhere(User $user): void

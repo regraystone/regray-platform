@@ -203,7 +203,19 @@ export default function CatalogListPage({
                         value={filters.status}
                         options={list.statuses}
                         narrow={isNarrow}
-                        onChange={(status) => apply({ status })}
+                        onChange={(status) =>
+                            // The archive has no other filters.
+                            apply({
+                                ...(status === 'archived' &&
+                                    Object.fromEntries(
+                                        list.filters.map(({ key }) => [
+                                            key,
+                                            null,
+                                        ]),
+                                    )),
+                                status,
+                            })
+                        }
                     />
                     {!isArchive && list.sorts.length > 0 && (
                         <FilterSelect

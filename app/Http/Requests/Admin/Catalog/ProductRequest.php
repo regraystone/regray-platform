@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Admin\Catalog;
 
-use App\Catalog\CatalogNames;
 use App\Catalog\Offered;
 use App\Enums\ProductType;
 use App\Enums\QuotationUnit;
@@ -30,8 +29,8 @@ class ProductRequest extends CatalogRequest
 
         return [
             'name' => ['required', 'string', 'max:150', function (string $attribute, mixed $value, Closure $fail) use ($product): void {
-                if (is_string($value) && CatalogNames::taken(Product::class, $value, $product->id)) {
-                    $fail('Another product already has this name, maybe an archived one.');
+                if (is_string($value) && mb_strtolower(trim($value)) !== mb_strtolower($product->name) && ProductCatalog::namesakes($product, $value)->exists()) {
+                    $fail('Another '.($product->type === ProductType::Stone ? 'stone' : 'piece of furniture').' already has this name, maybe an archived one.');
                 }
             }],
             'brand_id' => [$needsBrand ? 'required' : 'nullable', 'integer', Offered::rule('brands', [$product->brand_id])],
@@ -48,8 +47,8 @@ class ProductRequest extends CatalogRequest
             'price' => PriceList::PRICE_RULES,
             'unit' => ['nullable', 'required_with:price', Rule::enum(QuotationUnit::class)],
             'furniture_type_id' => [Rule::requiredIf($isFurniture), 'nullable', 'integer', Offered::rule('furniture_types', [$product->furniture?->furniture_type_id])],
-            'table_shape_option_id' => ['nullable', 'integer', Rule::in(ProductCatalog::shapes()->keys()->all())],
-            'table_base_design_option_id' => ['nullable', 'integer', Rule::in(ProductCatalog::baseDesigns()->keys()->all())],
+            'table_shape_option_id' => ['nullable', 'integer', Rule::in([...ProductCatalog::shapes()->keys(), ...array_filter([$product->furniture?->table_shape_option_id])])],
+            'table_base_design_option_id' => ['nullable', 'integer', Rule::in([...ProductCatalog::baseDesigns()->keys(), ...array_filter([$product->furniture?->table_base_design_option_id])])],
             ...CatalogFiles::photoRules(ProductCatalog::MOST_PHOTOS),
         ];
     }

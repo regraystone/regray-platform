@@ -147,6 +147,16 @@ test('a holiday added on a booked day tells the lead owner', function () {
     expect($this->bea->notifications()->where('type', 'visit.holiday')->count())->toBe(1);
 });
 
+test('a holiday restored after its day tells nobody', function () {
+    ($this->visit)();
+    $holiday = Holiday::create(['holiday_date' => '2027-03-03', 'name' => 'Founding Day', 'archived_at' => now()]);
+    $this->bea->notifications()->delete();
+    $this->travelTo(LocalTime::parse('2027-03-04')->utc());
+    $holiday->update(['archived_at' => null]);
+
+    expect($this->bea->notifications()->where('type', 'visit.holiday')->count())->toBe(0);
+});
+
 test('a visit whose time passed before Sales approved it expires', function () {
     $visit = ($this->visit)();
     $confirmed = ($this->visit)('2027-03-03', '15:00');

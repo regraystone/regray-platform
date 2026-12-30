@@ -43,7 +43,8 @@ class Product extends Model
     }
 
     /**
-     * The stones and furniture shown on the website, in their order there.
+     * The stones and furniture shown on the website, in their order there. A
+     * hidden or archived brand takes its products off with it.
      *
      * @param  Builder<self>  $query
      */
@@ -52,6 +53,8 @@ class Product extends Model
         $query->where('is_active', true)
             ->whereNull('archived_at')
             ->whereIn('type', [ProductType::Stone, ProductType::Furniture])
+            ->where(fn (Builder $brand) => $brand->whereNull('brand_id')
+                ->orWhereHas('brand', fn (Builder $shown) => $shown->where('is_active', true)->whereNull('archived_at')))
             ->orderBy('sort_order')
             ->orderBy('name');
     }

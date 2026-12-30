@@ -11,9 +11,10 @@ use App\Http\Controllers\Supply\ReturnController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class])
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class])
     ->prefix('supply')->name('supply.')->group(function () {
         Route::middleware('can:'.Permission::MaterialsRelease->value)->group(function () {
             Route::get('releases', [ReleaseController::class, 'index'])->name('releases');

@@ -79,6 +79,11 @@ class CareTipList extends CatalogListDefinition
         $item->tip = (string) self::text($data, 'tip');
     }
 
+    protected function offText(Model $item): string
+    {
+        return 'It leaves the stone pages and cannot be picked for a stone type any more.';
+    }
+
     public function usage(Model $item): ?string
     {
         return self::uses((int) $item->getAttribute('stone_types_count'), 'stone type');

@@ -1,9 +1,13 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, Download, Search, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { LabelledFilter } from '@/components/admin/data-list';
 import { SearchField } from '@/components/admin/ui';
-import { DatesDialog } from '@/components/staff/dates-dialog';
+import {
+    DatesDialog,
+    daysAgo,
+    rangeText,
+} from '@/components/staff/dates-dialog';
 import { Details } from '@/components/staff/details';
 import {
     ViewButton,
@@ -21,6 +25,7 @@ import {
     tabClass,
     thClass,
 } from '@/components/staff/ui';
+import { useFilters } from '@/hooks/use-filters';
 import { cn } from '@/lib/utils';
 import { auditLog } from '@/routes/owner';
 import { exportMethod } from '@/routes/owner/audit-log';
@@ -48,37 +53,12 @@ type Props = {
     entries: AuditEntry[];
 };
 
-/** The day some days ago, as the address writes it, in Manila like the server. */
-const daysAgo = (days: number) =>
-    new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv-SE', {
-        timeZone: 'Asia/Manila',
-    });
-
 /** The last days a list can show, today included. */
 const periods = [
     ['Today', 0],
     ['Last 7 days', 6],
     ['Last 30 days', 29],
 ] as const;
-
-const dayText = (day: string, withYear = true) =>
-    new Date(`${day}T00:00`).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: withYear ? 'numeric' : undefined,
-    });
-
-/** "Dec 1 to Dec 15, 2026", also with only one of the two. */
-const rangeText = ({ from, to }: Filters) =>
-    from === to && from
-        ? dayText(from)
-        : from && to
-          ? `${dayText(from, from.slice(0, 4) !== to.slice(0, 4))} to ${dayText(to)}`
-          : from
-            ? `Since ${dayText(from)}`
-            : to
-              ? `Until ${dayText(to)}`
-              : 'Any day';
 
 /** Only the filters in use go in the address. */
 const queryOf = (filters: Filters) =>
@@ -96,29 +76,14 @@ export default function AuditLog({
     pages,
     entries,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
     const [showsFilters, setShowsFilters] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const [picksDates, setPicksDates] = useState(false);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const visit = (next: Filters) => {
-        clearTimeout(timer.current);
-        router.get(
-            auditLog({ query: queryOf(next) }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-    const filter = (changes: Partial<Filters>) =>
-        visit({ ...filters, q: search, ...changes });
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) => auditLog({ query: queryOf(next) }).url,
+    );
     const when =
         !filters.from && !filters.to
             ? ''

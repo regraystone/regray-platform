@@ -7,9 +7,10 @@ use App\Http\Controllers\Project\ScheduleController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, 'can:'.Permission::SchedulesManage->value])
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class, 'can:'.Permission::SchedulesManage->value])
     ->prefix('project')->name('project.')->group(function () {
         Route::get('projects', [ProjectController::class, 'index'])->name('projects');
         Route::get('projects/{inquiry}', [ProjectController::class, 'show'])->name('projects.show');

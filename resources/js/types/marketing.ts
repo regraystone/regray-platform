@@ -27,6 +27,8 @@ export type Paging = {
 /** What the staff menu and bell need, shared with every staff page. */
 export type StaffShared = {
     role: string | null;
+    /** The permissions of a staff member. */
+    can?: string[];
     /** Decides on quotations: the owner, or their backup while there is one. */
     approves: boolean;
     /** What waits for the user, by the name of its menu item. */

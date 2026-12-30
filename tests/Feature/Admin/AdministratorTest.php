@@ -27,7 +27,12 @@ test('the Administrator must turn on two-factor first', function () {
     $admin = User::factory()->create();
     $admin->assignRole(Role::Administrator->value);
 
-    $this->actingAs($admin)->get(route('admin.accounts'))->assertRedirect(route('security.edit'));
+    foreach ([
+        'admin.accounts', 'marketing.leads', 'sales.inquiries', 'records.checks', 'records.approvals', 'installation.installers', 'project.projects', 'operations.job-orders',
+        'supply.inventory', 'draftsman.inquiries', 'accounting.payments', 'owner.reports', 'staff.inbox',
+    ] as $page) {
+        $this->actingAs($admin)->get(route($page))->assertRedirect(route('security.edit'));
+    }
 });
 
 test('the Administrator passes every permission check', function () {

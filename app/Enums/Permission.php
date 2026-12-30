@@ -141,8 +141,9 @@ enum Permission: string
      * Why the Roles page cannot move it, or null when it can. A role's own
      * pages and work lists follow these, and the approvals and the
      * Administrator's work stay where docs/system-documentation.md puts them.
+     * What is done inside a role's own pages would do nothing for another role.
      */
-    public function fixedBecause(): ?string
+    public function fixedBecause(Role $role): ?string
     {
         return match ($this) {
             self::QuotationsDecide, self::RefundsDecide => 'Owner and Administrator only',
@@ -150,6 +151,10 @@ enum Permission: string
             self::CatalogManage, self::AccountsManage, self::LoyaltyManage, self::SystemMonitor => 'Administrator only',
             self::LeadsClaim, self::InquiriesViewAll, self::QuotationsSubmit, self::PaymentsManage, self::OrdersVerify,
             self::JobOrdersCreate, self::InstallersAssign, self::MaterialsRelease, self::SchedulesManage => 'Opens this role’s own pages',
+            self::LeadsUpdate, self::ClientsCreate, self::InquiriesCreate, self::InquiriesAssignStaff, self::InquiriesEdit,
+            self::InquiriesCancel, self::InquiriesStatusSales, self::InquiriesAddNotes, self::RefundsRequest,
+            self::BookingsCreate, self::BookingsUpdate, self::BookingsAssign, self::BookingsConfirm, self::BookingsAttend, self::SiteVisitsManage,
+            self::MaterialsRequest, self::InquiriesStatusProject, self::InstallersRequestChange => in_array($this, $role->permissions(), true) ? null : 'Works only on another role’s pages',
             default => null,
         };
     }

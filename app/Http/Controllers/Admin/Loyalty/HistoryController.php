@@ -38,6 +38,7 @@ class HistoryController extends Controller
             ->when($to !== null, fn (Builder $query) => $query->where('created_at', '<', LocalTime::parse((string) $to)->addDay()->utc()))
             ->select('loyalty_entries.*')
             ->selectRaw('(select sum(e.points) from loyalty_entries e where e.client_id = loyalty_entries.client_id and e.id <= loyalty_entries.id) as points_after')
+            ->selectRaw('(select count(*) from loyalty_entries e where e.client_id = loyalty_entries.client_id) as client_entries')
             ->with(['client', 'inquiry'])
             ->latest('id'));
 
@@ -48,7 +49,9 @@ class HistoryController extends Controller
             'entries' => $rows->getCollection()->map(fn (LoyaltyEntry $entry): array => [
                 ...LoyaltyPresenter::entry($entry),
                 'client' => $entry->client->full_name,
+                'client_id' => $entry->client_id,
                 'after' => (int) $entry->getAttribute('points_after'),
+                'can_remove' => $entry->type === LoyaltyEntryType::Opening && (int) $entry->getAttribute('client_entries') === 1,
             ]),
         ]);
     }

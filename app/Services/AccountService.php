@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\EmailPreference;
+use App\Models\FailedSignIn;
 use App\Models\User;
 use App\Models\UserProfile;
 use Illuminate\Support\Facades\Date;
@@ -120,6 +121,8 @@ class AccountService
             $user->notifications()->delete();
             $profile->update(['phone' => null, 'photo_file_id' => null, 'delete_after' => null]);
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+            // Kept as it was typed, so in any letter case.
+            FailedSignIn::query()->where('user_id', $user->id)->orWhereRaw('lower(email) = ?', [Str::lower($user->email)])->delete();
             $this->signOutEverywhere($user);
 
             $user->forceFill([

@@ -47,7 +47,13 @@ class CatalogRestore
                 throw new ActionBlocked("{$name} cannot be brought back: {$parent} is archived. Bring that back first.");
             }
 
-            if ($column !== null && self::model($type)::query()->whereNull('archived_at')->whereRaw('lower('.$column.') = lower(?)', [$name])->exists()) {
+            $namesakes = match (true) {
+                $column === null => null,
+                $item instanceof Product => ProductCatalog::namesakes($item, $name),
+                default => self::model($type)::query()->whereRaw('lower('.$column.') = lower(?)', [$name]),
+            };
+
+            if ($namesakes?->whereNull('archived_at')->exists()) {
                 throw new ActionBlocked("{$name} cannot be brought back: another item now has this name. Rename that one first.");
             }
 

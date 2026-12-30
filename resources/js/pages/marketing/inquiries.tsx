@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import {
     Bell,
     Calendar,
@@ -8,7 +8,7 @@ import {
     Pencil,
     X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ClaimButton } from '@/components/staff/claim-button';
 import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
@@ -21,6 +21,7 @@ import { Paging } from '@/components/staff/paging';
 import { dangerItem, RowMenu } from '@/components/staff/row-actions';
 import { ActionBar, PageHead, staffButton } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useFilters } from '@/hooks/use-filters';
 import { inquiries as inquiriesPage, leads } from '@/routes/marketing';
 import { create, show } from '@/routes/marketing/inquiries';
 import { create as bookVisit } from '@/routes/marketing/visits';
@@ -59,15 +60,9 @@ export default function Inquiries({
     paging,
     inquiries,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             inquiriesPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -77,16 +72,7 @@ export default function Inquiries({
                         : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     const record = (
         <>

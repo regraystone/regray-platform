@@ -39,6 +39,12 @@ class PrivateFiles
         return app(Settings::class)->int('files.per_project');
     }
 
+    /** The most files PHP takes in one request. It drops the rest without an error. */
+    public static function mostAtOnce(): int
+    {
+        return (int) ini_get('max_file_uploads');
+    }
+
     /** What one chat message, or the photos of a finished project, can hold in all. */
     public static function maxTotalBytes(): int
     {

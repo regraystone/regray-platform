@@ -36,7 +36,11 @@ class LeadController extends Controller
         $sort = InquiryPresenter::sort($request->string('sort')->toString());
 
         $leads = $this->tab($user, $status)
-            ->when($search !== '', fn (Builder $query) => $query->search($search));
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any
+                ->search($search)
+                // Whoever sees every lead can also look up one person's.
+                ->when($user->can(Permission::LeadsReassign->value), fn (Builder $all) => $all
+                    ->orWhereHas('owner', fn (Builder $owner) => $owner->where('name', 'ilike', '%'.addcslashes($search, '%_\\').'%')))));
 
         $rows = Paging::of($leads
             ->with([

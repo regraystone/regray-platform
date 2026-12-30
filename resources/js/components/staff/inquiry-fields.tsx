@@ -65,6 +65,8 @@ export const projectsToSend = (projects: Project[]) =>
     projects.map(({ key: _key, saved_files, ...project }) => ({
         ...project,
         kept_files: saved_files.map((file) => file.id),
+        // The server counts what arrived against this.
+        new_files: project.files.length,
     }));
 
 /** The property, the site and the projects. Shared by recording an inquiry and editing one. */
@@ -93,6 +95,10 @@ export function InquiryFields({
     const { projects } = values;
     const picked = projects.map((project) =>
         servicesOf(project, options.services),
+    );
+    const newFiles = projects.reduce(
+        (sum, project) => sum + project.files.length,
+        0,
     );
     const services = picked.flatMap(({ service }) =>
         service ? [service] : [],
@@ -200,6 +206,7 @@ export function InquiryFields({
                         project={project}
                         options={options}
                         errors={errors}
+                        otherFiles={newFiles - project.files.length}
                         onChange={(changes) => changeProject(index, changes)}
                         onRemove={
                             projects.length > 1

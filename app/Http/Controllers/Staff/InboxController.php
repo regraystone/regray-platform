@@ -75,7 +75,7 @@ class InboxController extends Controller
                 'team' => $this->rows($user, $unread, $chats->filter(fn (Conversation $chat): bool => $chat->type === ConversationType::Staff)),
             ],
             'chat' => $selected === null ? null : $this->present($selected, $user, $request->integer('show', self::MESSAGES)),
-            'colleagues' => User::query()
+            'colleagues' => ! $user->can(Permission::ChatsDirect->value) ? null : User::query()
                 ->whereHas('roles', fn (Builder $role) => $role->where('name', '!=', 'client'))
                 ->whereKeyNot($user->id)
                 ->active()

@@ -13,6 +13,7 @@ use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -58,6 +59,7 @@ class AccountController extends Controller
 
     public function store(Request $request, StaffAccounts $accounts): RedirectResponse
     {
+        $this->lowercaseEmail($request);
         $data = $request->validate([
             ...$this->profileRules(),
             'phone' => ['nullable', ...array_slice($this->phoneRules(), 2)],
@@ -66,7 +68,7 @@ class AccountController extends Controller
 
         $user = $accounts->create($request->user(), [
             'name' => trim($data['name']),
-            'email' => strtolower($data['email']),
+            'email' => $data['email'],
             'phone' => blank($data['phone'] ?? null) ? null : $data['phone'],
             'role' => Role::from($data['role']),
         ], $password = StaffAccounts::newPassword());
@@ -77,6 +79,7 @@ class AccountController extends Controller
     public function update(Request $request, User $user, StaffAccounts $accounts): RedirectResponse
     {
         abort_unless($user->isStaff(), 404);
+        $this->lowercaseEmail($request);
         $data = $request->validate([
             ...$this->profileRules($user->id),
             'phone' => ['nullable', ...array_slice($this->phoneRules(), 2)],
@@ -85,7 +88,7 @@ class AccountController extends Controller
 
         $accounts->update($request->user(), $user, [
             'name' => trim($data['name']),
-            'email' => strtolower($data['email']),
+            'email' => $data['email'],
             'phone' => blank($data['phone'] ?? null) ? null : $data['phone'],
             'role' => Role::from($data['role']),
         ]);
@@ -101,6 +104,16 @@ class AccountController extends Controller
         $accounts->resetPassword($request->user(), $user, $password = StaffAccounts::newPassword());
 
         return $this->withPassword($user, $password, "{$user->name} has a new password.");
+    }
+
+    public function turnOffTwoFactor(Request $request, User $user, StaffAccounts $accounts): RedirectResponse
+    {
+        abort_unless($user->isStaff(), 404);
+
+        $accounts->turnOffTwoFactor($request->user(), $user);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Two-factor is off for {$user->name}."]);
+
+        return back(303);
     }
 
     public function deactivate(Request $request, User $user, StaffAccounts $accounts): RedirectResponse
@@ -122,6 +135,14 @@ class AccountController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} can sign in again."]);
 
         return back(303);
+    }
+
+    /** Before the check, so the same email in other letters is found. */
+    private function lowercaseEmail(Request $request): void
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
     }
 
     /** The password goes to the next page only. After that nobody can see it again. */

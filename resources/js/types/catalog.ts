@@ -191,8 +191,8 @@ export type ProductChoices = {
     thicknesses: OfferedOption[];
     stone_types: OfferedOption[];
     furniture_types: OfferedOption[];
-    shapes: Option[];
-    base_designs: Option[];
+    shapes: OfferedOption[];
+    base_designs: OfferedOption[];
     units: Option[];
 };
 

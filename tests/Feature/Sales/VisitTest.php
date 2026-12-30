@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Enums\SiteVisitDecision;
 use App\Enums\SiteVisitState;
 use App\Models\AuditLog;
+use App\Models\Holiday;
 use App\Queries\SalesWork;
 use App\Services\InquiryService;
 use App\Services\LeadService;
@@ -69,6 +70,20 @@ test('attendance is marked once the visit has started', function (bool $came, Bo
     $this->post(route('sales.visits.attendance', $booking), ['came' => $came]);
     expect($booking->refresh()->status)->toBe($status);
 })->with([[true, BookingStatus::Attended], [false, BookingStatus::Cancelled]]);
+
+test('a site visit cannot be booked on a holiday or moved to one', function () {
+    $holiday = Holiday::create(['holiday_date' => '2027-01-13', 'name' => 'Founding Day']);
+    $inquiry = ($this->inquiry)();
+    $message = ['date' => 'That day is a holiday, Founding Day. Pick another day.'];
+
+    $this->actingAs($this->paolo)->post(route('sales.site-visits.store', $inquiry), ($this->slot)())->assertSessionHasErrors($message);
+    $this->post(route('sales.site-visits.store', $inquiry), ($this->slot)(['date' => '2027-01-14']))->assertSessionHasNoErrors();
+    $visit = $inquiry->siteVisits()->sole();
+    $this->put(route('sales.site-visits.update', $visit), ($this->slot)(['reason' => 'Rain']))->assertSessionHasErrors($message);
+
+    $holiday->update(['archived_at' => now()]);
+    $this->put(route('sales.site-visits.update', $visit), ($this->slot)(['reason' => 'Rain']))->assertSessionHasNoErrors();
+});
 
 test('a site visit goes ahead once the client confirms it, and marks the inquiry', function () {
     $inquiry = ($this->inquiry)();

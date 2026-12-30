@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import {
     Archive,
     ClipboardList,
@@ -8,7 +8,7 @@ import {
     SlidersHorizontal,
     TriangleAlert,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { Options } from '@/components/staff/inquiry-table';
 import { StockAction } from '@/components/staff/inventory-actions';
 import type { StockActionName } from '@/components/staff/inventory-actions';
@@ -44,6 +44,7 @@ import {
     thClass,
 } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useFilters } from '@/hooks/use-filters';
 import { useWindows } from '@/hooks/use-windows';
 import { cn } from '@/lib/utils';
 import { inventory as inventoryPage } from '@/routes/supply';
@@ -103,20 +104,13 @@ export default function Inventory({
     rows,
     choices,
 }: Props) {
-    const [search, setSearch] = useState(filters.search);
     const { opened, open, close } = useWindows<Opened>();
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const go = (next: Partial<Filters>) => {
-        clearTimeout(timer.current);
-        router.get(
-            link({ ...filters, ...next }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
+    // The same object until the server answers, as the hook starts over with a new one.
+    const asked = useMemo(() => ({ ...filters, q: filters.search }), [filters]);
+    const { search, find, filter } = useFilters(
+        asked,
+        ({ q, ...next }) => link({ ...next, search: q }).url,
+    );
 
     const addButton = (size: 'base' | 'bar') => (
         <StaffButton size={size} onClick={() => open({ window: 'add' })}>
@@ -281,15 +275,7 @@ export default function Inventory({
                         value={search}
                         placeholder="Product name or number"
                         aria-label="Search inventory"
-                        onChange={(event) => {
-                            const value = event.target.value;
-                            setSearch(value);
-                            clearTimeout(timer.current);
-                            timer.current = setTimeout(
-                                () => go({ search: value }),
-                                300,
-                            );
-                        }}
+                        onChange={(event) => find(event.target.value)}
                         className={cn(inputClass, 'pl-10')}
                     />
                 </div>
@@ -300,7 +286,7 @@ export default function Inventory({
                         value={filters.show}
                         options={shows}
                         onChange={(show) =>
-                            go({ show, search, type: '', state: '' })
+                            filter({ show, type: '', state: '' })
                         }
                     />
                     {types.length > 0 && (
@@ -314,7 +300,7 @@ export default function Inventory({
                             value={filters.type}
                             all="All types"
                             options={types}
-                            onChange={(type) => go({ search, type })}
+                            onChange={(type) => filter({ type })}
                         />
                     )}
                     <Filter
@@ -323,7 +309,7 @@ export default function Inventory({
                         value={filters.state}
                         all="All"
                         options={states}
-                        onChange={(state) => go({ search, state })}
+                        onChange={(state) => filter({ state })}
                     />
                 </div>
             </div>

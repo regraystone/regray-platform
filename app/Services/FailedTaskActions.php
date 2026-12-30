@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\ActionBlocked;
+use App\Models\PaymongoWebhookEvent;
 use App\Models\User;
 use App\Queries\FailedTasks;
 use Illuminate\Contracts\Queue\Factory as Queues;
@@ -53,12 +54,16 @@ class FailedTaskActions
     public function dismiss(User $by, string $id): void
     {
         DB::transaction(function () use ($by, $id): void {
-            if (FailedTasks::open()->where('uuid', $id)->lockForUpdate()->doesntExist()) {
+            $row = FailedTasks::open()->where('uuid', $id)->lockForUpdate()->first(['payload']);
+
+            if ($row === null) {
                 throw new ActionBlocked('This task is not in the list any more.');
             }
 
             $name = $this->names([$id]);
             DB::table('failed_jobs')->where('uuid', $id)->delete();
+            // Or the scheduler would go on reading it.
+            PaymongoWebhookEvent::query()->whereKey(FailedTasks::eventId($row->payload))->whereNull('processed_at')->update(['processed_at' => now()]);
             $this->audit->record($by, 'system.task_dismissed', $by, ['task' => [$name, null]]);
         });
     }

@@ -33,6 +33,7 @@ import {
     AddItem,
     AddMaterial,
     AddStone,
+    EditDetails,
     FurnitureForm,
 } from '@/components/staff/inventory-forms';
 import { Badges, ItemPhoto } from '@/components/staff/inventory-view';
@@ -92,7 +93,11 @@ type Opened =
     | { window: 'add' | 'stone' | 'furniture' | 'material' }
     | { window: 'view' | 'archived'; row: Row }
     | { window: 'edit' | 'stock'; product: ProductRow }
-    | { window: StockActionName; stock: InventoryRow; piece: StockPiece };
+    | {
+          window: 'details' | StockActionName;
+          stock: InventoryRow;
+          piece: StockPiece;
+      };
 
 const columns: [string, string][] = [
     ['Product', 'w-[26%]'],
@@ -170,19 +175,26 @@ export default function Products({
             'It returns to this page, hidden. Show it when it is ready for the website.',
         );
 
-    /** Supply's window adds to the stones on the website. */
+    /** Supply's window adds to any stone that is not archived. */
     const canAdd = (row: Row) =>
         stockChoices?.stones.some((stone) => stone.value === String(row.id));
 
-    /** What can be done to the stock of a material. */
-    const stockActions = (stock: InventoryRow | null) => {
-        const piece = stock?.pieces[0];
-
+    /** What can be done to a material, a stone's piece or returned furniture, as menu items. */
+    const stockItems = (
+        stock: InventoryRow | null,
+        piece = stock?.pieces[0],
+    ) => {
         if (!canStock || !stock || !piece) {
             return [];
         }
 
         return [
+            {
+                label: 'Edit details',
+                icon: Pencil,
+                shows: stock.kind === 'stone' && piece.can_edit,
+                run: () => open({ window: 'details', stock, piece }),
+            },
             {
                 label: 'Record a count',
                 icon: ClipboardList,
@@ -192,7 +204,7 @@ export default function Products({
             {
                 label: 'Low-stock level',
                 icon: SlidersHorizontal,
-                shows: true,
+                shows: stock.kind === 'material',
                 run: () => open({ window: 'level', stock, piece }),
             },
             {
@@ -202,32 +214,44 @@ export default function Products({
                 danger: true,
                 run: () => open({ window: 'damaged', stock, piece }),
             },
-        ].filter((action) => action.shows);
+        ]
+            .filter((action) => action.shows)
+            .map(({ label, icon: Icon, danger, run }) => (
+                <DropdownMenuItem
+                    key={label}
+                    onSelect={run}
+                    className={danger ? dangerItem : undefined}
+                >
+                    <Icon aria-hidden={true} className="size-4" />
+                    {label}
+                </DropdownMenuItem>
+            ));
+    };
+
+    /** The three dots of one piece of a stone. */
+    const pieceMenu = (stock: InventoryRow | null, piece: StockPiece) => {
+        const items = stockItems(stock, piece);
+
+        return (
+            items.length > 0 && (
+                <RowMenu name={piece.code ?? piece.label}>{items}</RowMenu>
+            )
+        );
     };
 
     const menu = (row: Row): ReactNode => {
         if (row.kind === 'supply') {
-            const actions = stockActions(row.stock);
+            const items = stockItems(row.stock);
 
             return (
-                actions.length > 0 && (
-                    <RowMenu name={row.name}>
-                        {actions.map(({ label, icon: Icon, danger, run }) => (
-                            <DropdownMenuItem
-                                key={label}
-                                onSelect={run}
-                                className={danger ? dangerItem : undefined}
-                            >
-                                <Icon aria-hidden={true} className="size-4" />
-                                {label}
-                            </DropdownMenuItem>
-                        ))}
-                    </RowMenu>
-                )
+                items.length > 0 && <RowMenu name={row.name}>{items}</RowMenu>
             );
         }
 
         const Shown = row.active ? Ban : Eye;
+        // A returned piece in stock is archived with its stock, as Supply does.
+        const returned =
+            canStock && row.stock?.kind === 'furniture' ? row.stock : null;
 
         return (
             <RowMenu name={row.name}>
@@ -253,8 +277,17 @@ export default function Products({
                         ? 'Hide from the website'
                         : 'Show on the website'}
                 </DropdownMenuItem>
+                {returned && stockItems(returned)}
                 <DropdownMenuItem
-                    onSelect={() => askArchive(row)}
+                    onSelect={() =>
+                        returned
+                            ? open({
+                                  window: 'archive',
+                                  stock: returned,
+                                  piece: returned.pieces[0],
+                              })
+                            : askArchive(row)
+                    }
                     className={dangerItem}
                 >
                     <Archive aria-hidden={true} className="size-4" />
@@ -606,7 +639,13 @@ export default function Products({
                         onOpenChange={close}
                     />
                 ) : (
-                    <ViewProduct product={opened.row} onOpenChange={close} />
+                    <ViewProduct
+                        product={opened.row}
+                        pieceMenu={(piece) =>
+                            pieceMenu(opened.row.stock, piece)
+                        }
+                        onOpenChange={close}
+                    />
                 ))}
             {opened?.window === 'archived' && (
                 <ViewArchived
@@ -618,9 +657,19 @@ export default function Products({
                     onOpenChange={close}
                 />
             )}
+            {opened?.window === 'details' && stockChoices && (
+                <EditDetails
+                    piece={opened.piece}
+                    name={opened.stock.name}
+                    finishes={opened.stock.finishes}
+                    choices={stockChoices}
+                    onOpenChange={close}
+                />
+            )}
             {(opened?.window === 'count' ||
                 opened?.window === 'damaged' ||
-                opened?.window === 'level') && (
+                opened?.window === 'level' ||
+                opened?.window === 'archive') && (
                 <StockAction
                     row={opened.stock}
                     piece={opened.piece}

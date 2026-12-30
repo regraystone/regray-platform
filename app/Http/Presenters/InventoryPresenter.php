@@ -95,6 +95,7 @@ class InventoryPresenter
             'edit' => $kind !== 'furniture' ? null : [
                 'name' => $product->name,
                 'furniture_type_id' => (string) $product->furniture?->furniture_type_id,
+                'furniture_type' => (string) $product->furniture?->furnitureType->name,
                 'inquiry_id' => (string) $first->returned_inquiry_id,
                 'condition' => $first->condition ?? 'good',
                 'condition_note' => $first->condition_note ?? '',

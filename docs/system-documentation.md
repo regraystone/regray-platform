@@ -515,7 +515,7 @@ _Diagram: Only the Marketing user who claimed the lead assigns Sales (showroom b
 - If a holiday is added on a date that already has bookings, the system notifies the lead owner of each one, or all Marketing if the lead is unclaimed. They move the visit to another day with the client.
 - Marketing can book for a client whose lead they own, with or without an account. Booking for a new client makes them the lead owner. The Administrator can book for any client with a claimed lead, and picks the sales person in the same window.
 - Only the assigned sales person can approve or decline. Declining needs a reason and sends the booking back to the lead owner. Approving, declining, and marking that the client attended or did not come each ask to confirm in their own window first.
-- A site visit works the same way. Marking it as visited, changing its date and cancelling it each open their own window, from the card above the calendar or from the visit itself. Changing the date and cancelling need a reason.
+- A site visit works the same way. Marking it as visited, changing its date and cancelling it each open their own window, from the card above the calendar or from the visit itself. Changing the date and cancelling need a reason. Sales cannot book one on a holiday or move one to a holiday.
 - The client and the lead owner can change or cancel a booking, with a reason. Sales approves again when the date or time moves, or when the client changes anything.
 - Several clients can book the same time, because different sales people can take them. The system warns Marketing when the sales person already has a visit at about the same time.
 - The client is reminded on the day and one hour before. Marketing and Sales are reminded of bookings still waiting for them.
@@ -660,10 +660,10 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 
 - A search box on the left, filters on the right, then the rows. A data table shows 10 rows per page, with “Showing 11–20 of 42” and a pager.
 - Each page has its own place in the menu, without tabs. **Add**, **View** and **Edit** open a window.
-- A row shows whether it is on as a badge. Its three dots hold **Edit**, the action that switches it on or off, and **Archive**. An item that is off stays on the products, inquiries and quotations that use it, but cannot be picked again. Editing never switches an item. Choices have no switch.
+- A row shows whether it is on as a badge. Its three dots hold **Edit**, the action that switches it on or off, and **Archive**. An item that is off stays on the products, inquiries and quotations that use it, but cannot be picked again. A finish, edge profile, application or care tip that is off also leaves the stone pages. Hiding a brand takes its products off the website and the inquiry form with it. Editing never switches an item. Choices have no switch.
 - **Archive** asks first. An item can be archived only while nothing uses it. Otherwise the window says what uses it and offers to hide it instead. Archived items leave the website, and the page shows them only under its **Archived** status, with who archived them and when. **Restore** asks first, and the item comes back switched off, except a choice, which is offered again at once. It is refused while what it belongs to is archived, or when another item has taken its name. A restored holiday closes its day again at once.
 - A field whose values have a page of their own, such as a size, thickness, finish or brand, is a dropdown or tick boxes, never typed. One that is switched off is offered only where it is used already.
-- Names are unique, ignoring case. A slug is made from the name when the item is added and does not change afterwards, because links use it.
+- Names are unique, ignoring case. Stones and furniture each have their own names, and a returned piece can have the name of any other furniture. A slug is made from the name when the item is added and does not change afterwards, because links use it.
 - Each save runs in one database transaction with its audit log entry.
 - Only users with `catalog.manage` can open these pages, and the server checks it on every action.
 
@@ -678,10 +678,10 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 
 - The Administrator adds only stock: stones, returned furniture and materials. Supply Operations’ page never gets a price, and the server refuses one from it.
 - The price of a new stone goes on the size row its size and thickness come from.
-- Each product is one row, with all its pieces in stock. The Administrator adds and corrects stock and materials here too, with the same actions as Supply Operations. Materials have no price.
+- Each product is one row, with all its pieces in stock. The Administrator adds and corrects stock and materials here too, with the same actions as Supply Operations: those of a stone’s piece are beside it in the stone’s view, and those of returned furniture and materials in the row’s three dots. Materials have no price. A returned piece that was archived from the inventory cannot be shown on the website again.
 - Photos of stones, furniture and projects are picked in one field, as in Supply Operations’ forms. A star marks the cover photo, which shows first on the website. A cover that is no longer the cover stays as an ordinary photo, and removing the cover makes the next photo the cover. New photos can be JPG, PNG or WebP, up to 10 MB each, 60 MB together and 20 at a time.
 - A stone’s size rows decide what the inquiry form lists on its stone row.
-- A piece of furniture’s table shape and base design are picked from the choices its service offers, without a custom or “advise me” one.
+- A piece of furniture’s table shape and base design are picked from the choices its service offers, without a custom or “advise me” one. An archived one is listed only for furniture that has it.
 
 **All services**
 
@@ -714,6 +714,7 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 - A question picks its choices from the Choices list, so one choice, such as “Not sure yet, advise me”, is written once and used by several questions.
 - A question can have one custom choice and one “advise me” choice at most.
 - An archived question is taken off the services that ask it. One asked on a stone row, and the table shape and size questions, cannot be archived.
+- An inquiry keeps what it already has when it is edited, even once it is hidden or archived: its service, application, stones, finishes, edge profiles and choices, and its answers to questions no longer asked. Changing the project’s service drops the answers of the old one. The form offers nothing else that is hidden or archived, and a stone of a hidden or archived brand cannot be newly picked.
 - A choice cannot be archived while a question that uses it would be left with fewer than two.
 
 **Brands** shows a card per brand, with search by name and status. Its window has the name, tagline, website, display order, logo, cover, description, facts (one on each line, such as “Founded: 1967”), what it makes and social links.
@@ -726,7 +727,7 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 - **Returned furniture** is added as stock, by Supply Operations or the Administrator. It needs no stones.
 - The website’s stock label comes from the inventory, not from these pages.
 - **Supplies**, shown as materials, are on the Inventory page only, and never on the website.
-- A new stone can also be added by Supply Operations on the Inventory page. It is on the website and the inquiry form right away.
+- A new stone can also be added by Supply Operations on the Inventory page. It is on the website and the inquiry form right away. More pieces can be added to a hidden stone, which is marked Hidden in the list and stays hidden. An archived stone is restored by the Administrator first.
 - Regray’s brands, products, services and showcases permissions become the one `catalog.manage` permission.
 
 ### Saved items and folders
@@ -770,8 +771,10 @@ Clients keep an address book, the way TikTok Shop does, so they do not type the 
 - A client who registered with Google has no password. They can email themselves a link to set one, which signs them out.
 - Google sign-in uses Google OAuth through Laravel Socialite.
 - Staff accounts are created by the Administrator with a random password, which the system shows to the Administrator once. The Administrator can also reset someone else’s password to a new random one. Its user must choose their own password at the next sign-in.
-- Password reset and two-factor authentication are available to all. Two-factor is required for the Owner, Accounting and Administrator.
-- The Administrator gives a reason to deactivate an account, and it loses access immediately while its history stays. Someone with open inquiries or leads cannot be deactivated, or given another role, until a colleague has them. Its user cannot take it back, and it is never deleted.
+- Password reset and two-factor authentication are available to all. Two-factor is required for the Owner, Accounting and Administrator. Until it is on, they open no page of the business.
+- The Administrator can turn off someone else’s two-factor when they lost their phone and recovery codes. It signs them out everywhere and is logged. A role that needs two-factor sets it up again first.
+- The Administrator gives a reason to deactivate an account, and it loses access immediately while its history stays. Someone with open inquiries, leads (decided ones too, as the lead owner still answers the client’s chat) or showroom visits to come cannot be deactivated, or given another role, until a colleague has them. Its user cannot take it back, and it is never deleted.
+- A new role takes the person out of the chats with clients. Their direct chats with colleagues stay. Someone who becomes an Administrator stays in all of them.
 
 ### Deactivating an account
 
@@ -779,7 +782,7 @@ A client can close their own account in Account & Security. It is deactivated fi
 
 1. The client enters their password to confirm, and is signed out on every device. Nothing is deleted yet.
 2. For 30 days they can sign in and reactivate it. Until they do, they see only the date it will be deleted.
-3. After 30 days, the system erases their name, email, phone number, password, two-factor setup, Google connection and notifications. The same email can then register again.
+3. After 30 days, the system erases their name, email, phone number, password, two-factor setup, Google connection, notifications and refused sign-ins. The same email can then register again.
 
 - What stays is their agreement to the Terms, their changes to the email switch and the audit log, with their dates and IP addresses. These records are never deleted, so the account’s row stays under the name **Deleted account**.
 - A client with a lead, inquiry, booking or chat cannot deactivate their account. They are told why and can contact Regray.
@@ -1040,6 +1043,8 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 Every action in the system needs a permission in this table. If a new feature has an action that is not listed, add it here before building it. Only these need none: browsing the public website, and managing one’s own account, such as the profile, password, two-factor, email switch and agreement to the Terms.
 
 The Administrator has every permission in this table, including the approvals, so the Roles column lists who else has each one. As in Regray, the Administrator passes every permission check automatically. The system still checks that the earlier steps are done, and the audit log records everything the Administrator changes or approves.
+
+On the Roles page, the Administrator changes what a role can do. A permission that opens a role’s own pages, or that is only for the Owner or the Administrator, is fixed. One that is used on another role’s pages is fixed for the rest, as it would do nothing for them. The menu shows only the pages the role’s permissions open.
 
 ### What each role can open
 
@@ -1398,19 +1403,19 @@ Each entry records who did it, their role, what changed, the old and new values,
 
 Each type of change has its own history:
 
-| History          | What it records                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                                                                                                                                                                                                 |
-| Payment          | Billing statements, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                                                                                                                                                                                   |
-| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was                                                                                                                                                                               |
-| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                                                                                                                                                                                           |
-| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                                                                                                                                                                                             |
-| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                                                                                                                                                                                                    |
-| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                                                                                                                                                                                             |
-| File             | Every upload, replacement and removal, including job orders                                                                                                                                                                                                                                                                                                        |
-| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                                                                                                                                                                                          |
-| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on                                                                                                                                                                                                                                                                                       |
-| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. Also drafts and versions of the legal pages, devices signed out by the Administrator, failed tasks tried again or dismissed, and backups asked for. A change to a saved address, name, email or phone number is logged without showing it |
+| History          | What it records                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                                                                                                                                                                                                                           |
+| Payment          | Billing statements, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                                                                                                                                                                                                             |
+| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was                                                                                                                                                                                                         |
+| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                                                                                                                                                                                                                     |
+| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                                                                                                                                                                                                                       |
+| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                                                                                                                                                                                                                              |
+| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                                                                                                                                                                                                                       |
+| File             | Every upload, replacement and removal, including job orders                                                                                                                                                                                                                                                                                                                                  |
+| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                                                                                                                                                                                                                    |
+| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on. Opening points entered or removed, with the reason                                                                                                                                                                                                                                                             |
+| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. Also drafts and versions of the legal pages, devices signed out and two-factor turned off by the Administrator, failed tasks tried again or dismissed, and backups asked for. A change to a saved address, name, email or phone number is logged without showing it |
 
 - The inquiry page shows every history as one timeline, or one history at a time, such as payments only.
 - The progress on the inquiry page has the site visit as a step only when Sales has booked one. A cancelled visit takes the step out again.
@@ -1425,11 +1430,11 @@ These apply to the whole system. The limits are Regray’s current settings and 
 
 - **Devices:** every page works on phones, tablets and computers.
 - **Money and time:** amounts are in Philippine pesos, and dates and times are in Philippine time.
-- **Files:** up to 10 files of 10 MB each for every project (PDF, PNG, JPG), and up to 50 MB in one chat message. The Administrator can change these on the File limits page, up to what PHP takes on the server (`max_file_uploads`, `upload_max_filesize` and `post_max_size`). Quotation letters and the photos of the website and the inventory keep 10 MB. Files are private and open through links that expire after 5 minutes.
+- **Files:** up to 10 files of 10 MB each for every project (PDF, PNG, JPG), and up to 50 MB in one chat message. The Administrator can change these on the File limits page, up to what PHP takes on the server (`max_file_uploads`, `upload_max_filesize` and `post_max_size`). One save of an inquiry takes as many new files as `max_file_uploads` for all its projects together: 20 on a standard server. The form stops at that number, and the server refuses a save whose files did not all arrive. Set `max_file_uploads` to 50 to let five projects send 10 files each in one save. Quotation letters and the photos of the website and the inventory keep 10 MB. Files are private and open through links that expire after 5 minutes.
 - **Privacy:** clients accept the Terms when they register, and personal data follows the Data Privacy Act of 2012. A client’s account is erased 30 days after they deactivate it. One with an inquiry, booking or chat is kept, with its project and payment records.
 - **Backups:** the database is backed up daily at 2:00 AM and kept for 30 days. The Administrator can also make one on the System health page. `pg_dump` makes the copies (its path is `DB_PG_DUMP`), and they stay in `backups` on the private disk of the same server, so a copy must also go to another place. Uploaded files are not in them. A restore is tested before launch.
 - **System health:** every 5 minutes the system checks the database, live updates, the queue worker, PayMongo, email and file storage, and shows the last run of each automatic job. A result older than 15 minutes shows as Not checked.
-- **Failed tasks:** emails, payment messages and notifications that failed after every try are kept for 7 days. The Administrator can try them again or dismiss them. A payment is never counted twice.
+- **Failed tasks:** emails, payment messages and notifications that failed after every try are kept for 7 days. The Administrator can try them again or dismiss them. A payment is never counted twice. A payment message that is not handled after 2 hours is read again every 5 minutes, however old it is, until it is handled or dismissed.
 - **Sign-ins:** the Administrator sees every signed-in device, and can sign one out or all of a person’s. Signing out one also ends “Remember me” on the person’s others. This needs `SESSION_DRIVER=database`.
 - **Two people at once:** when two users act on the same lead, approval, payment or slab, the first one counts and the second sees what changed.
 - **Security:** repeated sign-in, registration, chat and payment attempts are limited.
@@ -1558,7 +1563,7 @@ The Records Coordinator is new, so someone has to be given that role.
 ### Rules for the move
 
 - Approvals already given in Regray count as given, so a project in progress does not go back a step.
-- Regray does not store points. It calculates them from each client’s fully paid inquiries, so completed inquiries move too, as read-only records. The points a client has left are entered once as their opening points.
+- Regray does not store points. It calculates them from each client’s fully paid inquiries, so completed inquiries move too, as read-only records. The points a client has left are entered once as their opening points. A wrong entry can be removed with a reason, and entered again, until the client’s points change.
 - Regray has no installer records. The Installation Coordinator assigns one installer to every open inquiry that still needs installation.
 - Regray has no stock or price records. Supply Operations counts the stock and the Administrator enters the prices on the product and service forms before launch.
 - The move is tested on a copy first. Clients, inquiries, payments and points are compared between the two systems before the switch.

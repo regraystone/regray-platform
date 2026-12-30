@@ -142,6 +142,6 @@ test('a piece of a stone that is switched off still gets the finishes of its typ
     $this->taj->update(['is_active' => false]);
 
     $this->actingAs($this->mario)->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
-        ->where('choices.stones', [])
+        ->where('choices.stones.0.label', 'Taj Mahal (Hidden)')
         ->where('rows.0.finishes', [['value' => (string) $polished->id, 'label' => 'Polished']]));
 });

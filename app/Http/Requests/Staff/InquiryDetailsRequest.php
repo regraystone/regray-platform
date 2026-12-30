@@ -14,6 +14,8 @@ use App\Models\DetailFieldOption;
 use App\Models\EdgeProfile;
 use App\Models\Finish;
 use App\Models\Inquiry;
+use App\Models\InquiryAnswer;
+use App\Models\InquiryItem;
 use App\Models\InquiryProject;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -23,6 +25,7 @@ use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use App\Support\Measurement;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Validation\Rule;
@@ -40,6 +43,15 @@ abstract class InquiryDetailsRequest extends FormRequest
 
     public const array THICKNESS_UNITS = ['mm', 'cm', 'in'];
 
+    /** The columns of a stone row that hold each stone question's answer. */
+    private const array STONE_ANSWERS = [
+        DetailField::QUANTITY => ['quantity'],
+        DetailField::SLAB_SIZE => ['width', 'length', 'size_unit'],
+        DetailField::THICKNESS => ['thickness', 'thickness_unit'],
+        DetailField::EDGE_PROFILE => ['edge_profile_id'],
+        DetailField::FINISH => ['finish_id'],
+    ];
+
     /** @var Collection<int, Service>|null */
     private ?Collection $services = null;
 
@@ -49,8 +61,8 @@ abstract class InquiryDetailsRequest extends FormRequest
     /** @var array<string, SupportCollection<int, int>> The "advise me" finishes and edges, read once. */
     private array $advisory = [];
 
-    /** @var list<int>|null */
-    private ?array $held = null;
+    /** @var Collection<int, InquiryProject>|null */
+    private ?Collection $saved = null;
 
     /** The inquiry being edited, if there is one. */
     protected function inquiry(): ?Inquiry
@@ -64,6 +76,9 @@ abstract class InquiryDetailsRequest extends FormRequest
         $target = $this->inquiry()?->target_date?->format('Y-m-d');
         $today = LocalTime::now();
         $earliest = $today->addDays($this->leadDays())->format('Y-m-d');
+        // A service the inquiry already asks for stays, even once it is hidden or archived.
+        $held = $this->saved()->flatMap(fn (InquiryProject $project): array => [$project->service_id, $project->application_id])->filter()->values();
+        $isOffered = fn (Builder $query) => $query->where(fn (Builder $live) => $live->where('is_active', true)->whereNull('archived_at'))->orWhereIn('id', $held);
 
         return [
             'property_type' => ['nullable', Rule::enum(PropertyType::class)],
@@ -84,8 +99,8 @@ abstract class InquiryDetailsRequest extends FormRequest
 
             'projects' => ['required', 'array', 'min:1', 'max:'.Inquiry::MAX_PROJECTS],
             'projects.*.name' => ['required', 'string', 'max:100'],
-            'projects.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('is_active', true)->whereNull('archived_at')->where('is_application', false)],
-            'projects.*.application_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where('is_active', true)->whereNull('archived_at')->where('is_application', true)],
+            'projects.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')->where($isOffered)->where('is_application', false)],
+            'projects.*.application_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where($isOffered)->where('is_application', true)],
             'projects.*.wants_stone_advice' => ['boolean'],
             'projects.*.notes' => ['nullable', 'string', 'max:1000'],
             'projects.*.brand_no_preference' => ['boolean'],
@@ -108,6 +123,8 @@ abstract class InquiryDetailsRequest extends FormRequest
             'projects.*.answers.*.value' => ['nullable', 'string', 'max:255'],
             'projects.*.files' => ['array', 'max:'.PrivateFiles::maxFiles()],
             'projects.*.files.*' => PrivateFiles::rules(),
+            // How many files were sent, since PHP drops those past its limit without a word.
+            'projects.*.new_files' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -137,13 +154,16 @@ abstract class InquiryDetailsRequest extends FormRequest
 
             $this->checkSite($validator);
 
+            $this->checkFilesArrived($validator, $projects);
+
             $products = Product::query()->with(['stone', 'variants.size', 'variants.thickness'])
                 ->whereIn('id', collect($projects)->flatMap(fn (mixed $project): array => array_column((array) ($project['items'] ?? []), 'product_id'))->filter(fn (mixed $id): bool => is_numeric($id)))
                 ->get()->keyBy('id');
+            $shown = Product::query()->shown()->whereKey($products->modelKeys())->pluck('id');
             $stoneTypes = StoneType::query()->with(['finishes', 'edgeProfiles'])->get()->keyBy('id');
 
             foreach (array_values($projects) as $index => $project) {
-                $this->checkProject($validator, $index, (array) $project, $products, $stoneTypes);
+                $this->checkProject($validator, $index, (array) $project, $products, $shown, $stoneTypes);
             }
         }];
     }
@@ -151,7 +171,8 @@ abstract class InquiryDetailsRequest extends FormRequest
     /**
      * The details as the service saves them. A question the service does not
      * ask, and a site question no project asks, is left empty, so an answer
-     * left over from another service is not saved.
+     * left over from another service is not saved. What the inquiry already
+     * answered to a question its own service has stopped asking stays.
      *
      * @return array<string, mixed>
      */
@@ -163,6 +184,7 @@ abstract class InquiryDetailsRequest extends FormRequest
         foreach ($data['projects'] as &$project) {
             $service = $services->get((int) $project['service_id']);
             $application = $this->applicationOf($project);
+            $saved = $this->savedProject($project);
             $project['application_id'] = $application?->id;
             $stoneQuestions = $this->questionsOf($service, QuestionScope::Stone)->keyBy('slug');
             $asked = $this->questionsOf($application ?? $service, QuestionScope::Project);
@@ -184,7 +206,14 @@ abstract class InquiryDetailsRequest extends FormRequest
                 $item['thickness_unit'] = $asksThickness ? ($item['thickness_unit'] ?? 'mm') : null;
                 $item['edge_profile_id'] = $stoneQuestions->has(DetailField::EDGE_PROFILE) ? ($item['edge_profile_id'] ?? null) : null;
                 $item['finish_id'] = $stoneQuestions->has(DetailField::FINISH) ? ($item['finish_id'] ?? null) : null;
-                $item['is_backlit'] = $this->asksBacklit($service, $application, $item) ? (bool) ($item['is_backlit'] ?? false) : null;
+                $kept = $saved?->items->first(fn (InquiryItem $one): bool => $one->id === (int) ($item['id'] ?? 0) && $one->product_id === (int) $item['product_id']);
+                $item['is_backlit'] = $this->asksBacklit($service, $application, $item) ? (bool) ($item['is_backlit'] ?? false) : $kept?->is_backlit;
+
+                foreach (self::STONE_ANSWERS as $slug => $fields) {
+                    foreach ($stoneQuestions->has($slug) ? [] : $fields as $field) {
+                        $item[$field] = $kept?->getAttribute($field);
+                    }
+                }
             }
             unset($item);
 
@@ -196,6 +225,10 @@ abstract class InquiryDetailsRequest extends FormRequest
                 if (isset($answers[$question->id])) {
                     $project['answers'][$question->id] = $answers[$question->id];
                 }
+            }
+
+            foreach ($saved?->answers->whereNotIn('detail_field_id', $asked->modelKeys()) ?? [] as $answer) {
+                $project['answers'][$answer->detail_field_id] = $answer->only(['option_id', 'value']);
             }
 
             $project['brand_ids'] = filter_var($project['brand_no_preference'] ?? false, FILTER_VALIDATE_BOOLEAN) ? [] : ($project['brand_ids'] ?? []);
@@ -252,11 +285,27 @@ abstract class InquiryDetailsRequest extends FormRequest
     }
 
     /**
+     * PHP keeps only so many files of one request and drops the rest without
+     * an error, so what arrived is counted against what was sent.
+     *
+     * @param  array<int|string, mixed>  $projects
+     */
+    private function checkFilesArrived(Validator $validator, array $projects): void
+    {
+        foreach ($projects as $index => $project) {
+            if (count((array) $this->file("projects.{$index}.files")) < (int) (((array) $project)['new_files'] ?? 0)) {
+                $validator->errors()->add("projects.{$index}.files", 'Only '.PrivateFiles::mostAtOnce().' new files can be saved at once. Take some off, save, then add the rest.');
+            }
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $project
      * @param  Collection<int, Product>  $products
+     * @param  SupportCollection<int, int>  $shown  Those that can still be picked.
      * @param  Collection<int, StoneType>  $stoneTypes
      */
-    private function checkProject(Validator $validator, int $index, array $project, Collection $products, Collection $stoneTypes): void
+    private function checkProject(Validator $validator, int $index, array $project, Collection $products, SupportCollection $shown, Collection $stoneTypes): void
     {
         $key = "projects.{$index}";
         $service = $this->services()->get((int) ($project['service_id'] ?? 0));
@@ -281,7 +330,7 @@ abstract class InquiryDetailsRequest extends FormRequest
         $items = (array) ($project['items'] ?? []);
         $wantsAdvice = filter_var($project['wants_stone_advice'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        $this->checkAnswers($validator, $key, $application ?? $service, (array) ($project['answers'] ?? []));
+        $this->checkAnswers($validator, $key, $application ?? $service, (array) ($project['answers'] ?? []), $this->savedProject($project));
 
         if (! $service->requires_stones) {
             return;
@@ -308,7 +357,7 @@ abstract class InquiryDetailsRequest extends FormRequest
             $type = $stoneTypes->get((int) $product->stone?->stone_type_id);
 
             if (! in_array($product->id, $held, true)) {
-                if ($product->type !== ProductType::Stone || ! $product->is_active || $type === null) {
+                if ($product->type !== ProductType::Stone || ! $shown->contains($product->id) || $type === null) {
                     $validator->errors()->add("{$itemKey}.product_id", 'That stone is no longer available.');
 
                     continue;
@@ -391,22 +440,29 @@ abstract class InquiryDetailsRequest extends FormRequest
     }
 
     /**
-     * The project questions the service (or its application) asks.
+     * The project questions the service (or its application) asks. A choice
+     * the inquiry already picked stays, even one no longer offered.
      *
      * @param  array<int|string, mixed>  $answers
      */
-    private function checkAnswers(Validator $validator, string $key, Service $asker, array $answers): void
+    private function checkAnswers(Validator $validator, string $key, Service $asker, array $answers, ?InquiryProject $saved): void
     {
         $questions = $this->questionsOf($asker, QuestionScope::Project);
         $shape = $questions->firstWhere('slug', DetailField::TABLE_SHAPE);
-        $shapeOption = $shape?->options->firstWhere('id', (int) ($answers[$shape->id]['option_id'] ?? 0));
+        $optionOf = function (DetailField $question) use ($asker, $answers, $saved): ?DetailFieldOption {
+            $id = (int) ($answers[$question->id]['option_id'] ?? 0);
+
+            return $question->options->first(fn (DetailFieldOption $option): bool => $option->id === $id && $option->choice->isOfferedFor($asker->id))
+                ?? $saved?->answers->first(fn (InquiryAnswer $answer): bool => $answer->detail_field_id === $question->id && $answer->option_id === $id)?->option;
+        };
+        $shapeOption = $shape === null ? null : $optionOf($shape);
 
         foreach ($questions as $question) {
             $answer = (array) ($answers[$question->id] ?? []);
             $value = trim((string) ($answer['value'] ?? ''));
             $field = "{$key}.answers.{$question->id}";
             $isChoice = $question->answer_type === AnswerType::Choice;
-            $option = $isChoice ? $question->options->first(fn (DetailFieldOption $option): bool => $option->id === (int) ($answer['option_id'] ?? 0) && $option->choice->isOfferedFor($asker->id)) : null;
+            $option = $isChoice ? $optionOf($question) : null;
             $answered = $isChoice ? filled($answer['option_id'] ?? null) : $value !== '';
 
             if (! $answered) {
@@ -468,7 +524,7 @@ abstract class InquiryDetailsRequest extends FormRequest
 
     /**
      * The finishes or edge profiles a stone row may pick: its type's, and the
-     * "advise me" ones.
+     * "advise me" ones, and what the inquiry already has on that type.
      *
      * @return SupportCollection<int, int>
      */
@@ -480,7 +536,11 @@ abstract class InquiryDetailsRequest extends FormRequest
 
         $own = $relation === 'finishes' ? $type?->finishes : $type?->edgeProfiles;
 
-        return $this->advisory[$relation]->merge($own?->where('is_active', true)->modelKeys() ?? []);
+        $held = $this->saved()->flatMap(fn (InquiryProject $project) => $project->items)
+            ->filter(fn (InquiryItem $item): bool => $item->product->stone?->stone_type_id === $type?->id)
+            ->pluck($relation === 'finishes' ? 'finish_id' : 'edge_profile_id')->filter();
+
+        return $this->advisory[$relation]->merge($own?->where('is_active', true)->modelKeys() ?? [])->merge($held);
     }
 
     /** "20 mm", to compare a thickness however it was typed. */
@@ -543,9 +603,26 @@ abstract class InquiryDetailsRequest extends FormRequest
      */
     private function heldProducts(): array
     {
-        return $this->held ??= array_values($this->inquiry()?->projects()->with('items')->get()
-            ->flatMap(fn (InquiryProject $project) => $project->items->pluck('product_id'))
-            ->unique()->all() ?? []);
+        return array_values($this->saved()->flatMap(fn (InquiryProject $project) => $project->items->map(fn (InquiryItem $item): int => $item->product_id))->unique()->all());
+    }
+
+    /**
+     * The project as it is saved, or null for a new one or when it asks for
+     * another service or application now.
+     *
+     * @param  array<string, mixed>  $project
+     */
+    private function savedProject(array $project): ?InquiryProject
+    {
+        $saved = $this->saved()->get((int) ($project['id'] ?? 0));
+
+        return $saved !== null && $saved->service_id === (int) ($project['service_id'] ?? 0) && (int) $saved->application_id === (int) ($project['application_id'] ?? 0) ? $saved : null;
+    }
+
+    /** @return Collection<int, InquiryProject> The projects of the inquiry being edited, by id. */
+    private function saved(): Collection
+    {
+        return $this->saved ??= $this->inquiry()?->projects()->with(['items.product.stone', 'answers.option.choice'])->get()->keyBy('id') ?? new Collection;
     }
 
     /** @return Collection<int, Service> */

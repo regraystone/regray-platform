@@ -179,6 +179,8 @@ export type StoneDetails = {
 export type FurnitureEdit = {
     name: string;
     furniture_type_id: string;
+    /** Its name, as the type may be off the list by now. */
+    furniture_type: string;
     inquiry_id: string;
     condition: string;
     condition_note: string;

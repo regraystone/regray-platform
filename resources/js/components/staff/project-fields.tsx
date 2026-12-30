@@ -175,6 +175,7 @@ export function ProjectFields({
     errors,
     onChange,
     onRemove,
+    otherFiles,
 }: {
     index: number;
     project: Project;
@@ -182,6 +183,8 @@ export function ProjectFields({
     errors: Record<string, string | undefined>;
     onChange: (changes: Partial<Project>) => void;
     onRemove: (() => void) | null;
+    /** How many new files the other projects have. */
+    otherFiles: number;
 }) {
     const id = (name: string) => `project-${index}-${name}`;
     const error = (name: string) => errors[`projects.${index}.${name}`];
@@ -632,6 +635,7 @@ export function ProjectFields({
                     )}
                     <FilePicker
                         files={project.files}
+                        others={otherFiles}
                         onChange={(files) => onChange({ files })}
                         error={fileError}
                     />

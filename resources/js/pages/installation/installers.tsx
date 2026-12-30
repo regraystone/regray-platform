@@ -1,6 +1,6 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Eye, Pencil, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ViewWindow } from '@/components/admin/view-window';
 import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
 import {
@@ -23,6 +23,7 @@ import {
     thClass,
 } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useFilters } from '@/hooks/use-filters';
 import { useIsAdministrator } from '@/hooks/use-mine';
 import { cn } from '@/lib/utils';
 import { installers as installersPage } from '@/routes/installation';
@@ -54,21 +55,16 @@ const columns: [string, string][] = [
 
 /** The people the Installation Coordinator can assign. They do not sign in. */
 export default function Installers({ filters, installers }: Props) {
-    const [search, setSearch] = useState(filters.q);
     const [opened, setOpened] = useState<{
         window: 'view' | 'edit' | 'active';
         installer: InstallerRow;
     } | null>(null);
     const isAdministrator = useIsAdministrator();
     const [isAdding, setIsAdding] = useState(false);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             installersPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -78,16 +74,7 @@ export default function Installers({ filters, installers }: Props) {
                     ...(next.sort === 'newest' ? { sort: next.sort } : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     const menu = (installer: InstallerRow) => (
         <RowMenu name={installer.name}>

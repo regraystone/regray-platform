@@ -30,11 +30,11 @@ class DatabaseBackup
 
     private const string RUNNING = 'health.backup.running';
 
-    /** Makes a backup. False when it failed, which the System health page says. Two never run at once. */
-    public function run(): bool
+    /** Makes a backup. False when it failed, which the System health page says. Null when another is already running: two never run at once. */
+    public function run(): ?bool
     {
         if (! Cache::add(self::RUNNING, true, self::LIMIT + 60)) {
-            return true;
+            return null;
         }
 
         try {
@@ -114,6 +114,9 @@ class DatabaseBackup
         // Only after a good one, so failing for a month never removes the last copies.
         $oldest = now()->subDays(self::KEEP_DAYS)->getTimestamp();
         $disk->delete(array_filter($this->files(), fn (string $file): bool => $file !== $name && $disk->lastModified($file) < $oldest));
+
+        // What a backup that was stopped halfway left behind.
+        $disk->delete(array_filter($disk->files(self::FOLDER), fn (string $file): bool => str_ends_with($file, '.part') && $disk->lastModified($file) < now()->subDay()->getTimestamp()));
 
         return null;
     }

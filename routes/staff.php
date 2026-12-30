@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Permission;
+use App\Enums\Role;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PrivateFileController;
 use App\Http\Controllers\Staff\CalendarController;
@@ -13,6 +14,7 @@ use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
+use Spatie\Permission\Middleware\RoleMiddleware;
 
 /* What every staff role shares. Each role's own pages are in its own file. */
 Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class])->group(function () {
@@ -22,9 +24,10 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
     Route::post('notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');
     Route::get('notifications/{notification}', [NotificationController::class, 'open'])->name('notifications.open');
 
-    Route::middleware('can:'.Permission::ChatsDirect->value)->prefix('staff')->name('staff.')->group(function () {
+    // Any staff role, and no client. Each page checks its own permission.
+    Route::middleware(RoleMiddleware::using(Role::cases()))->prefix('staff')->name('staff.')->group(function () {
         Route::get('inbox', [InboxController::class, 'index'])->name('inbox');
-        Route::post('inbox/staff', [InboxController::class, 'openStaffChat'])->name('inbox.staff');
+        Route::post('inbox/staff', [InboxController::class, 'openStaffChat'])->middleware('can:'.Permission::ChatsDirect->value)->name('inbox.staff');
         Route::post('inbox/{conversation}/messages', [InboxController::class, 'send'])->middleware('throttle:60,1')->name('inbox.send');
         Route::post('inbox/{conversation}/ask-for-form', [InboxController::class, 'askForForm'])->name('inbox.ask-for-form');
 

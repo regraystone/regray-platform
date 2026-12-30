@@ -126,6 +126,32 @@ test('a payment of another amount is not counted', function () {
     expect($payment->refresh()->confirmed_at)->toBeNull()->and(($this->ledger)()->received)->toBe(0);
 });
 
+test('a message that failed after every try is read again until the payment is recorded', function () {
+    $isDown = true;
+    Http::fake(['*' => function (Request $request) use (&$isDown) {
+        return match (true) {
+            $request->method() === 'POST' && str_ends_with($request->url(), '/checkout_sessions') => Http::response(sessionOf('cs_1')),
+            $isDown => Http::response([], 500),
+            default => Http::response(sessionOf('cs_1', 1_989_120)),
+        };
+    }]);
+    $payment = ($this->start)();
+    $event = PaymongoWebhookEvent::query()->create(['event_id' => 'evt_1', 'type' => 'checkout_session.payment.paid', 'payload' => ['data' => ['attributes' => ['data' => ['id' => 'cs_1']]]]]);
+
+    // Its own tries come first, and a message is never given up for its age.
+    expect(app(OnlinePayments::class)->readMissed())->toBe(0);
+    $this->travel(8)->days();
+    $this->artisan('payments:close')->assertSuccessful();
+    expect($event->refresh()->processed_at)->toBeNull();
+
+    $isDown = false;
+    $this->artisan('payments:close')->assertSuccessful();
+    expect($event->refresh()->processed_at)->not->toBeNull()
+        ->and($payment->refresh()->confirmed_at)->not->toBeNull()
+        ->and(($this->ledger)()->received)->toBe(1_989_120)
+        ->and(app(OnlinePayments::class)->readMissed())->toBe(0);
+});
+
 test('an expired page leaves the request open', function () {
     Http::fake([
         '*/checkout_sessions' => Http::response(sessionOf('cs_1')),

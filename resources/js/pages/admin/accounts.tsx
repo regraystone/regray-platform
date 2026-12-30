@@ -1,7 +1,15 @@
 import type { Page } from '@inertiajs/core';
 import { Head, router, useForm } from '@inertiajs/react';
 import { unlessBlocked } from '@/hooks/use-flash-toast';
-import { Ban, Copy, KeyRound, Pencil, Plus, RotateCcw } from 'lucide-react';
+import {
+    Ban,
+    Copy,
+    KeyRound,
+    Pencil,
+    Plus,
+    RotateCcw,
+    ShieldOff,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
     CatalogTable,
@@ -42,9 +50,10 @@ import {
     password,
     reactivate,
     store,
+    twoFactor,
     update,
 } from '@/routes/admin/accounts';
-import { leads } from '@/routes/marketing';
+import { leads, visits } from '@/routes/marketing';
 import { inquiries } from '@/routes/owner';
 import type {
     AccountRow,
@@ -70,7 +79,13 @@ type NewPassword = { name: string; email: string; password: string };
 type Opened =
     | { window: 'add' }
     | {
-          window: 'view' | 'edit' | 'password' | 'deactivate' | 'reactivate';
+          window:
+              | 'view'
+              | 'edit'
+              | 'password'
+              | 'two-factor'
+              | 'deactivate'
+              | 'reactivate';
           account: AccountRow;
       };
 
@@ -153,6 +168,22 @@ export default function Accounts({
                                     />
                                     Reset password
                                 </DropdownMenuItem>
+                                {row.two_factor && (
+                                    <DropdownMenuItem
+                                        onSelect={() =>
+                                            open({
+                                                window: 'two-factor',
+                                                account: row,
+                                            })
+                                        }
+                                    >
+                                        <ShieldOff
+                                            aria-hidden={true}
+                                            className="size-4"
+                                        />
+                                        Turn off two-factor
+                                    </DropdownMenuItem>
+                                )}
                                 <DropdownMenuItem
                                     className={dangerItem}
                                     onSelect={() =>
@@ -368,6 +399,9 @@ export default function Accounts({
                     onClose={done}
                 />
             )}
+            {account && opened?.window === 'two-factor' && (
+                <TurnOffTwoFactor account={account} onClose={done} />
+            )}
             {account && opened?.window === 'deactivate' && (
                 <Deactivate account={account} onClose={done} />
             )}
@@ -408,6 +442,7 @@ function GivePassword({
     onClose: () => void;
 }) {
     const [copied, copy] = useClipboard();
+    const [failed, setFailed] = useState(false);
     const first = firstName(given.name);
 
     return (
@@ -424,7 +459,11 @@ function GivePassword({
                 ],
             ]}
             action={
-                <StaffButton onClick={() => copy(given.password)}>
+                <StaffButton
+                    onClick={async () =>
+                        setFailed(!(await copy(given.password)))
+                    }
+                >
                     <Copy aria-hidden={true} className="size-4" />
                     <span aria-live="polite">
                         {copied ? 'Copied' : 'Copy password'}
@@ -433,6 +472,11 @@ function GivePassword({
             }
             onClose={onClose}
         >
+            {failed && (
+                <p role="alert" className="text-[13px] text-rose-700">
+                    Could not copy. Select the password and copy it yourself.
+                </p>
+            )}
             <p className="text-[13px] text-quiet">
                 Give it to {first} yourself. {first} chooses a new one at the
                 first sign-in. If it gets lost, reset the password again.
@@ -451,10 +495,37 @@ function OpenWork({
     then: string;
     onClose: () => void;
 }) {
-    const isInquiries = account.open.inquiries > 0;
-    const count = isInquiries ? account.open.inquiries : account.open.leads;
-    const one = isInquiries ? 'inquiry' : 'lead';
-    const many = isInquiries ? 'inquiries' : 'leads';
+    const {
+        count,
+        one,
+        many,
+        page,
+        href,
+        where = '',
+    } = account.open.inquiries > 0
+        ? {
+              count: account.open.inquiries,
+              one: 'open inquiry',
+              many: 'open inquiries',
+              page: 'Inquiries',
+              href: inquiries(),
+          }
+        : account.open.leads > 0
+          ? {
+                count: account.open.leads,
+                one: 'lead',
+                many: 'leads',
+                page: 'Leads',
+                href: leads({ query: { q: account.name } }),
+                where: ' Look under Qualified and Lost too.',
+            }
+          : {
+                count: account.open.visits,
+                one: 'showroom visit',
+                many: 'showroom visits',
+                page: 'Showroom visits',
+                href: visits(),
+            };
     const colleague =
         account.role === 'sales'
             ? 'sales person'
@@ -465,18 +536,18 @@ function OpenWork({
     return (
         <ConfirmDialog
             open
-            title={`${firstName(account.name)} still has ${count} open ${count === 1 ? one : many}`}
-            description={`Give ${count === 1 ? 'it' : 'them'} to another ${colleague} first. Then you can ${then}.`}
-            confirm={isInquiries ? 'Go to Inquiries' : 'Go to Leads'}
+            title={`${firstName(account.name)} still has ${count} ${count === 1 ? one : many}`}
+            description={`Give ${count === 1 ? 'it' : 'them'} to another ${colleague} first.${where} Then you can ${then}.`}
+            confirm={`Go to ${page}`}
             tone="solid"
             onClose={onClose}
-            onConfirm={() => router.visit(isInquiries ? inquiries() : leads())}
+            onConfirm={() => router.visit(href)}
         />
     );
 }
 
 const hasOpenWork = (account: AccountRow) =>
-    account.open.inquiries + account.open.leads > 0;
+    account.open.inquiries + account.open.leads + account.open.visits > 0;
 
 /** Adds an account, or changes one. A new role is asked about first. */
 function AccountForm({
@@ -672,6 +743,48 @@ function ResetPassword({
                     `${first} is signed out everywhere, and the old password stops working.`,
                     `You see the new password once, to give to ${first}.`,
                     `${first} chooses a new password at the next sign-in.`,
+                ]}
+            />
+        </FormDialog>
+    );
+}
+
+/** For someone who can no longer get a code. */
+function TurnOffTwoFactor({
+    account,
+    onClose,
+}: {
+    account: AccountRow;
+    onClose: () => void;
+}) {
+    const form = useForm({});
+    const first = firstName(account.name);
+
+    return (
+        <FormDialog
+            onOpenChange={onClose}
+            title={`Turn off two-factor for ${first}?`}
+            description={account.email}
+            back="Cancel"
+            confirm="Turn off two-factor"
+            danger
+            processing={form.processing}
+            onSubmit={() =>
+                form.submit(twoFactor(account.id), {
+                    preserveScroll: true,
+                    onSuccess: unlessBlocked(onClose),
+                })
+            }
+        >
+            <p className="text-sm">
+                Do this only when {first} lost the phone and the recovery codes.
+                Make sure it is really {first} who asks.
+            </p>
+            <WhatHappens
+                items={[
+                    `${first} is signed out everywhere.`,
+                    `${first} signs in with only the password, with no code.`,
+                    `If the role needs two-factor, ${first} sets it up again first.`,
                 ]}
             />
         </FormDialog>

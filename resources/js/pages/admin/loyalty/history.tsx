@@ -1,5 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { TextAreaField } from '@/components/admin/catalog/fields';
 import {
     CatalogTable,
     FilterSelect,
@@ -8,21 +10,35 @@ import {
 import { count, loyaltyCrumbs, signed } from '@/components/admin/loyalty';
 import type { PointsEntry } from '@/components/admin/loyalty';
 import { ListFoot } from '@/components/admin/data-list';
-import { useListFilters } from '@/components/admin/ui';
-import { NoMenu, ViewButton } from '@/components/staff/row-actions';
-import { ViewWindow } from '@/components/admin/view-window';
+import { firstName, useListFilters } from '@/components/admin/ui';
 import {
-    Badge,
-    Field,
-    inputClass,
-    PageHead,
-    staffButton,
-} from '@/components/staff/ui';
+    DatesDialog,
+    daysAgo,
+    rangeText,
+} from '@/components/staff/dates-dialog';
+import {
+    dangerItem,
+    NoMenu,
+    RowMenu,
+    ViewButton,
+} from '@/components/staff/row-actions';
+import { FormDialog, WhatHappens } from '@/components/staff/supply-window';
+import { ViewWindow } from '@/components/admin/view-window';
+import { Badge, PageHead, staffButton } from '@/components/staff/ui';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { history } from '@/routes/admin/loyalty';
+import { remove } from '@/routes/admin/loyalty/points';
 import { show } from '@/routes/owner/inquiries';
 import type { Option, Paging as PagingData } from '@/types/catalog';
 
-type Entry = PointsEntry & { client: string; after: number };
+type Entry = PointsEntry & {
+    client: string;
+    client_id: number;
+    after: number;
+    /** Opening points that nothing followed yet. */
+    can_remove: boolean;
+};
 
 /** "Points earned by Miguel Tan". */
 const words: Record<string, string> = {
@@ -53,13 +69,16 @@ export default function PointsHistory({
 }: Props) {
     const { search, find, apply } = useListFilters(history().url, filters);
     const [viewed, setViewed] = useState<Entry | null>(null);
+    const [removing, setRemoving] = useState<Entry | null>(null);
+    const [picksDates, setPicksDates] = useState(false);
 
     return (
         <>
             <Head title="Points history" />
             <PageHead title="Points history">
-                Every change to a client’s points. The system writes it, and
-                nobody can edit it.
+                Every change to a client’s points. Nobody can edit it. Only
+                wrong opening points can be removed, before the client’s points
+                change.
             </PageHead>
 
             <div className="flex flex-col gap-4 max-lg:mt-5 lg:-mt-2">
@@ -86,41 +105,23 @@ export default function PointsHistory({
                             { value: 'today', label: 'Today' },
                             { value: 'week', label: 'Last 7 days' },
                             { value: 'month', label: 'Last 30 days' },
-                            { value: 'dates', label: 'Choose dates' },
+                            ...(filters.when === 'dates'
+                                ? [
+                                      {
+                                          value: 'dates',
+                                          label: rangeText(filters),
+                                      },
+                                  ]
+                                : []),
+                            { value: 'pick', label: 'Choose dates' },
                         ]}
                         onChange={(when) =>
-                            apply({ when, from: null, to: null })
+                            when === 'pick'
+                                ? setPicksDates(true)
+                                : apply({ when, from: null, to: null })
                         }
                     />
                 </ListToolbar>
-                {filters.when === 'dates' && (
-                    <div className="grid grid-cols-2 gap-3 sm:ml-auto sm:w-96">
-                        <Field id="history-from" label="From">
-                            <input
-                                id="history-from"
-                                type="date"
-                                max={filters.to ?? undefined}
-                                value={filters.from ?? ''}
-                                onChange={(event) =>
-                                    apply({ from: event.target.value || null })
-                                }
-                                className={inputClass}
-                            />
-                        </Field>
-                        <Field id="history-to" label="To">
-                            <input
-                                id="history-to"
-                                type="date"
-                                min={filters.from ?? undefined}
-                                value={filters.to ?? ''}
-                                onChange={(event) =>
-                                    apply({ to: event.target.value || null })
-                                }
-                                className={inputClass}
-                            />
-                        </Field>
-                    </div>
-                )}
 
                 <CatalogTable
                     label="Points history"
@@ -173,7 +174,23 @@ export default function PointsHistory({
                                         name={`${entry.type.label} points of ${entry.client}`}
                                         onClick={() => setViewed(entry)}
                                     />
-                                    <NoMenu />
+                                    {entry.can_remove ? (
+                                        <RowMenu
+                                            name={`the opening points of ${entry.client}`}
+                                        >
+                                            <DropdownMenuItem
+                                                className={dangerItem}
+                                                onSelect={() =>
+                                                    setRemoving(entry)
+                                                }
+                                            >
+                                                <Trash2 aria-hidden={true} />
+                                                Remove opening points
+                                            </DropdownMenuItem>
+                                        </RowMenu>
+                                    ) : (
+                                        <NoMenu />
+                                    )}
                                 </div>
                             </td>
                         </tr>
@@ -216,8 +233,74 @@ export default function PointsHistory({
                     ]}
                 />
             )}
+            {picksDates && (
+                <DatesDialog
+                    from={filters.from ?? daysAgo(29)}
+                    to={filters.to ?? daysAgo(0)}
+                    today={daysAgo(0)}
+                    confirm="Show changes"
+                    onClose={() => setPicksDates(false)}
+                    onConfirm={(from, to) => {
+                        setPicksDates(false);
+                        apply({ when: 'dates', from, to });
+                    }}
+                />
+            )}
+            {removing && (
+                <RemoveOpening
+                    entry={removing}
+                    onClose={() => setRemoving(null)}
+                />
+            )}
         </>
     );
 }
 
 PointsHistory.layout = loyaltyCrumbs('Points history', history().url);
+
+/** Takes back opening points that were entered wrong. */
+function RemoveOpening({
+    entry,
+    onClose,
+}: {
+    entry: Entry;
+    onClose: () => void;
+}) {
+    const form = useForm({ reason: '' });
+
+    return (
+        <FormDialog
+            className="sm:max-w-[432px]"
+            title={`Remove the opening points of ${entry.client}?`}
+            back="Cancel"
+            confirm="Remove points"
+            danger
+            processing={form.processing}
+            onOpenChange={onClose}
+            onSubmit={() =>
+                form.submit(remove(entry.client_id), {
+                    preserveScroll: true,
+                    onSuccess: unlessBlocked(onClose),
+                })
+            }
+        >
+            <WhatHappens
+                items={[
+                    `${firstName(entry.client)} loses these ${count(entry.points)} points.`,
+                    'The entry leaves the points history. The audit log keeps it.',
+                    'You can enter the right number on the Client points page.',
+                ]}
+            />
+            <TextAreaField
+                id="remove-reason"
+                label="Reason (required)"
+                required
+                max={500}
+                value={form.data.reason}
+                onChange={(reason) => form.setData('reason', reason)}
+                error={form.errors.reason}
+                hint="Kept in the audit log."
+            />
+        </FormDialog>
+    );
+}

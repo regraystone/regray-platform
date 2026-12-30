@@ -33,7 +33,7 @@ class AccountPresenter
     }
 
     /**
-     * @param  array{inquiries: array<int, int>, leads: array<int, int>}  $work  What StaffAccounts::openWork() counts.
+     * @param  array{inquiries: array<int, int>, leads: array<int, int>, visits: array<int, int>}  $work  What StaffAccounts::openWork() counts.
      * @return array<string, mixed>
      */
     public static function row(User $user, array $work): array
@@ -53,7 +53,7 @@ class AccountPresenter
             'signed_in' => $lastSignIn === null ? null : LocalTime::shortDay($lastSignIn),
             'deactivated' => $user->profile?->deactivated_at !== null,
             'is_me' => $user->is(request()->user()),
-            'open' => ['inquiries' => $work['inquiries'][$user->id] ?? 0, 'leads' => $work['leads'][$user->id] ?? 0],
+            'open' => ['inquiries' => $work['inquiries'][$user->id] ?? 0, 'leads' => $work['leads'][$user->id] ?? 0, 'visits' => $work['visits'][$user->id] ?? 0],
         ];
     }
 

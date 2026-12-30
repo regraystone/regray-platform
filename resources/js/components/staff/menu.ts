@@ -62,6 +62,8 @@ export type MenuItem = {
     pages: string[];
     /** Its number in the counts the server shares. */
     count?: string;
+    /** The permission its page needs, when the role alone does not open it. */
+    can?: string;
     /** The pages of a group. */
     items?: Omit<MenuItem, 'icon'>[];
 };
@@ -79,6 +81,7 @@ const calendarItem: MenuItem = {
     href: calendar(),
     icon: CalendarDays,
     pages: ['staff/calendar'],
+    can: 'calendar.view',
 };
 
 /** Last in every menu, as in Regray. Everything under the Profile hub belongs to it. */
@@ -162,7 +165,50 @@ const reportsItem: MenuItem = {
     href: owner.reports(),
     icon: ChartColumn,
     pages: ['owner/reports'],
+    can: 'reports.view',
 };
+
+const auditItem: MenuItem = {
+    title: 'Audit log',
+    href: owner.auditLog(),
+    icon: ScrollText,
+    pages: ['owner/audit-log'],
+    can: 'audit.view',
+};
+
+const recordApprovalItem: MenuItem = {
+    title: 'Record approval',
+    href: records.approvals(),
+    icon: Signature,
+    pages: ['records/approvals'],
+    count: 'answers',
+    can: 'approvals.record',
+};
+
+const installersItem: MenuItem = {
+    title: 'Installers',
+    href: installation.installers(),
+    icon: Users,
+    pages: ['installation/installers', 'installation/installer'],
+    can: 'installers.manage',
+};
+
+const inventoryItem: MenuItem = {
+    title: 'Inventory',
+    href: supply.inventory(),
+    icon: PackageOpen,
+    pages: ['supply/inventory'],
+    can: 'inventory.manage',
+};
+
+/** Pages that open with one permission, for any role the Administrator gives it to. */
+const grantedItems = [
+    recordApprovalItem,
+    installersItem,
+    inventoryItem,
+    reportsItem,
+    auditItem,
+];
 
 const accountingMenu: MenuItem[] = [
     {
@@ -199,13 +245,7 @@ const recordsMenu: MenuItem[] = [
         pages: ['records/check'],
         count: 'checks',
     },
-    {
-        title: 'Record approval',
-        href: records.approvals(),
-        icon: Signature,
-        pages: ['records/approvals'],
-        count: 'answers',
-    },
+    recordApprovalItem,
     {
         title: 'Inquiries',
         href: records.inquiries(),
@@ -244,12 +284,7 @@ const installationMenu: MenuItem[] = [
         pages: ['installation/assignments'],
         count: 'assignments',
     },
-    {
-        title: 'Installers',
-        href: installation.installers(),
-        icon: Users,
-        pages: ['installation/installers', 'installation/installer'],
-    },
+    installersItem,
     {
         title: 'Inquiries',
         href: installation.inquiries(),
@@ -269,12 +304,7 @@ const supplyMenu: MenuItem[] = [
         pages: ['supply/release'],
         count: 'release',
     },
-    {
-        title: 'Inventory',
-        href: supply.inventory(),
-        icon: PackageOpen,
-        pages: ['supply/inventory'],
-    },
+    inventoryItem,
     {
         title: 'Inquiries',
         href: supply.inquiries(),
@@ -311,6 +341,7 @@ const clientMenu: MenuItem[] = [
         ...calendarItem,
         href: client.calendar(),
         pages: ['client/calendar'],
+        can: undefined,
     },
 ];
 
@@ -351,12 +382,7 @@ const ownerMenu: MenuItem[] = [
         pages: ['owner/inquiries', 'owner/inquiry'],
     },
     reportsItem,
-    {
-        title: 'Audit log',
-        href: owner.auditLog(),
-        icon: ScrollText,
-        pages: ['owner/audit-log'],
-    },
+    auditItem,
     calendarItem,
     inboxItem,
     profileItem,
@@ -605,13 +631,26 @@ const adminMenu: MenuItem[] = [
     profileItem,
 ];
 
-/** The menu of a person. The owner's backup also gets the approvals, while they are one. */
+/** The menu of a person: what their permissions open. The owner's backup also gets the approvals, while they are one. */
 export function menuFor(staff: StaffShared | null): MenuItem[] {
-    const menu = menuOf(staff?.role);
+    const own = menuOf(staff?.role);
 
-    return staff?.approves &&
-        menu !== adminMenu &&
-        !menu.includes(approvalsItem)
+    // The Administrator has every permission, and these pages in groups.
+    if (own === adminMenu) {
+        return own;
+    }
+
+    const opens = (item: MenuItem) =>
+        !item.can || !!staff?.can?.includes(item.can);
+    const menu = own.filter(opens);
+    // Above Profile, which is last.
+    menu.splice(
+        -1,
+        0,
+        ...grantedItems.filter((item) => opens(item) && !own.includes(item)),
+    );
+
+    return staff?.approves && !menu.includes(approvalsItem)
         ? [approvalsItem, ...menu]
         : menu;
 }

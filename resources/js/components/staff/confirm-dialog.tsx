@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, SyntheticEvent } from 'react';
 import {
     dialogClass,
     dialogTitleClass,
@@ -77,7 +77,9 @@ export function useLeaveCheck(open: boolean, onLeave: () => void) {
     }, [open]);
 
     return {
-        onChange: () => {
+        onChange: (event: SyntheticEvent) => {
+            // React also passes it to the window that opened this one, where nothing was typed.
+            event.stopPropagation();
             changed.current = true;
         },
         /** What was typed is saved, and the window stays open. */

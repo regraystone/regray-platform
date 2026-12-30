@@ -79,6 +79,11 @@ class ApplicationList extends CatalogListDefinition
         $item->name = (string) self::text($data, 'name');
     }
 
+    protected function offText(Model $item): string
+    {
+        return 'It leaves the stone pages and cannot be picked for a stone type any more.';
+    }
+
     public function usage(Model $item): ?string
     {
         return self::uses((int) $item->getAttribute('stone_types_count'), 'stone type');

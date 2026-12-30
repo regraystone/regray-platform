@@ -29,6 +29,11 @@ class RoleController extends Controller
                 'label' => $role->label(),
                 'people' => $people->get($role->value)?->pluck('name')->all() ?? [],
                 'editable' => $role !== Role::Administrator,
+                // Why each one that cannot be moved for this role is fixed.
+                'fixed' => array_filter(array_combine(
+                    array_column(Permission::cases(), 'value'),
+                    array_map(fn (Permission $permission): ?string => $permission->fixedBecause($role), Permission::cases()),
+                )),
                 'permissions' => $role === Role::Administrator
                     ? array_column(Permission::cases(), 'value')
                     : $given->get($role->value)?->permissions->pluck('name')->all() ?? [],
@@ -38,7 +43,6 @@ class RoleController extends Controller
                 'permissions' => array_values(array_map(fn (Permission $permission): array => [
                     'value' => $permission->value,
                     'label' => $permission->label(),
-                    'fixed' => $permission->fixedBecause(),
                 ], array_filter(Permission::cases(), fn (Permission $permission): bool => $permission->group() === $group))),
             ], Permission::GROUPS),
         ]);

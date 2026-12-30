@@ -45,7 +45,12 @@ type LegalPage = {
     versions: { version: number; published: string }[];
 };
 
-type Wording = { body: string; changes: string };
+type Wording = {
+    body: string;
+    changes: string;
+    /** Sent back when saving, so nobody writes over a change they have not seen. */
+    seen: string;
+};
 
 type Opened =
     | { window: 'view' | 'history'; page: LegalPage }
