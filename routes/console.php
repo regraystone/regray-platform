@@ -47,8 +47,10 @@ Artisan::command('schedules:remind', function (ScheduleReminder $reminder) {
 })->purpose('Remind clients of schedules they have not answered, and everyone of the dates coming tomorrow');
 
 Artisan::command('payments:close', function (OnlinePayments $online, RefundService $refunds) {
+    // First, so a page that was paid is not closed.
+    $this->info("{$online->readMissed()} missed messages read again.");
     $this->info("{$online->closeOld()} old payment pages checked, {$refunds->checkSending()} refunds followed up.");
-})->purpose('Close the payment pages whose time passed, and follow up the refunds PayMongo is sending');
+})->purpose('Read the PayMongo messages that failed again, close the payment pages whose time passed, and follow up the refunds PayMongo is sending');
 
 Artisan::command('paymongo:webhook {url? : The address PayMongo sends to. The site itself when left out.}', function (PaymongoClient $paymongo) {
     $given = $this->argument('url');
@@ -69,13 +71,15 @@ Artisan::command('paymongo:webhook {url? : The address PayMongo sends to. The si
 })->purpose('Tell PayMongo where to send its payment messages');
 
 Artisan::command('backup:database', function (DatabaseBackup $backup) {
-    if (! $backup->run()) {
+    $isDone = $backup->run();
+
+    if ($isDone === false) {
         $this->error((string) $backup->problem());
 
         return 1;
     }
 
-    $this->info('Backed up.');
+    $this->info($isDone === null ? 'A backup is already running.' : 'Backed up.');
 
     return 0;
 })->purpose('Copy the database to the private disk, and delete the copies older than 30 days');

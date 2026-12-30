@@ -1,6 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { ArrowLeftRight, MessageCircleMore, Stamp } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { ChangeTeam } from '@/components/admin/reassign';
 import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
@@ -12,6 +11,7 @@ import { Paging } from '@/components/staff/paging';
 import { NoMenu, RowMenu } from '@/components/staff/row-actions';
 import { PageHead } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useFilters } from '@/hooks/use-filters';
 import { useWindows } from '@/hooks/use-windows';
 import { inquiries as inquiriesPage } from '@/routes/owner';
 import { show } from '@/routes/owner/inquiries';
@@ -43,18 +43,13 @@ export default function Inquiries({
     inquiries,
     people,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
     const windows = useWindows<OwnerInquiryRow>();
     const changing = windows.opened;
     const change = people ? windows.open : undefined;
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             inquiriesPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -64,16 +59,7 @@ export default function Inquiries({
                         : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     return (
         <>

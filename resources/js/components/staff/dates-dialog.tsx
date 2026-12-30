@@ -2,6 +2,37 @@ import { useState } from 'react';
 import { FormDialog } from '@/components/staff/supply-window';
 import { Field, inputClass } from '@/components/staff/ui';
 
+/** The day some days ago, as the address writes it, in Manila like the server. */
+export const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv-SE', {
+        timeZone: 'Asia/Manila',
+    });
+
+const dayText = (day: string, withYear = true) =>
+    new Date(`${day}T00:00`).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: withYear ? 'numeric' : undefined,
+    });
+
+/** "Dec 1 to Dec 15, 2026", also with only one of the two. */
+export const rangeText = ({
+    from,
+    to,
+}: {
+    from: string | null;
+    to: string | null;
+}) =>
+    from === to && from
+        ? dayText(from)
+        : from && to
+          ? `${dayText(from, from.slice(0, 4) !== to.slice(0, 4))} to ${dayText(to)}`
+          : from
+            ? `Since ${dayText(from)}`
+            : to
+              ? `Until ${dayText(to)}`
+              : 'Any day';
+
 /** Asks for the first and last day of what a page shows. Render it only while it is open. */
 export function DatesDialog({
     from,

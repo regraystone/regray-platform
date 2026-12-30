@@ -131,7 +131,9 @@ class SystemHealth
                 'last' => $last === null ? null : self::when($last['at']),
                 'badge' => match (true) {
                     $last === null => ['label' => 'Not run yet', 'tone' => 'slate'],
-                    $last['at'] < $due, collect($runs)->contains('ok', false) => self::STATES['down'],
+                    // One that is still at work is not late.
+                    $last['at'] < $due && ! (in_array('backup:database', $commands, true) && $this->backup->isRunning()),
+                    collect($runs)->contains('ok', false) => self::STATES['down'],
                     default => self::STATES['working'],
                 },
             ];

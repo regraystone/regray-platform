@@ -6,9 +6,10 @@ use App\Http\Controllers\Operations\JobOrderController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, 'can:'.Permission::JobOrdersCreate->value])
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class, 'can:'.Permission::JobOrdersCreate->value])
     ->prefix('operations')->name('operations.')->group(function () {
         Route::get('job-orders', [JobOrderController::class, 'index'])->name('job-orders');
         Route::get('job-orders/{inquiry}', [JobOrderController::class, 'show'])->name('job-orders.show');

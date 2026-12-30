@@ -18,6 +18,7 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::middleware('can:'.Permission::LoyaltyManage->value)->group(function () {
             Route::get('points', [PointController::class, 'index'])->name('points');
             Route::post('points/{client}/opening', [PointController::class, 'open'])->name('points.open');
+            Route::delete('points/{client}/opening', [PointController::class, 'removeOpening'])->name('points.remove');
             Route::get('history', [HistoryController::class, 'index'])->name('history');
             Route::get('tiers', [TierController::class, 'index'])->name('tiers');
             Route::post('tiers', [TierController::class, 'store'])->name('tiers.store');

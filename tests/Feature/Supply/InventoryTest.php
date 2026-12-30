@@ -172,8 +172,8 @@ test('a new stone is on the website right away, and more of it can be added', fu
     $this->post(route('supply.inventory.stones.store'), ($this->form)(['product_id' => $aurora->id]))->assertSessionHasNoErrors();
     expect(StockItem::query()->where('product_id', $aurora->id)->count())->toBe(2);
 
-    // One the owner took off the website is not offered.
-    $aurora->update(['is_active' => false]);
+    // An archived one is not offered.
+    $aurora->update(['archived_at' => now()]);
     $this->post(route('supply.inventory.stones.store'), ($this->form)(['product_id' => $aurora->id]))->assertSessionHasErrors('product_id');
 });
 
@@ -548,4 +548,28 @@ test('Supply Operations hears once that a paid order needs a stone ordered', fun
     acceptedFor($this->inquiry->refresh(), $this->paolo, $line('2'));
     paidBy($this->inquiry, User::role(Role::Accounting->value)->first());
     expect($item->preorders()->sole()->quantity)->toBe('2.00')->and($told())->toHaveCount(1);
+});
+
+test('a slab can be added to a hidden stone, which stays hidden, and an archived one says who can restore it', function () {
+    $this->calacatta->update(['is_active' => false]);
+    $this->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page->where('choices.stones.0.label', 'Calacatta (Hidden)'));
+    $this->post(route('supply.inventory.stones.store'), ($this->form)())->assertSessionHasNoErrors();
+    expect(StockItem::query()->sole()->label)->toBe('Calacatta I')->and($this->calacatta->refresh()->is_active)->toBeFalse();
+
+    $this->calacatta->update(['archived_at' => now()]);
+    $this->post(route('supply.inventory.stones.store'), ($this->form)())->assertSessionHasErrors('product_id');
+    $this->post(route('supply.inventory.stones.store'), ($this->newStone)(['name' => 'calacatta']))
+        ->assertSessionHasErrors(['name' => 'Calacatta is archived. The Administrator can restore it, then you can add to it.']);
+});
+
+test('a returned piece keeps its furniture type when that is switched off', function () {
+    $this->post(route('supply.inventory.furniture.store'), ($this->table)())->assertSessionHasNoErrors();
+    $this->furnitureType->update(['is_active' => false]);
+    $item = StockItem::query()->sole();
+
+    $this->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
+        ->where('choices.furniture_types', [])
+        ->where('rows.0.edit.furniture_type', 'Side Tables'));
+    $this->post(route('supply.inventory.furniture.update', $item), ($this->table)(['name' => 'Duo Table', 'photos' => [], 'main' => null, 'keep' => $item->photos()->pluck('id')->all()]))
+        ->assertSessionHasNoErrors();
 });

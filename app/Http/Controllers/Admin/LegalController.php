@@ -56,20 +56,33 @@ class LegalController extends Controller
         ]);
     }
 
-    /** @return array{body: string, changes: string} One published version, or what editing starts from. */
+    /** @return array{body: string, changes: string, seen: string} One published version, or what editing starts from. */
     private function wordingOf(Request $request): array
     {
         $type = $this->type($request->string('type')->toString());
         $version = $request->integer('version');
         $document = $version > 0
             ? LegalDocument::query()->where('type', $type)->where('version', $version)->whereNotNull('published_at')->firstOrFail()
-            : LegalDocument::query()->where('type', $type)->whereNull('published_at')->first() ?? LegalDocument::current($type);
+            : self::latest($type);
 
         return [
             'body' => $document->body ?? '',
             // What changed in the published version is not what changes next.
             'changes' => $version > 0 || $document?->published_at === null ? (string) $document?->changes : '',
+            'seen' => self::mark($document),
         ];
+    }
+
+    /** What editing starts from: the draft, or the version in force. */
+    private static function latest(LegalDocumentType $type): ?LegalDocument
+    {
+        return LegalDocument::query()->where('type', $type)->whereNull('published_at')->first() ?? LegalDocument::current($type);
+    }
+
+    /** Another one means that someone saved or published since. */
+    private static function mark(?LegalDocument $document): string
+    {
+        return sha1((string) $document?->toJson());
     }
 
     private static function day(?CarbonInterface $time): string
@@ -84,7 +97,7 @@ class LegalController extends Controller
         $data = $this->wording($request);
 
         DB::transaction(function () use ($request, $type, $data, $audit): void {
-            $draft = $this->draftOf($type, $data['body'], $data['changes']);
+            $draft = $this->draftOf($type, $data);
             $audit->record($request->user(), 'legal.drafted', $draft, ['version' => [null, "{$type->title()}, version {$draft->version}"]], $data['changes']);
         });
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Draft saved. The website still shows the published version.']);
@@ -101,7 +114,7 @@ class LegalController extends Controller
         ], ['reviewed' => 'Tick both lines once the lawyer and the Data Protection Officer have reviewed the wording.', 'reviewed.*' => 'Tick both lines once the lawyer and the Data Protection Officer have reviewed the wording.']);
 
         $published = DB::transaction(function () use ($request, $type, $data, $audit): LegalDocument {
-            $document = $this->draftOf($type, $data['body'], $data['changes']);
+            $document = $this->draftOf($type, $data);
 
             // A second press or another tab would make clients agree again to the same words.
             if (LegalDocument::current($type)?->body === $document->body) {
@@ -121,28 +134,35 @@ class LegalController extends Controller
         return back(303);
     }
 
-    private function draftOf(LegalDocumentType $type, string $body, string $changes): LegalDocument
+    /** @param  array{body: string, changes: string, seen: string}  $data */
+    private function draftOf(LegalDocumentType $type, array $data): LegalDocument
     {
-        $draft = LegalDocument::query()->where('type', $type)->whereNull('published_at')->lockForUpdate()->first();
+        // The lock comes first, so what is read after it is what the other one saved.
+        $last = (int) LegalDocument::query()->where('type', $type)->lockForUpdate()->pluck('version')->max();
+        $latest = self::latest($type);
 
-        if ($draft !== null) {
-            $draft->update(['body' => $body, 'changes' => $changes]);
+        if ($data['seen'] !== self::mark($latest)) {
+            throw new ActionBlocked('Someone else changed this page after you opened it. Copy your wording, then open the page again to see theirs.');
+        }
 
-            return $draft;
+        if ($latest !== null && $latest->published_at === null) {
+            $latest->update(['body' => $data['body'], 'changes' => $data['changes']]);
+
+            return $latest;
         }
 
         return LegalDocument::create([
             'type' => $type,
-            'version' => ((int) LegalDocument::query()->where('type', $type)->lockForUpdate()->pluck('version')->max()) + 1,
-            'body' => $body,
-            'changes' => $changes,
+            'version' => $last + 1,
+            'body' => $data['body'],
+            'changes' => $data['changes'],
         ]);
     }
 
     /**
      * @param  array<string, mixed>  $more
      * @param  array<string, string>  $messages
-     * @return array{body: string, changes: string}
+     * @return array{body: string, changes: string, seen: string}
      */
     private function wording(Request $request, array $more = [], array $messages = []): array
     {
@@ -156,7 +176,7 @@ class LegalController extends Controller
             ...$messages,
         ]);
 
-        return ['body' => str_replace("\r\n", "\n", $data['body']), 'changes' => trim($data['changes'])];
+        return ['body' => str_replace("\r\n", "\n", $data['body']), 'changes' => trim($data['changes']), 'seen' => $request->string('seen')->toString()];
     }
 
     private function type(string $type): LegalDocumentType

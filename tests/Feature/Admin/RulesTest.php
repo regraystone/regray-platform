@@ -105,7 +105,7 @@ test('the file limits are saved and logged, new uploads and the pages follow the
         ->and(StockPhotos::rules()['photos.*'])->toContain('max:10240');
     $this->get(route('admin.limits'))->assertInertia(fn (Assert $page) => $page->component('admin/limits')
         ->where('limits', ['per_project' => 12, 'largest_mb' => 15, 'message_mb' => 60])
-        ->where('uploads', ['files' => 12, 'file_mb' => 15, 'total_mb' => 60])
+        ->where('uploads', ['files' => 12, 'at_once' => (int) ini_get('max_file_uploads'), 'file_mb' => 15, 'total_mb' => 60])
         ->has('changes', 3)->where('changes.0.by', 'Andrea Villanueva'));
 
     $this->put(route('admin.limits.update'), ['per_project' => 12, 'largest_mb' => 15, 'message_mb' => 60]);
@@ -123,7 +123,19 @@ test('new legal wording is a draft until it is published as a new version, and c
     $first = LegalDocument::create(['type' => LegalDocumentType::Terms, 'version' => 1, 'body' => '# Terms', 'changes' => 'First', 'published_at' => now()->subDay()]);
     $this->admin->termsAcceptances()->create(['legal_document_id' => $first->id, 'source' => 'registration', 'accepted_at' => now()]);
 
-    $this->actingAs($this->admin)->post(route('admin.legal.draft', 'terms'), ['body' => '# Terms, new', 'changes' => 'Payment terms come from the quotation'])->assertRedirect();
+    $seen = function (): string {
+        $wording = null;
+        $this->actingAs($this->admin)->get(route('admin.legal', ['type' => 'terms']))->assertInertia(function (Assert $page) use (&$wording): void {
+            $page->reloadOnly('wording', function (Assert $part) use (&$wording): void {
+                $wording = $part->toArray()['props']['wording'];
+            });
+        });
+
+        return $wording['seen'];
+    };
+    $old = $seen();
+
+    $this->actingAs($this->admin)->post(route('admin.legal.draft', 'terms'), ['body' => '# Terms, new', 'changes' => 'Payment terms come from the quotation', 'seen' => $old])->assertRedirect();
     expect(LegalDocument::current(LegalDocumentType::Terms)->is($first))->toBeTrue()
         ->and(AuditLog::query()->where('event', 'legal.drafted')->exists())->toBeTrue();
 
@@ -133,9 +145,17 @@ test('new legal wording is a draft until it is published as a new version, and c
 
     $this->post(route('admin.legal.publish', 'terms'), ['body' => '# Terms, new', 'changes' => 'Payment terms come from the quotation'])->assertSessionHasErrors('reviewed');
     $this->post(route('admin.legal.publish', 'terms'), ['body' => '# Terms, new', 'changes' => 'Payment terms come from the quotation', 'reviewed' => ['lawyer', 'lawyer']])->assertSessionHasErrors('reviewed.0');
-    $this->post(route('admin.legal.publish', 'terms'), ['body' => '# Terms', 'changes' => 'Nothing', 'reviewed' => ['lawyer', 'dpo']]);
+    $this->post(route('admin.legal.publish', 'terms'), ['body' => '# Terms', 'changes' => 'Nothing', 'seen' => $seen(), 'reviewed' => ['lawyer', 'dpo']]);
     expect(LegalDocument::current(LegalDocumentType::Terms)->is($first))->toBeTrue();
-    $this->post(route('admin.legal.publish', 'terms'), ['body' => '# Terms, new', 'changes' => 'Payment terms come from the quotation', 'reviewed' => ['lawyer', 'dpo']])->assertRedirect();
+
+    // Someone who opened the page before that draft was saved does not write over it.
+    foreach (['draft', 'publish'] as $action) {
+        $this->post(route("admin.legal.{$action}", 'terms'), ['body' => '# Terms, old window', 'changes' => 'Old', 'seen' => $old, 'reviewed' => ['lawyer', 'dpo']])->assertRedirect();
+    }
+    expect(LegalDocument::query()->where('type', LegalDocumentType::Terms)->orderBy('version')->pluck('body')->all())->toBe(['# Terms', '# Terms, new'])
+        ->and(LegalDocument::current(LegalDocumentType::Terms)->is($first))->toBeTrue();
+
+    $this->post(route('admin.legal.publish', 'terms'), ['body' => '# Terms, new', 'changes' => 'Payment terms come from the quotation', 'seen' => $seen(), 'reviewed' => ['lawyer', 'dpo']])->assertRedirect();
 
     $current = LegalDocument::current(LegalDocumentType::Terms);
     expect($current->version)->toBe(2)

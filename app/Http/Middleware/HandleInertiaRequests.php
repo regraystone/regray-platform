@@ -65,6 +65,7 @@ class HandleInertiaRequests extends Middleware
             // The Administrator's file limits, checked in the browser before a file is sent.
             'uploads' => fn (): ?array => $request->user() === null ? null : [
                 'files' => PrivateFiles::maxFiles(),
+                'at_once' => PrivateFiles::mostAtOnce(),
                 'file_mb' => intdiv(PrivateFiles::largestKilobytes(), 1024),
                 'total_mb' => intdiv(PrivateFiles::maxTotalBytes(), 1024 * 1024),
             ],
@@ -89,15 +90,19 @@ class HandleInertiaRequests extends Middleware
 
         $role = Role::tryFrom((string) $user->getRoleNames()->first())?->label();
 
+        // The menu shows only what they may open.
+        $can = array_values(array_filter(array_column(Permission::cases(), 'value'), fn (string $permission): bool => $user->can($permission)));
+
         // Nothing of the business shows before two-factor is on, as in EnsureTwoFactorIsOn.
         if ($user->mustSetUpTwoFactor()) {
-            return ['role' => $role, 'approves' => false, 'counts' => [], 'unread_notices' => 0, 'notices' => []];
+            return ['role' => $role, 'can' => $can, 'approves' => false, 'counts' => [], 'unread_notices' => 0, 'notices' => []];
         }
 
         $approves = $user->can('viewWaiting', Quotation::class);
 
         return [
             'role' => $role,
+            'can' => $can,
             // The owner, and whoever is their backup today.
             'approves' => $approves,
             'counts' => [

@@ -75,7 +75,8 @@ class Client extends Model
     public function scopeSearch(Builder $query, string $text): void
     {
         $like = '%'.addcslashes($text, '%_\\').'%';
-        $phone = PhoneNumber::normalize($text);
+        // Only what looks like a phone number, or one digit in a name or email would match nearly every phone.
+        $phone = preg_match('/^[\d\s()+-]{3,}$/', $text) === 1 ? PhoneNumber::normalize($text) : '';
 
         $query->where(fn (Builder $any) => $any
             ->where('full_name', 'ilike', $like)

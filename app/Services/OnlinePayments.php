@@ -7,13 +7,16 @@ use App\Enums\PaymentMethod;
 use App\Exceptions\ActionBlocked;
 use App\Exceptions\PaymongoException;
 use App\Jobs\CloseCheckouts;
+use App\Jobs\HandlePaymongoEvent;
 use App\Models\Payment;
 use App\Models\PaymentCheckout;
 use App\Models\PaymentRequest;
+use App\Models\PaymongoWebhookEvent;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\PaymentLedger;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -26,6 +29,9 @@ class OnlinePayments
 {
     /** How long a payment page stays open. */
     private const int MINUTES = 60;
+
+    /** By then a message from PayMongo has used up its own tries. */
+    private const int MISSED_AFTER_HOURS = 2;
 
     public function __construct(
         private readonly PaymongoClient $paymongo,
@@ -155,6 +161,23 @@ class OnlinePayments
 
         PaymentCheckout::query()->whereKey($checkout->id)->where('status', CheckoutStatus::Open)
             ->update(['status' => $id === null ? CheckoutStatus::Failed : CheckoutStatus::Expired]);
+    }
+
+    /**
+     * Reads the messages again that failed after every try, until each is
+     * handled: PayMongo does not repeat them, and a payment may be in one. Run
+     * by the scheduler, at once and not on the queue, so none of them piles up.
+     */
+    public function readMissed(): int
+    {
+        $missed = PaymongoWebhookEvent::query()->whereNull('processed_at')
+            ->where('created_at', '<=', now()->subHours(self::MISSED_AFTER_HOURS))->orderBy('id')->pluck('id');
+
+        foreach ($missed as $id) {
+            rescue(fn () => Bus::dispatchNow(new HandlePaymongoEvent($id)));
+        }
+
+        return $missed->count();
     }
 
     /** Run by the scheduler. Returns how many pages were past their time. */

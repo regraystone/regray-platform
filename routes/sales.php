@@ -9,9 +9,10 @@ use App\Http\Controllers\Sales\VisitController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureCurrentTermsAccepted;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Http\Middleware\EnsureTwoFactorIsOn;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, 'can:'.Permission::QuotationsSubmit->value])
+Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePasswordIsSet::class, EnsureCurrentTermsAccepted::class, EnsureTwoFactorIsOn::class, 'can:'.Permission::QuotationsSubmit->value])
     ->prefix('sales')->name('sales.')->group(function () {
         Route::get('/', HomeController::class)->name('home');
 

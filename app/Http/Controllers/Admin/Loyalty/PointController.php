@@ -81,4 +81,14 @@ class PointController extends Controller
 
         return back(303);
     }
+
+    public function removeOpening(Request $request, Client $client, Loyalty $loyalty): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say what is wrong with these points.']);
+
+        $loyalty->removeOpeningPoints($request->user(), $client, $data['reason']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Opening points of {$client->full_name} removed."]);
+
+        return back(303);
+    }
 }

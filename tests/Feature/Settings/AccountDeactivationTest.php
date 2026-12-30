@@ -8,6 +8,7 @@ use App\Enums\SocialProvider;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\ClientContact;
+use App\Models\FailedSignIn;
 use App\Models\LegalDocument;
 use App\Models\TermsAcceptance;
 use App\Models\User;
@@ -109,6 +110,10 @@ test('after 30 days who it was is erased, and the terms record stays', function 
     $user = registeredClient();
     $user->client->loyaltyEntries()->create(['type' => 'opening', 'points' => 2400, 'point_value' => 0.25]);
     $user->forceFill(['two_factor_secret' => 'secret'])->save();
+    // Two of theirs, one from before the account, and one of someone else, all recent enough to be kept.
+    $this->travelTo(now()->addDays(20), fn () => FailedSignIn::keep($user, 'maria@example.com'));
+    $this->travelTo(now()->addDays(20), fn () => FailedSignIn::keep(null, 'Maria@Example.com'));
+    $this->travelTo(now()->addDays(20), fn () => FailedSignIn::keep(null, 'someone@example.com'));
     $this->actingAs($user)->delete(route('profile.destroy'), ['password' => 'password']);
 
     $this->travel(29)->days();
@@ -127,6 +132,7 @@ test('after 30 days who it was is erased, and the terms record stays', function 
         ->and($deleted->termsAcceptances()->count())->toBe(1)
         ->and($deleted->emailPreferences()->count())->toBe(1)
         ->and($deleted->socialAccounts()->count())->toBe(0)
+        ->and(FailedSignIn::query()->pluck('email')->all())->toBe(['someone@example.com'])
         ->and(Client::query()->count())->toBe(0)
         ->and(ClientContact::query()->count())->toBe(0)
         ->and(AuditLog::query()->where('event', 'account.deleted')->sole()->subject_id)->toBe($user->id);

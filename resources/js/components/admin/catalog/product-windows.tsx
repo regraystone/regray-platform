@@ -28,6 +28,7 @@ import type {
     ProductRow,
     VariantRow,
 } from '@/types/catalog';
+import type { StockPiece } from '@/types/supply';
 
 /** The most size rows a stone has. The server checks the same number. */
 const MOST_SIZES = 30;
@@ -170,7 +171,10 @@ export function EditProduct({
                             id="product-shape"
                             label="Table shape"
                             value={data.table_shape_option_id}
-                            options={choices.shapes}
+                            options={offered(
+                                choices.shapes,
+                                values.table_shape_option_id,
+                            )}
                             onChange={(shape) =>
                                 form.setData('table_shape_option_id', shape)
                             }
@@ -181,7 +185,10 @@ export function EditProduct({
                             id="product-base"
                             label="Table base design"
                             value={data.table_base_design_option_id}
-                            options={choices.base_designs}
+                            options={offered(
+                                choices.base_designs,
+                                values.table_base_design_option_id,
+                            )}
                             onChange={(base) =>
                                 form.setData(
                                     'table_base_design_option_id',
@@ -373,8 +380,13 @@ const factsOf = (row: ProductRow | MaterialRow, names: string[]) =>
 /** A stone or a piece of furniture with its prices, pieces and history. */
 export function ViewProduct({
     product,
+    pieceMenu,
     onOpenChange,
-}: ViewProps & { product: ProductRow }) {
+}: ViewProps & {
+    product: ProductRow;
+    /** The three dots of a stone's piece. */
+    pieceMenu: (piece: StockPiece) => ReactNode;
+}) {
     const isStone = product.kind === 'stone';
     const about = [
         product.detail,
@@ -423,7 +435,7 @@ export function ViewProduct({
             )}
             {isStone && product.stock && (
                 <ViewSection title="Each piece">
-                    <PieceList row={product.stock} />
+                    <PieceList row={product.stock} actions={pieceMenu} />
                 </ViewSection>
             )}
             <History history={byTime(product)} />

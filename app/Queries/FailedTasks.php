@@ -59,6 +59,14 @@ class FailedTasks
         return self::command($payload) !== [];
     }
 
+    /** The message from PayMongo that a failed task is about, if it is about one. */
+    public static function eventId(string $payload): ?int
+    {
+        $command = self::command($payload);
+
+        return ($command['class'] ?? null) === HandlePaymongoEvent::class ? (int) ($command['eventId'] ?? 0) : null;
+    }
+
     /** @return Collection<int, array<string, mixed>> */
     public function all(): Collection
     {
@@ -167,7 +175,7 @@ class FailedTasks
             },
             'drop' => match (true) {
                 $type === 'email' => 'The email is never sent.'.(($told['bell'] ?? false) ? " {$to} can still open Regray and see it under the bell." : ''),
-                ($command['class'] ?? null) === HandlePaymongoEvent::class => 'The payment message is never read. First check that the payment or refund shows in the inquiry.',
+                ($command['class'] ?? null) === HandlePaymongoEvent::class => 'The payment message is not read again. First check that the payment or refund shows in the inquiry.',
                 $type === 'notice' => 'The notification is never sent.',
                 default => 'The task is never done.',
             },

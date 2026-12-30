@@ -152,6 +152,10 @@ test('the client list is searched by name, email and phone, and has a tab for no
     expect($names(['q' => 'grace']))->toBe(['Grace Uy'])
         ->and($names(['q' => '0917 555']))->toBe(['Grace Uy'])
         ->and($names(['q' => 'henry@']))->toBe(['Henry Sy'])
+        ->and($names(['q' => '+63 (917) 555-0188']))->toBe(['Grace Uy'])
+        // A digit in a name or an email is not a phone number.
+        ->and($names(['q' => 'grace5']))->toBe([])
+        ->and($names(['q' => '---']))->toBe([])
         ->and($names(['tab' => 'none']))->toBe(['Grace Uy'])
         ->and($names(['tab' => 'link']))->toBe([]);
 });

@@ -185,3 +185,21 @@ test('an archived holiday is a working day again, until it is brought back', fun
     expect(Holiday::query()->sole()->name)->toBe('Foundation Day')
         ->and(AuditLog::query()->where('event', 'holiday.restored')->count())->toBe(1);
 });
+
+test('furniture comes back beside a returned piece or a stone with its name, but not beside another of its own', function () {
+    $type = FurnitureType::create(['slug' => 'side-tables', 'name' => 'Side Tables']);
+    $make = function (string $slug, bool $isFinished, bool $archived = false) use ($type): Product {
+        $product = Product::create(['type' => ProductType::Furniture, 'name' => 'Duo', 'slug' => $slug, 'archived_at' => $archived ? now() : null]);
+        $product->furniture()->create(['furniture_type_id' => $type->id, 'is_finished' => $isFinished]);
+
+        return $product;
+    };
+    $old = $make('duo', false, true);
+    $other = $make('duo-3', false, true);
+    $make('duo-2', true);
+    Product::create(['type' => ProductType::Stone, 'name' => 'Duo', 'slug' => 'duo-stone']);
+
+    ($this->restore)('product', $old->id);
+    ($this->restore)('product', $other->id);
+    expect($old->refresh()->archived_at)->toBeNull()->and($other->refresh()->archived_at)->not->toBeNull();
+});

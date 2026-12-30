@@ -35,7 +35,7 @@ class RolePermissions
             // A fixed permission keeps what the role has now, whatever was sent.
             $after = array_values(array_map(fn (Permission $permission): string => $permission->value, array_filter(
                 Permission::cases(),
-                fn (Permission $permission): bool => $permission->fixedBecause() === null
+                fn (Permission $permission): bool => $permission->fixedBecause($role) === null
                     ? in_array($permission, $chosen, true)
                     : in_array($permission->value, $before, true),
             )));

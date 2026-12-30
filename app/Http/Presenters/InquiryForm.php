@@ -24,28 +24,43 @@ use App\Models\StoneType;
 use App\Services\PrivateFiles;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /** What the form of an inquiry needs: the lists to pick from, and an inquiry's details to edit. */
 class InquiryForm
 {
     /**
      * What the form asks, from the services' settings and questions, as
-     * Regray's Inquire page asks it. An inquiry being edited keeps the stones
-     * it already has, even ones no longer shown.
+     * Regray's Inquire page asks it. An inquiry being edited keeps what it
+     * already has, even what is no longer shown or offered.
      *
      * @return array<string, mixed>
      */
     public static function options(?Inquiry $inquiry = null): array
     {
-        $used = $inquiry?->projects->flatMap(fn (InquiryProject $project) => $project->items->pluck('product_id'))->all() ?? [];
+        $projects = $inquiry?->loadMissing(['projects.items.product.stone', 'projects.answers'])->projects ?? new Collection;
+        $items = $projects->flatMap(fn (InquiryProject $project) => $project->items);
+        $used = $items->pluck('product_id')->all();
+        $heldServices = $projects->flatMap(fn (InquiryProject $project): array => [$project->service_id, $project->application_id])->filter()->all();
+        $heldOn = fn (StoneType $type, string $field): array => $items->filter(fn (InquiryItem $item): bool => $item->product->stone?->stone_type_id === $type->id)->pluck($field)->filter()->all();
+        // The services whose project picked each choice, by the option's id.
+        $picked = [];
+
+        foreach ($projects as $project) {
+            foreach ($project->answers->whereNotNull('option_id') as $answer) {
+                $picked[$answer->option_id] = [...($picked[$answer->option_id] ?? []), ...array_filter([$project->service_id, $project->application_id])];
+            }
+        }
+
         $today = LocalTime::now();
         $advisory = fn (string $model) => $model::query()->where('is_active', true)->whereNull('archived_at')->where('is_advisory', true)->orderBy('sort_order')->pluck('id')->all();
 
         return [
             'propertyTypes' => array_map(fn (PropertyType $case): array => ['value' => $case->value, 'label' => $case->label()], PropertyType::cases()),
             'deliveryMethods' => array_map(fn (DeliveryMethod $case): array => ['value' => $case->value, 'label' => $case->label()], DeliveryMethod::cases()),
-            'services' => Service::query()->where('is_active', true)->whereNull('archived_at')
-                ->whereHas('serviceType', fn (Builder $type) => $type->where('is_active', true)->whereNull('archived_at'))
+            'services' => Service::query()
+                ->where(fn (Builder $query) => $query->whereIn('id', $heldServices)->orWhere(fn (Builder $offered) => $offered->where('is_active', true)->whereNull('archived_at')
+                    ->whereHas('serviceType', fn (Builder $type) => $type->where('is_active', true)->whereNull('archived_at'))))
                 ->with(['serviceType', 'questions', 'features', 'stoneTypes'])->orderBy('service_type_id')->orderBy('sort_order')->get()
                 ->map(fn (Service $service): array => [
                     'id' => $service->id,
@@ -69,7 +84,7 @@ class InquiryForm
                         'required' => (bool) $question->getRelationValue('pivot')->is_required,
                     ]),
                 ]),
-            'questions' => DetailField::query()->whereNull('archived_at')->with(['options.choice.services', 'suggestions'])->orderBy('sort_order')->get()->map(fn (DetailField $question): array => [
+            'questions' => DetailField::query()->whereNull('archived_at')->with(['allOptions.choice.services', 'suggestions'])->orderBy('sort_order')->get()->map(fn (DetailField $question): array => [
                 'id' => $question->id,
                 'slug' => $question->slug,
                 'name' => $question->name,
@@ -78,13 +93,17 @@ class InquiryForm
                 'allows_custom' => $question->allows_custom,
                 'custom_label' => $question->custom_label,
                 'custom_hint' => $question->custom_hint,
-                'options' => $question->options->filter(fn (DetailFieldOption $option): bool => $option->choice->is_active && $option->choice->archived_at === null)->map(fn (DetailFieldOption $option): array => [
+                'options' => $question->allOptions->filter(fn (DetailFieldOption $option): bool => isset($picked[$option->id]) || self::isOffered($option))->map(fn (DetailFieldOption $option): array => [
                     'id' => $option->id,
                     'name' => $option->choice->name,
                     'description' => $option->choice->description,
                     'kind' => $option->choice->kind?->value,
                     'size_kind' => $option->choice->size_kind?->value,
-                    'service_ids' => $option->choice->services->modelKeys(),
+                    'service_ids' => match (true) {
+                        ! self::isOffered($option) => $picked[$option->id],
+                        $option->choice->services->isEmpty() => [],
+                        default => [...$option->choice->services->modelKeys(), ...($picked[$option->id] ?? [])],
+                    },
                 ])->values(),
                 'suggestions' => $question->suggestions->map(fn (DetailFieldSuggestion $suggestion): array => $suggestion->only(['value', 'note'])),
             ]),
@@ -109,8 +128,8 @@ class InquiryForm
             'stoneTypes' => StoneType::query()->with(['finishes', 'edgeProfiles'])->get()->map(fn (StoneType $type): array => [
                 'id' => $type->id,
                 'is_backlit' => $type->is_backlit,
-                'finish_ids' => [...$type->finishes->where('is_active', true)->modelKeys(), ...$advisory(Finish::class)],
-                'edge_ids' => [...$type->edgeProfiles->where('is_active', true)->modelKeys(), ...$advisory(EdgeProfile::class)],
+                'finish_ids' => [...$type->finishes->where('is_active', true)->modelKeys(), ...$advisory(Finish::class), ...$heldOn($type, 'finish_id')],
+                'edge_ids' => [...$type->edgeProfiles->where('is_active', true)->modelKeys(), ...$advisory(EdgeProfile::class), ...$heldOn($type, 'edge_profile_id')],
             ]),
             'brands' => Brand::query()->where('is_active', true)->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'finishes' => Finish::query()->orderBy('sort_order')->get(['id', 'name', 'description']),
@@ -118,6 +137,11 @@ class InquiryForm
             'today' => $today->format('Y-m-d'),
             'latest' => $today->addYears(Inquiry::TARGET_YEARS_AHEAD)->format('Y-m-d'),
         ];
+    }
+
+    private static function isOffered(DetailFieldOption $option): bool
+    {
+        return $option->archived_at === null && $option->choice->is_active && $option->choice->archived_at === null;
     }
 
     /** @return array<string, mixed> */

@@ -87,6 +87,29 @@ test('opening points are entered once, with a reason, and show in the history', 
     $this->get(route('admin.loyalty.history', ['change' => 'used']))->assertInertia(fn (Assert $page) => $page->has('entries', 0));
 });
 
+test('wrong opening points are removed with a reason, until the points change', function () {
+    $client = leadOf(staff(Role::Marketing))->client;
+    $enter = fn (string $points) => $this->actingAs($this->admin)->post(route('admin.loyalty.points.open', $client), ['points' => $points, 'reason' => 'Left in Regray']);
+    $remove = fn (string $reason = 'One zero too many') => $this->actingAs($this->admin)->delete(route('admin.loyalty.points.remove', $client), ['reason' => $reason]);
+    $enter('24000');
+
+    $this->actingAs(staff(Role::Sales))->delete(route('admin.loyalty.points.remove', $client), ['reason' => 'x'])->assertForbidden();
+    $remove('')->assertSessionHasErrors('reason');
+    $this->get(route('admin.loyalty.history'))->assertInertia(fn (Assert $page) => $page->where('entries.0.can_remove', true));
+    $remove()->assertRedirect();
+    $remove();
+
+    expect(LoyaltyEntry::query()->count())->toBe(0);
+    $log = AuditLog::query()->with('values', 'subject')->where('event', 'points.opening_removed')->sole();
+    expect($log->reason)->toBe('One zero too many')->and(AuditPresenter::describe($log))->toBe(['Opening points removed', '24,000 points'])->and(AuditPresenter::kind($log->event))->toBe('loyalty');
+
+    $enter('2400');
+    LoyaltyEntry::query()->create(['client_id' => $client->id, 'type' => 'used', 'points' => -1000, 'point_value' => '0.25']);
+    $this->get(route('admin.loyalty.history'))->assertInertia(fn (Assert $page) => $page->where('entries.0.can_remove', false)->where('entries.1.can_remove', false));
+    $remove();
+    expect((int) LoyaltyEntry::query()->sum('points'))->toBe(1400);
+});
+
 test('the history filters by dates and adds up the points after each change', function () {
     $client = leadOf(staff(Role::Marketing))->client;
 

@@ -171,6 +171,11 @@ test('a failed task goes back to its queue once, or is dismissed', function () {
     expect(DB::table('failed_jobs')->exists())->toBeFalse()
         ->and(AuditLog::query()->where('event', 'system.task_dismissed')->exists())->toBeTrue();
 
+    // A payment message that is dismissed is not read again by the scheduler.
+    $event = PaymongoWebhookEvent::query()->create(['event_id' => 'evt_1', 'type' => HandlePaymongoEvent::PAID, 'payload' => []]);
+    $this->delete(route('admin.failed.destroy', failedTask(new HandlePaymongoEvent($event->id), 'RuntimeException: x')))->assertRedirect();
+    expect($event->refresh()->processed_at)->not->toBeNull();
+
     failedTask(new CloseCheckouts(1), 'RuntimeException: x');
     failedTask(new CloseCheckouts(2), 'RuntimeException: x');
     failedTask(new stdClass, 'RuntimeException: x', CloseCheckouts::class);
@@ -219,6 +224,13 @@ test('the scheduler’s jobs show their last run', function () {
     $this->travel(20)->minutes();
     expect($row('Close old payment pages')['badge']['label'])->toBe('Not working');
 
+    // A backup that is still at work is not late.
+    SystemHealth::jobRan("'artisan' backup:database", true);
+    $this->travelTo(LocalTime::parse('2026-12-30', '02:15'));
+    expect($row('Back up the database')['badge']['label'])->toBe('Not working');
+    Cache::put('health.backup.running', true, 60);
+    expect($row('Back up the database')['badge']['label'])->toBe('Working');
+
     // The page names each job with the time it really runs.
     $events = collect(app(Schedule::class)->events());
     foreach (SystemHealth::JOBS as [, $commands, $cron]) {
@@ -235,10 +247,15 @@ test('a backup keeps the password off the command line, and old ones go only aft
     $disk->put('backups/regray-old.dump', 'old');
     touch($disk->path('backups/regray-old.dump'), now()->subDays(31)->getTimestamp());
 
+    // One that was stopped halfway, and one still being written.
+    $disk->put('backups/regray-stopped.dump.part', 'half');
+    touch($disk->path('backups/regray-stopped.dump.part'), now()->subDays(2)->getTimestamp());
+    $disk->put('backups/regray-now.dump.part', 'half');
+
     Process::fake(['*' => Process::result(errorOutput: 'connection refused', exitCode: 1)]);
     expect(app(DatabaseBackup::class)->run())->toBeFalse()
         ->and(app(DatabaseBackup::class)->problem())->toBe('The backup did not finish. The server log says why.')
-        ->and($disk->files('backups'))->toBe(['backups/regray-old.dump']);
+        ->and($disk->files('backups'))->toContain('backups/regray-old.dump', 'backups/regray-stopped.dump.part');
 
     Process::fake(function ($process) {
         $file = collect($process->command)->first(fn (string $part): bool => str_starts_with($part, '--file='));
@@ -247,7 +264,7 @@ test('a backup keeps the password off the command line, and old ones go only aft
         return Process::result();
     });
     $this->artisan('backup:database')->assertSuccessful();
-    expect($disk->files('backups'))->toHaveCount(1)
+    expect($disk->files('backups'))->toHaveCount(2)->toContain('backups/regray-now.dump.part')
         ->and($disk->exists('backups/regray-old.dump'))->toBeFalse()
         ->and(app(DatabaseBackup::class)->problem())->toBeNull()
         ->and(app(DatabaseBackup::class)->last())->not->toBeNull();
@@ -257,7 +274,8 @@ test('a backup keeps the password off the command line, and old ones go only aft
 
     // A second one at the same time does nothing.
     Cache::put('health.backup.running', true, 60);
-    expect(app(DatabaseBackup::class)->run())->toBeTrue();
+    expect(app(DatabaseBackup::class)->run())->toBeNull();
+    $this->artisan('backup:database')->expectsOutputToContain('already running')->assertSuccessful();
     Process::assertRanTimes(fn (): bool => true, 2);
 });
 

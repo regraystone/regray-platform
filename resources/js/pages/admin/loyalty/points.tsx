@@ -358,7 +358,7 @@ function OpeningPoints({
                     items={[
                         `They are added to the points ${firstName(client.name)} can use.`,
                         'They do not change the tier or the lifetime purchases.',
-                        'They are entered once. They cannot be changed after.',
+                        'They are entered once. A wrong entry can be removed only until their points change.',
                         'The change shows in the points history.',
                     ]}
                 />

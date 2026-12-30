@@ -123,6 +123,11 @@ abstract class StoneOptionList extends CatalogListDefinition
         $this->fillDisplay($item, $data);
     }
 
+    protected function offText(Model $item): string
+    {
+        return 'It leaves the stone pages and cannot be picked any more. Inquiries and pieces that have it keep it.';
+    }
+
     public function usage(Model $item): ?string
     {
         $items = (int) $item->getAttribute('items_count');

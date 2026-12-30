@@ -76,14 +76,14 @@ class AuditPresenter
         'account' => [
             'account.signed_in', 'account.terms_accepted', 'account.email_switch_changed', 'account.password_changed',
             'account.updated', 'account.deactivated', 'account.reactivated', 'account.deleted',
-            'account.created', 'account.password_reset', 'role.permissions_changed', 'settings.changed', 'legal.published', 'legal.drafted',
+            'account.created', 'account.password_reset', 'account.two_factor_off', 'role.permissions_changed', 'settings.changed', 'legal.published', 'legal.drafted',
             'account.signed_out', 'system.task_retried', 'system.task_dismissed', 'system.backup_asked',
         ],
         'catalog' => [
             'catalog.created', 'catalog.updated', 'catalog.switched', 'catalog.archived', 'catalog.restored', 'catalog.checked',
             'price.added', 'price.removed', 'holiday.added', 'holiday.removed', 'holiday.archived', 'holiday.restored',
         ],
-        'loyalty' => ['points.opened'],
+        'loyalty' => ['points.opened', 'points.opening_removed'],
     ];
 
     private const array TONES = [
@@ -349,6 +349,7 @@ class AuditPresenter
             'account.updated' => ['Account details changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
             'account.created' => ['Account created', self::value($log->event, 'role', $new['role'] ?? null)],
             'account.password_reset' => ['Temporary password given', null],
+            'account.two_factor_off' => ['Two-factor turned off', null],
             'role.permissions_changed' => ['Role permissions changed', $log->values->filter(fn (AuditLogValue $value): bool => filled($value->new_value) || filled($value->old_value))
                 ->map(fn (AuditLogValue $value): string => self::label($value->field).': '.($value->new_value ?: $value->old_value))->implode('. ') ?: null],
             'lead.reassigned' => ['Lead moved to '.($new['owner'] ?? 'another owner'), isset($old['owner']) ? "From {$old['owner']}" : null],
@@ -357,6 +358,7 @@ class AuditPresenter
             'client.link_dismissed' => ['Not the same person as a new account', $old['account'] ?? null],
             'settings.changed' => ['Settings changed', $log->values->map(fn (AuditLogValue $value): string => self::label($value->field))->implode(', ') ?: null],
             'points.opened' => ['Opening points entered', isset($new['points']) ? number_format((int) $new['points']).' points' : null],
+            'points.opening_removed' => ['Opening points removed', isset($old['points']) ? number_format((int) $old['points']).' points' : null],
             'legal.drafted' => ['Draft of a legal page saved', $new['version'] ?? null],
             'account.signed_out' => ['Signed out '.($new['person'] ?? 'someone'), $old['device'] ?? null],
             'system.task_retried' => ['Failed task tried again', $new['task'] ?? null],

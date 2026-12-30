@@ -210,13 +210,14 @@ function EditRole({
                                     key={one.value}
                                     className={cn(
                                         'flex items-start gap-2.5 py-1.5 text-sm max-sm:py-3',
-                                        !one.fixed && 'cursor-pointer',
+                                        !role.fixed[one.value] &&
+                                            'cursor-pointer',
                                     )}
                                 >
                                     <input
                                         type="checkbox"
                                         checked={chosen.includes(one.value)}
-                                        disabled={one.fixed !== null}
+                                        disabled={!!role.fixed[one.value]}
                                         onChange={(event) =>
                                             form.setData(
                                                 'permissions',
@@ -233,9 +234,9 @@ function EditRole({
                                     />
                                     <span className="min-w-0">
                                         {one.label}
-                                        {one.fixed && (
+                                        {role.fixed[one.value] && (
                                             <span className="block text-[13px] text-quiet">
-                                                {one.fixed}
+                                                {role.fixed[one.value]}
                                             </span>
                                         )}
                                     </span>

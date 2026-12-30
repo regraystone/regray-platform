@@ -10,7 +10,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * One change to a client’s points. Their sum is what the client has. An entry
- * is never edited, and goes only with its client.
+ * is never edited, and goes only with its client. Wrong opening points can be
+ * removed while they are the only entry.
  *
  * @property int $id
  * @property int $client_id

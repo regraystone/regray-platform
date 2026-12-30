@@ -1,6 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { ClipboardCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
     InquiryFilters,
@@ -11,6 +10,7 @@ import { Paging } from '@/components/staff/paging';
 import { NoMenu, RowMenu } from '@/components/staff/row-actions';
 import { PageHead } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useFilters } from '@/hooks/use-filters';
 import { inquiries as inquiriesPage } from '@/routes/records';
 import { show as checkPage } from '@/routes/records/checks';
 import { show } from '@/routes/records/inquiries';
@@ -43,15 +43,9 @@ export default function Inquiries({
     paging,
     inquiries,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             inquiriesPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -61,16 +55,7 @@ export default function Inquiries({
                         : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     const menu = ({ reference, waiting }: Row) =>
         waiting ? (

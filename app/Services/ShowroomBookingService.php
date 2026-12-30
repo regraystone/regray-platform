@@ -189,6 +189,7 @@ class ShowroomBookingService
             ->with(['lead.client', 'lead.owner'])
             ->whereIn('status', BookingStatus::upcoming())
             ->whereBetween('starts_at', [$day->utc(), $day->endOfDay()->utc()])
+            ->where('starts_at', '>', now())
             ->get()
             ->each(fn (ShowroomBooking $booking) => $this->notifier->holidayOnVisit($booking, $holiday->name));
     }

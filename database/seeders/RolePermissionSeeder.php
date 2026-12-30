@@ -48,9 +48,9 @@ class RolePermissionSeeder extends Seeder
             foreach (Permission::cases() as $permission) {
                 $should = in_array($permission, $given, true);
 
-                if ($should && (in_array($permission, $new, true) || $permission->fixedBecause() !== null)) {
+                if ($should && (in_array($permission, $new, true) || $permission->fixedBecause($role) !== null)) {
                     $model->givePermissionTo($permission->value);
-                } elseif (! $should && $permission->fixedBecause() !== null) {
+                } elseif (! $should && $permission->fixedBecause($role) !== null) {
                     $model->revokePermissionTo($permission->value);
                 }
             }

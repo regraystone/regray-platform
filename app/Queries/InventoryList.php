@@ -145,7 +145,7 @@ class InventoryList
         return [
             'stones' => self::stones()->with('stone.stoneType')->orderBy('name')->get()->map(fn (Product $stone): array => [
                 'value' => (string) $stone->id,
-                'label' => $stone->name,
+                'label' => $stone->is_active ? $stone->name : "{$stone->name} (Hidden)",
                 'type' => $stone->stone->stoneType->name ?? '',
                 'next_label' => StockItem::nextLabel($stone->name, array_values($labels->get($stone->id, collect())->pluck('label')->all())),
                 'next_code' => StockService::code($stone->name, (int) $codes->get(StockService::codePrefix($stone->name)) + 1),
@@ -173,13 +173,13 @@ class InventoryList
     }
 
     /**
-     * The stones that can be added to: those on the website.
+     * The stones that can be added to, also when hidden from the website.
      *
      * @return Builder<Product>
      */
     public static function stones(): Builder
     {
-        return Product::query()->where('type', ProductType::Stone)->whereNull('archived_at')->where('is_active', true);
+        return Product::query()->where('type', ProductType::Stone)->whereNull('archived_at');
     }
 
     /**

@@ -1,5 +1,4 @@
-import { Head, router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { Head } from '@inertiajs/react';
 import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import {
     InquiryFilters,
@@ -9,6 +8,7 @@ import {
 import { Paging } from '@/components/staff/paging';
 import { PaymentMenu } from '@/components/staff/payment-menu';
 import { PageHead } from '@/components/staff/ui';
+import { useFilters } from '@/hooks/use-filters';
 import { inquiries as inquiriesPage } from '@/routes/accounting';
 import { show } from '@/routes/accounting/inquiries';
 import type {
@@ -48,15 +48,9 @@ export default function Inquiries({
     methods,
     today,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             inquiriesPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -66,16 +60,7 @@ export default function Inquiries({
                         : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     const menu = ({ reference, client, payment, chat_id }: Row) => (
         <PaymentMenu

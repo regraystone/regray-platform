@@ -1,8 +1,9 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { LeaveDialog } from '@/components/staff/confirm-dialog';
+import { useFilters } from '@/hooks/use-filters';
 import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { Undo2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Details } from '@/components/staff/details';
 import { FileField } from '@/components/staff/file-field';
 import { FileLinks } from '@/components/staff/file-links';
@@ -70,15 +71,9 @@ export default function Refunds({
     methods,
     today,
 }: Props) {
-    const [search, setSearch] = useState(filters.q);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<Filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             refunds({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -90,16 +85,7 @@ export default function Refunds({
                         : {}),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => filter({ q }), 300);
-    };
+    );
 
     return (
         <>

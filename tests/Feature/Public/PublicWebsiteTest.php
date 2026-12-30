@@ -2,7 +2,9 @@
 
 use App\Enums\LegalDocumentType;
 use App\Enums\ProductType;
+use App\Models\Application;
 use App\Models\Brand;
+use App\Models\CareTip;
 use App\Models\FinishedProject;
 use App\Models\FurnitureType;
 use App\Models\LegalDocument;
@@ -184,4 +186,36 @@ test('a brand’s collection is filtered by category, type and search on the ser
     $this->get('/brands/regray-stone?collection=everything&search=%25')->assertInertia(fn (Assert $page) => $page
         ->where('filters.collection', 'all')
         ->has('products.data', 0));
+});
+
+test('the products of a hidden or archived brand leave the website with it', function (array $off) {
+    $stone = Product::query()->where('type', ProductType::Stone)->whereNotNull('brand_id')->firstOrFail();
+    $furniture = Product::query()->where('type', ProductType::Furniture)->whereNotNull('brand_id')->firstOrFail();
+    $this->get("/stones/{$stone->slug}")->assertOk();
+    $this->get("/furniture/{$furniture->slug}")->assertOk();
+
+    $stone->brand->update($off);
+    $furniture->brand->update($off);
+
+    $this->get("/stones/{$stone->slug}")->assertNotFound();
+    $this->get("/furniture/{$furniture->slug}")->assertNotFound();
+    expect(Product::query()->shown()->whereKey([$stone->id, $furniture->id])->exists())->toBeFalse();
+
+    // Returned furniture has no brand.
+    $furniture->update(['brand_id' => null]);
+    $this->get("/furniture/{$furniture->slug}")->assertOk();
+})->with([[['is_active' => false]], [['archived_at' => '2026-01-01']]]);
+
+test('an application or care tip that is off leaves the stone pages', function () {
+    $stone = Product::query()->where('type', ProductType::Stone)->firstOrFail();
+    $type = $stone->stone->stoneType;
+    $type->applications()->sync([Application::query()->create(['name' => 'Bar tops'])->id => ['sort_order' => 0]]);
+    $type->careTips()->sync([CareTip::query()->create(['tip' => 'Wipe it dry.'])->id => ['sort_order' => 0]]);
+    $lists = fn (array $applications, array $tips) => $this->get("/stones/{$stone->slug}")->assertInertia(fn (Assert $page) => $page
+        ->where('stone.applications', $applications)->where('stone.care_tips', $tips));
+
+    $lists(['Bar tops'], ['Wipe it dry.']);
+    $type->applications()->update(['is_active' => false]);
+    $type->careTips()->update(['is_active' => false]);
+    $lists([], []);
 });

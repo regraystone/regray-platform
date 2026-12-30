@@ -6,7 +6,7 @@ import {
     Plus,
     UserRound,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import {
     actionCard,
@@ -32,6 +32,7 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { useFilters } from '@/hooks/use-filters';
 import { cn, withQuery } from '@/lib/utils';
 import { leads as leadsPage } from '@/routes/marketing';
 import { create } from '@/routes/marketing/inquiries';
@@ -196,15 +197,10 @@ export default function Leads({
 }: Props) {
     const tab = filters.status;
     const waiting = visitsToAssign.length + unclaimed.length;
-    const [search, setSearch] = useState(filters.q);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const filter = (changes: Partial<typeof filters>) => {
-        const next = { ...filters, q: search, ...changes };
-
-        router.get(
+    const { search, find, filter } = useFilters(
+        filters,
+        (next) =>
             leadsPage({
                 query: {
                     ...(next.q ? { q: next.q } : {}),
@@ -214,10 +210,7 @@ export default function Leads({
                         : { sort: next.sort }),
                 },
             }).url,
-            {},
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
+    );
 
     const record = (
         <>
@@ -291,11 +284,7 @@ export default function Leads({
                 <InquiryFilters
                     label={owners ? 'Search leads' : 'Search your leads'}
                     search={search}
-                    onSearch={(q) => {
-                        setSearch(q);
-                        clearTimeout(timer.current);
-                        timer.current = setTimeout(() => filter({ q }), 300);
-                    }}
+                    onSearch={find}
                     status={tab}
                     onStatus={(status) => filter({ status: status as Tab })}
                     statuses={<Options options={statuses} />}

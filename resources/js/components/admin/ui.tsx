@@ -1,8 +1,7 @@
-import { router } from '@inertiajs/react';
 import { Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { captionClass, inputClass } from '@/components/staff/ui';
+import { useFilters } from '@/hooks/use-filters';
 import { cn } from '@/lib/utils';
 
 /** The Administrator's pages: the list on the left, the editor in a card on the right. */
@@ -82,42 +81,24 @@ export function Fact({
     );
 }
 
-/**
- * The filters of a list in the address, so a link keeps them. Text waits a
- * moment before it searches.
- */
-export function useListFilters<T extends Record<string, string | null>>(
+/** The filters of a list, with only those in use in its address. */
+export function useListFilters(
     url: string,
-    filters: T,
+    filters: Record<string, string | null>,
 ) {
-    const [search, setSearch] = useState(filters.q ?? '');
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const {
+        search,
+        find,
+        filter: apply,
+    } = useFilters<Record<string, string | null>>(filters, (next) => {
+        const query = new URLSearchParams(
+            Object.entries(next).flatMap(([key, value]) =>
+                value ? [[key, value]] : [],
+            ),
+        ).toString();
 
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    const apply = (changes: Record<string, string | null>) => {
-        const next: Record<string, string> = {};
-
-        Object.entries({ ...filters, q: search, ...changes }).forEach(
-            ([key, value]) => {
-                if (value) {
-                    next[key] = value;
-                }
-            },
-        );
-
-        router.get(url, next, {
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-        });
-    };
-
-    const find = (q: string) => {
-        setSearch(q);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => apply({ q }), 300);
-    };
+        return query ? `${url}?${query}` : url;
+    });
 
     return { search, find, apply };
 }

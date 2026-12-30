@@ -44,8 +44,12 @@ class StockCatalog
             // Waits for anyone adding the same name, so the check below sees theirs.
             $slug = Product::freeSlug($stone['name']);
 
-            if (Product::query()->where('type', ProductType::Stone)->whereRaw('lower(name) = ?', [mb_strtolower($stone['name'])])->exists()) {
-                throw ValidationException::withMessages(['name' => "{$stone['name']} is already in the list."]);
+            $same = Product::query()->where('type', ProductType::Stone)->whereRaw('lower(name) = ?', [mb_strtolower($stone['name'])])->orderByRaw('archived_at is not null')->first();
+
+            if ($same !== null) {
+                throw ValidationException::withMessages(['name' => $same->archived_at === null
+                    ? "{$same->name} is already in the list."
+                    : "{$same->name} is archived. The Administrator can restore it, then you can add to it."]);
             }
 
             $product = Product::query()->create([

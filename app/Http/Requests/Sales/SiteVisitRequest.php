@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Sales;
 
+use App\Models\Holiday;
 use App\Services\SiteVisitService;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,15 @@ class SiteVisitRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
-            if (! $validator->errors()->hasAny(['date', 'time']) && $this->startsAt()->isPast()) {
+            if ($validator->errors()->hasAny(['date', 'time'])) {
+                return;
+            }
+
+            $holiday = Holiday::query()->firstWhere('holiday_date', $this->string('date')->toString());
+
+            if ($holiday !== null) {
+                $validator->errors()->add('date', "That day is a holiday, {$holiday->name}. Pick another day.");
+            } elseif ($this->startsAt()->isPast()) {
                 $validator->errors()->add('time', 'Pick a time that has not passed yet.');
             }
         }];

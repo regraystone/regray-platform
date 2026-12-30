@@ -41,7 +41,8 @@ type Props = {
     filters: Filter[];
     groups: { unclaimed: ChatRow[]; clients: ChatRow[]; team: ChatRow[] };
     chat: Chat | null;
-    colleagues: Colleague[];
+    /** Null for who may not start a chat. */
+    colleagues: Colleague[] | null;
 };
 
 /** The search and the filter, as every link of the list keeps them. */
@@ -351,7 +352,11 @@ export default function Inbox({
                 {(groups.team.length > 0 || everything) && (
                     <Group
                         title="Team"
-                        aside={<NewStaffChat colleagues={colleagues} />}
+                        aside={
+                            colleagues && (
+                                <NewStaffChat colleagues={colleagues} />
+                            )
+                        }
                     >
                         {list(groups.team)}
                     </Group>

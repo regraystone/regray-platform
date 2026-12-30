@@ -61,6 +61,12 @@ const isFilled = (...values: string[]) =>
 const isAmount = (...values: string[]) =>
     values.every((value) => Number(value) > 0);
 
+/** The options with the one it has now, which may be off the list. */
+const withCurrent = (options: Option[], value: string, label: string) =>
+    value === '' || options.some((option) => option.value === value)
+        ? options
+        : [{ value, label }, ...options];
+
 const kinds = [
     {
         kind: 'stone',
@@ -697,15 +703,11 @@ export function EditDetails({
     });
     const { data } = form;
     const errors: Errors = form.errors;
-    // The finish it has may be off the list by now.
-    const offered =
-        piece.finish_id === '' ||
-        finishes.some((finish) => finish.value === piece.finish_id)
-            ? finishes
-            : [
-                  { value: piece.finish_id, label: piece.finish ?? 'As it is' },
-                  ...finishes,
-              ];
+    const offered = withCurrent(
+        finishes,
+        piece.finish_id,
+        piece.finish ?? 'As it is',
+    );
 
     return (
         <FormDialog
@@ -870,7 +872,11 @@ export function FurnitureForm({
                     label="Furniture type"
                     empty="Choose a type"
                     value={data.furniture_type_id}
-                    options={choices.furniture_types}
+                    options={withCurrent(
+                        choices.furniture_types,
+                        furniture?.furniture_type_id ?? '',
+                        furniture?.furniture_type ?? '',
+                    )}
                     onChange={(value) =>
                         form.setData('furniture_type_id', value)
                     }

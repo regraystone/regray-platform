@@ -18,7 +18,7 @@ export type AccountRow = {
     deactivated: boolean;
     is_me: boolean;
     /** What someone else must have before it can be deactivated. */
-    open: { inquiries: number; leads: number };
+    open: { inquiries: number; leads: number; visits: number };
 };
 
 export type RoleRow = {
@@ -26,12 +26,14 @@ export type RoleRow = {
     label: string;
     people: string[];
     editable: boolean;
+    /** Why each permission that cannot be moved for this role is fixed. */
+    fixed: Record<string, string>;
     permissions: string[];
 };
 
 export type PermissionGroup = {
     name: string;
-    permissions: { value: string; label: string; fixed: string | null }[];
+    permissions: { value: string; label: string }[];
 };
 
 export type { Paging };
