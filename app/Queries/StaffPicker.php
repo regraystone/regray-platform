@@ -32,6 +32,12 @@ class StaffPicker
             ->all());
     }
 
+    /** @return list<array{id: int, name: string}> */
+    public function marketing(): array
+    {
+        return array_values($this->people(Role::Marketing)->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->all());
+    }
+
     /**
      * Every sales person against one visit: their other visits that day, and
      * whether they already declined it. Those free come first.

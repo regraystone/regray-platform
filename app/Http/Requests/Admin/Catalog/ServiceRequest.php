@@ -5,9 +5,11 @@ namespace App\Http\Requests\Admin\Catalog;
 use App\Catalog\CatalogNames;
 use App\Enums\Fulfillment;
 use App\Enums\QuestionScope;
+use App\Enums\QuotationUnit;
 use App\Models\DetailField;
 use App\Models\Service;
 use App\Services\Catalog\CatalogFiles;
+use App\Services\PriceList;
 use Closure;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -28,6 +30,8 @@ class ServiceRequest extends CatalogRequest
             }],
             'service_type_id' => ['required', 'integer', Rule::exists('service_types', 'id')->whereNull('archived_at')],
             'description' => ['required', 'string', 'max:500'],
+            'price' => PriceList::PRICE_RULES,
+            'unit' => ['nullable', 'required_with:price', Rule::enum(QuotationUnit::class)],
             'image' => ['nullable', ...CatalogFiles::RULES],
             'remove_image' => ['nullable', 'boolean'],
             'features' => ['nullable', 'array', 'max:8'],
@@ -46,7 +50,7 @@ class ServiceRequest extends CatalogRequest
             'questions' => ['nullable', 'array', 'max:30'],
             'questions.*.id' => ['required', 'integer', 'distinct', Rule::exists('detail_fields', 'id')->whereNull('archived_at')],
             'questions.*.required' => ['required', 'boolean'],
-            'is_active' => ['required', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:32000'],
         ];
     }
@@ -59,8 +63,9 @@ class ServiceRequest extends CatalogRequest
             'service_type_id.required' => 'Choose its service type.',
             'description.required' => 'Describe the service.',
             'description.max' => 'Keep the description to 500 characters.',
+            'unit.required_with' => 'Choose what the price is per.',
             'features.max' => 'List up to 8 lines.',
-            'features.*.required' => 'Write the line, or remove it.',
+            'features.*.required' => 'Write the line.',
             'lead_days.max' => 'Enter 0 to 365 days.',
             'questions.*.id.distinct' => 'This question is already asked.',
         ];

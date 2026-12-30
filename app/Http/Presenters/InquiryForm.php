@@ -100,7 +100,8 @@ class InquiryForm
                     'brand_id' => $product->brand_id,
                     'stone_type_id' => $product->stone?->stone_type_id,
                     'size_note' => $product->stone?->size_note,
-                    'slabs' => $product->variants->map(fn (ProductVariant $variant): array => [
+                    // Furniture's only row holds its price, not a size.
+                    'slabs' => ($product->type === ProductType::Stone ? $product->variants : collect())->map(fn (ProductVariant $variant): array => [
                         'size' => $variant->size?->only(['width', 'length', 'unit']),
                         'thickness' => $variant->thickness?->only(['value', 'unit']),
                     ]),

@@ -62,7 +62,7 @@ export const badgesOf = (row: InventoryRow, states = row.states) =>
         : [...states, offWebsite];
 
 /** The main photo, and the others to look at one by one. */
-function Gallery({
+export function Gallery({
     photos,
     name,
     whole = false,
@@ -119,7 +119,7 @@ function Gallery({
 const LATEST = 5;
 
 /** What happened, the latest first. */
-function History({ history }: { history: StockHistory[] }) {
+export function History({ history }: { history: StockHistory[] }) {
     const [showsAll, setShowsAll] = useState(false);
     const shown = showsAll ? history : history.slice(0, LATEST);
     const older = history.length - shown.length;
@@ -200,6 +200,48 @@ type ViewProps = {
     onOpenChange: (open: boolean) => void;
 };
 
+/** Each piece of a row, with its number and state. */
+export function PieceList({
+    row,
+    actions,
+}: {
+    row: InventoryRow;
+    /** The eye and the dots of a piece. */
+    actions?: (piece: StockPiece) => ReactNode;
+}) {
+    return (
+        <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
+            {row.pieces.map((piece) => (
+                <li
+                    key={piece.id}
+                    className="flex items-center gap-2 py-1.5 pr-1 pl-2"
+                >
+                    <ItemPhoto kind={row.kind} src={piece.photos[0]?.url} />
+                    <span className="flex min-w-0 flex-1 flex-col items-start gap-x-2 gap-y-0.5 sm:flex-row sm:items-center sm:justify-between">
+                        <span className="max-w-full min-w-0">
+                            <span className="block font-semibold break-words">
+                                {piece.label}
+                            </span>
+                            <span className="block text-[13px] break-words text-quiet">
+                                {[
+                                    piece.code,
+                                    piece.reserved > 0 &&
+                                        piece.held_for &&
+                                        `for ${piece.held_for}`,
+                                ]
+                                    .filter(Boolean)
+                                    .join(', ')}
+                            </span>
+                        </span>
+                        <Badge {...piece.state} />
+                    </span>
+                    {actions && <span className="flex">{actions(piece)}</span>}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 /** A row: stones that are counted together, a piece of furniture or a material. */
 export function RowView({
     row,
@@ -208,9 +250,9 @@ export function RowView({
     onView,
     onOpenChange,
 }: ViewProps & {
-    /** The three dots of a piece. */
-    menu: (piece: StockPiece) => ReactNode;
-    onView: (piece: StockPiece) => void;
+    /** The three dots of a stone's piece. */
+    menu?: (piece: StockPiece) => ReactNode;
+    onView?: (piece: StockPiece) => void;
 }) {
     const isStone = row.kind === 'stone';
     const isFurniture = row.kind === 'furniture';
@@ -266,49 +308,23 @@ export function RowView({
             )}
             {isStone && (
                 <ViewSection title="Each piece">
-                    <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
-                        {row.pieces.map((piece) => (
-                            <li
-                                key={piece.id}
-                                className="flex items-center gap-2 py-1.5 pr-1 pl-2"
-                            >
-                                <ItemPhoto
-                                    kind="stone"
-                                    src={piece.photos[0]?.url}
+                    <PieceList
+                        row={row}
+                        actions={(piece) => (
+                            <>
+                                <ViewButton
+                                    name={piece.code ?? piece.label}
+                                    onClick={() => onView?.(piece)}
                                 />
-                                <span className="flex min-w-0 flex-1 flex-col items-start gap-x-2 gap-y-0.5 sm:flex-row sm:items-center sm:justify-between">
-                                    <span className="max-w-full min-w-0">
-                                        <span className="block font-semibold break-words">
-                                            {piece.label}
-                                        </span>
-                                        <span className="block text-[13px] break-words text-quiet">
-                                            {[
-                                                piece.code,
-                                                piece.reserved > 0 &&
-                                                    piece.held_for &&
-                                                    `for ${piece.held_for}`,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(', ')}
-                                        </span>
-                                    </span>
-                                    <Badge {...piece.state} />
-                                </span>
-                                <span className="flex">
-                                    <ViewButton
-                                        name={piece.code ?? piece.label}
-                                        onClick={() => onView(piece)}
+                                {menu?.(piece) || (
+                                    <span
+                                        aria-hidden={true}
+                                        className="size-11 max-sm:hidden"
                                     />
-                                    {menu(piece) || (
-                                        <span
-                                            aria-hidden={true}
-                                            className="size-11 max-sm:hidden"
-                                        />
-                                    )}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
+                                )}
+                            </>
+                        )}
+                    />
                 </ViewSection>
             )}
             <History history={row.history} />

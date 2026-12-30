@@ -50,7 +50,7 @@ class BrandCatalog
 
             if ($brand->is_active !== $on) {
                 $brand->update(['is_active' => $on]);
-                $this->audit->switched($by, $brand, $on);
+                $this->audit->switched($by, $brand, $on, $brand->name);
             }
         });
     }
@@ -63,15 +63,25 @@ class BrandCatalog
             $products = $brand->products()->whereNull('archived_at')->count();
             $inquiries = DB::table('inquiry_project_brands')->where('brand_id', $brand->id)->count();
 
-            if ($products > 0 || $inquiries > 0) {
-                $use = $products > 0 ? $products.' '.Str::plural('product', $products).' '.($products === 1 ? 'is' : 'are').' under it' : 'inquiries ask for it';
+            $usage = self::usage($products, $inquiries);
 
-                throw new ActionBlocked("{$brand->name} cannot be archived: {$use}. Switch it off instead.");
+            if ($usage !== null) {
+                throw new ActionBlocked("{$usage}, so {$brand->name} cannot be archived.");
             }
 
             $this->audit->archived($by, $brand, $brand->name);
             $brand->update(['archived_at' => now()]);
         });
+    }
+
+    /** Why it cannot be archived, such as "82 products belong to it", or null when nothing uses it. */
+    public static function usage(int $products, int $inquiries): ?string
+    {
+        return match (true) {
+            $products > 0 => $products.' '.Str::plural('product', $products).($products === 1 ? ' belongs to it' : ' belong to it'),
+            $inquiries > 0 => $inquiries.' '.Str::plural('inquiry', $inquiries).($inquiries === 1 ? ' asks for it' : ' ask for it'),
+            default => null,
+        };
     }
 
     /** @param  array<string, mixed>  $data */
@@ -83,7 +93,7 @@ class BrandCatalog
             'tagline' => $data['tagline'] ?? null,
             'website_url' => $data['website_url'] ?? null,
             'description' => $data['description'] ?? null,
-            'is_active' => (bool) $data['is_active'],
+            'is_active' => (bool) ($data['is_active'] ?? ($brand->exists ? $brand->is_active : true)),
             'sort_order' => is_numeric($sortOrder) ? (int) $sortOrder : ($brand->exists ? $brand->sort_order : (int) Brand::query()->max('sort_order') + 1),
         ]);
 

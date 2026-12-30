@@ -4,8 +4,10 @@ namespace App\Catalog;
 
 use App\Exceptions\ActionBlocked;
 use App\Models\User;
+use App\Queries\ArchivedBy;
 use App\Services\Catalog\CatalogAudit;
 use App\Services\Catalog\CatalogFiles;
+use App\Support\LocalTime;
 use App\Support\Paging;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,30 +19,40 @@ use Illuminate\Validation\Validator;
 
 /**
  * One of the simple lists of the catalog (CatalogList), as its page shows it:
- * the columns of its table, the fields of its drawer, its rules, whether an
+ * the columns of its table, the fields of its window, its rules, whether an
  * item may be archived, and its saves. Each save is one transaction with its
  * audit log entry, the same way for every list. The page and its saves reach
  * an item by its id, so any list is used alike.
  *
- * A field is `{name, label, type, group, required?, hint?, max?, options?, showWhen?, locked?, default?}`.
- * Its type is text, textarea, number, select, multiselect (picked in order),
- * switch, slug, image or suggestions (an answer with a note, one per row).
+ * A field is `{name, label, type, width?, required?, hint?, max?, options?, showWhen?, locked?, default?}`.
+ * Its type is text, textarea, number, select, multiselect (tick boxes),
+ * check (one tick box), image or suggestions (an answer with a note, one per
+ * row). Its width is half or third of the window, or all of it.
  * `showWhen: {field, in}` shows it only while another field has one of those
  * values. A field an item cannot change is in its row's `fixed`, and a
- * `locked` one is never changed in the drawer.
+ * `locked` one is never changed in the window.
  *
  * @template TModel of Model
  */
 abstract class CatalogListDefinition
 {
     /** Whether its items have a switch (`is_active`). */
-    public bool $hasSwitch = false;
+    public bool $hasSwitch = true;
+
+    /** Whether they can be switched off here. One that is off can always be switched on. */
+    public bool $canSwitchOff = true;
+
+    /** Whether it is on the inquiry form, where on and off are visible and hidden. */
+    public bool $isOnForm = false;
+
+    /** Whether its window has room for three lists beside each other. */
+    public bool $isWide = false;
+
+    /** The count that "Most used" sorts by, or null when the page does not sort by it. */
+    protected ?string $usedColumn = null;
 
     /** Whether its items have a display order (`sort_order`). */
     public bool $hasOrder = false;
-
-    /** Whether archiving keeps the row (`archived_at`). Otherwise an unused row is deleted. */
-    public bool $keepsArchived = true;
 
     /** The column its slug is kept in, made from the name when it is added. */
     public ?string $slugColumn = null;
@@ -53,6 +65,9 @@ abstract class CatalogListDefinition
 
     /** The folder its pictures go in on the public disk. */
     public string $folder = 'catalog';
+
+    /** Whether `live()` gives the archived items instead, for the page's Archived filter. */
+    private bool $listsArchived = false;
 
     public function __construct(
         private readonly CatalogAudit $audit,
@@ -83,16 +98,57 @@ abstract class CatalogListDefinition
         return [];
     }
 
+    /** @return list<array{value: string, label: string}> The orders beside its own one, which is first. */
+    public function sorts(): array
+    {
+        return match (true) {
+            $this->hasOrder => [['value' => '', 'label' => 'Shown order'], ['value' => 'name', 'label' => 'Name']],
+            $this->usedColumn !== null => [['value' => '', 'label' => 'Name'], ['value' => 'used', 'label' => 'Most used']],
+            default => [],
+        };
+    }
+
+    /** @return list<array{key: string, label: string, all: string, options: list<array{value: string, label: string}>}> Its filters beside the status. */
+    public function filters(): array
+    {
+        return [];
+    }
+
+    /** @return array<string, string> What the page calls its states and actions. */
+    public function words(): array
+    {
+        return $this->isOnForm
+            ? ['all' => 'All statuses', 'on' => 'Visible', 'off' => 'Hidden', 'switch_on' => 'Show on the form', 'switch_off' => 'Hide from the form', 'ask_off' => 'Hide', 'archive' => "Archive {$this->singular()}"]
+            : ['all' => 'All', 'on' => 'On', 'off' => 'Off', 'switch_on' => 'Switch on', 'switch_off' => 'Switch off', 'ask_off' => 'Switch off', 'archive' => 'Archive'];
+    }
+
+    /** What the window that restores an item says. */
+    public function restoreText(): string
+    {
+        return 'It returns to this page, switched off. Switch it on when it is ready.';
+    }
+
     /**
-     * A page of its items, searched, and only the ones on or off when `$active` is given.
+     * A page of its items, searched, filtered and sorted, or the archived ones.
      *
+     * @param  array<string, string|null>  $filters  Its status (active, inactive, used or archived), sort and own filters.
      * @return array{paging: array{page: int, last: int, from: int|null, to: int|null, total: int}, rows: list<array<string, mixed>>}
      */
-    public function page(string $search, ?bool $active): array
+    public function page(string $search, array $filters): array
     {
-        $rows = Paging::of($this->query($search)->when($active !== null, fn (Builder $query) => $query->where('is_active', $active)));
+        $status = $filters['status'] ?? null;
+        $sort = $filters['sort'] ?? null;
+        $this->listsArchived = $status === 'archived';
+        $query = $this->query($search);
+        $this->listsArchived = false;
+        $this->filter($query, $filters);
+        $rows = Paging::of($query->when($status === 'active' || $status === 'inactive', fn (Builder $query) => $query->where('is_active', $status === 'active'))
+            ->when($sort === 'name', fn (Builder $query) => $query->reorder('name'))
+            ->when($sort === 'used' && $this->usedColumn !== null, fn (Builder $query) => $query->reorder((string) $this->usedColumn, 'desc')->orderBy('id')));
+        $archivedBy = ArchivedBy::names($this->model(), $rows->getCollection()->toBase());
 
-        return ['paging' => Paging::present($rows), 'rows' => array_values($rows->getCollection()->map($this->present(...))->all())];
+        return ['paging' => Paging::present($rows), 'rows' => array_values($rows->getCollection()
+            ->map(fn (Model $item): array => $this->present($item, $archivedBy->get((int) $item->getKey())))->all())];
     }
 
     /**
@@ -165,7 +221,7 @@ abstract class CatalogListDefinition
             if ((bool) $item->getAttribute('is_active') !== $on) {
                 $item->setAttribute('is_active', $on);
                 $item->save();
-                $this->audit->switched($by, $item, $on);
+                $this->audit->switched($by, $item, $on, $this->name($item));
             }
 
             return $this->name($item);
@@ -181,20 +237,17 @@ abstract class CatalogListDefinition
         return DB::transaction(function () use ($id, $by): string {
             $item = $this->lock($id);
             $name = $this->name($item);
-            $usage = $this->usage($item);
+            $busy = $this->busy($this->query('')->findOrFail($id));
 
-            if ($usage !== null) {
-                throw new ActionBlocked(Str::ucfirst($name)." cannot be archived: {$usage}.".($this->hasSwitch ? ' Switch it off instead.' : ''));
+            if ($busy !== null) {
+                throw new ActionBlocked($busy);
             }
 
             $this->audit->archived($by, $item, $name);
+            $this->archiving($item);
 
-            if ($this->keepsArchived) {
-                $item->setAttribute('archived_at', now());
-                $item->save();
-            } else {
-                $item->delete();
-            }
+            $item->setAttribute('archived_at', now());
+            $item->save();
 
             return $name;
         });
@@ -211,7 +264,7 @@ abstract class CatalogListDefinition
     }
 
     /**
-     * Its items still on the page, with what their rows count, in its order.
+     * Its items still on the page, with everything their rows and `usage` read, in its order.
      *
      * @return Builder<TModel>
      */
@@ -231,11 +284,11 @@ abstract class CatalogListDefinition
     abstract protected function name(Model $item): string;
 
     /**
-     * Its row: the cells after the name, the drawer's values, its picture and
-     * the fields it cannot change.
+     * Its row: the cells after the name, what its view shows under the status,
+     * the window's values, its picture and the fields it cannot change.
      *
      * @param  TModel  $item
-     * @return array{cells: list<string>, values: array<string, mixed>, image?: string|null, fixed?: list<string>}
+     * @return array{cells: list<string>, facts: list<array{string, string|null}>, values: array<string, mixed>, image?: string|null, fixed?: list<string>}
      */
     abstract protected function row(Model $item): array;
 
@@ -248,9 +301,9 @@ abstract class CatalogListDefinition
     abstract protected function fill(Model $item, array $data): void;
 
     /**
-     * Why it cannot be archived, such as "3 stone types list it", or null when nothing uses it.
+     * Why it cannot be archived, such as "3 stone types use it", or null when nothing uses it.
      *
-     * @param  TModel  $item
+     * @param  TModel  $item  From `query`.
      */
     abstract protected function usage(Model $item): ?string;
 
@@ -271,6 +324,67 @@ abstract class CatalogListDefinition
     protected function sync(Model $item, array $data): void {}
 
     /**
+     * Narrows its page by its own filters, or to what is in use.
+     *
+     * @param  Builder<TModel>  $query
+     * @param  array<string, string|null>  $filters
+     */
+    protected function filter(Builder $query, array $filters): void {}
+
+    /**
+     * What else changes when it is archived.
+     *
+     * @param  TModel  $item
+     */
+    protected function archiving(Model $item): void {}
+
+    /**
+     * The line under its name in its view.
+     *
+     * @param  TModel  $item
+     */
+    protected function about(Model $item): string
+    {
+        return $this->title();
+    }
+
+    /**
+     * What archiving it does, in the window that asks.
+     *
+     * @param  TModel  $item
+     */
+    protected function archiveText(Model $item): string
+    {
+        return 'Nothing uses it. It leaves this list.';
+    }
+
+    /**
+     * What switching it off does, in the window that asks.
+     *
+     * @param  TModel  $item
+     */
+    protected function offText(Model $item): string
+    {
+        return 'It cannot be picked any more. What already uses it keeps it.';
+    }
+
+    /**
+     * The button of that window.
+     *
+     * @param  TModel  $item
+     */
+    protected function offButton(Model $item): string
+    {
+        return $this->words()['ask_off'];
+    }
+
+    /** "1 stone type uses it", or null when nothing does. */
+    protected static function uses(int $count, string $what): ?string
+    {
+        return $count === 0 ? null : self::count($count, $what).($count === 1 ? ' uses it' : ' use it');
+    }
+
+    /**
      * A check the rules cannot make alone.
      *
      * @param  TModel|null  $item
@@ -283,7 +397,7 @@ abstract class CatalogListDefinition
      * @param  TModel  $item
      * @return array<string, mixed>
      */
-    private function present(Model $item): array
+    private function present(Model $item, ?string $archivedBy): array
     {
         $row = $this->row($item);
 
@@ -293,9 +407,30 @@ abstract class CatalogListDefinition
             'image' => $row['image'] ?? null,
             'cells' => $row['cells'],
             'active' => $this->hasSwitch ? (bool) $item->getAttribute('is_active') : null,
+            'archived' => $item->getAttribute('archived_at') === null ? null : LocalTime::from($item->getAttribute('archived_at'))->format('M j, Y'),
+            'archived_by' => $archivedBy,
+            'about' => $this->about($item),
+            'facts' => $row['facts'],
+            'busy' => $this->busy($item),
+            'archive_text' => $this->archiveText($item),
+            'off_text' => $this->offText($item),
+            'off_button' => $this->offButton($item),
             'values' => $row['values'],
             'fixed' => $row['fixed'] ?? [],
         ];
+    }
+
+    /**
+     * Why the page does not archive it, or null when it can.
+     *
+     * @param  TModel  $item  From `query`.
+     */
+    private function busy(Model $item): ?string
+    {
+        $usage = $this->usage($item);
+
+        return $usage === null ? null : Str::ucfirst($usage).', so it cannot be archived.'
+            .($this->hasSwitch && $this->canSwitchOff && $item->getAttribute('is_active') ? ' Switch it off instead.' : '');
     }
 
     /**
@@ -340,9 +475,7 @@ abstract class CatalogListDefinition
      */
     public function live(): Builder
     {
-        $query = $this->model()::query();
-
-        return $this->keepsArchived ? $query->whereNull('archived_at') : $query;
+        return $this->model()::query()->whereNull('archived_at', not: $this->listsArchived);
     }
 
     /** "1 stone", "12 stones". */
@@ -392,13 +525,7 @@ abstract class CatalogListDefinition
     /** @return array<string, mixed> The display order field. */
     protected static function orderField(): array
     {
-        return ['name' => 'sort_order', 'label' => 'Display order', 'type' => 'number', 'group' => 'Display', 'hint' => 'Lower comes first. Left empty, a new one goes last.'];
-    }
-
-    /** @return array<string, mixed> The switch, in the drawer. */
-    protected static function activeField(string $label, string $hint): array
-    {
-        return ['name' => 'is_active', 'label' => $label, 'type' => 'switch', 'group' => 'Display', 'hint' => $hint];
+        return ['name' => 'sort_order', 'label' => 'Display order', 'type' => 'number', 'width' => 'half'];
     }
 
     /** @return array<string, list<string>> The rules of the display order and the switch. */
@@ -406,13 +533,13 @@ abstract class CatalogListDefinition
     {
         return [
             ...($this->hasOrder ? ['sort_order' => ['nullable', 'integer', 'min:0', 'max:32000']] : []),
-            ...($this->hasSwitch ? ['is_active' => ['required', 'boolean']] : []),
+            ...($this->hasSwitch ? ['is_active' => ['sometimes', 'boolean']] : []),
         ];
     }
 
     /**
-     * The display order and the switch from the drawer. Left empty, a new
-     * item goes last and one already listed keeps its place.
+     * The display order and the switch. Left empty, a new item goes last and
+     * one already listed keeps its place. A new one is on.
      *
      * @param  TModel  $item
      * @param  array<string, mixed>  $data
@@ -427,7 +554,7 @@ abstract class CatalogListDefinition
         }
 
         if ($this->hasSwitch) {
-            $item->setAttribute('is_active', (bool) ($data['is_active'] ?? false));
+            $item->setAttribute('is_active', (bool) ($data['is_active'] ?? ($item->exists ? $item->getAttribute('is_active') : true)));
         }
     }
 

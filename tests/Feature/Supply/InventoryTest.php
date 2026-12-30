@@ -15,8 +15,10 @@ use App\Models\FurnitureType;
 use App\Models\Inquiry;
 use App\Models\InquiryItem;
 use App\Models\Product;
+use App\Models\Size;
 use App\Models\StockItem;
 use App\Models\StoneType;
+use App\Models\Thickness;
 use App\Models\User;
 use App\Services\JobOrderService;
 use App\Services\MaterialReleaseService;
@@ -28,6 +30,7 @@ use App\Services\StockService;
 use App\Support\StockLevels;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -44,6 +47,11 @@ beforeEach(function () {
     $this->flamed = Finish::query()->create(['name' => 'Flamed']);
     $this->type->finishes()->attach([$this->polished->id => ['sort_order' => 0], $this->honed->id => ['sort_order' => 1]]);
     $this->brand = Brand::query()->create(['slug' => 'regray', 'name' => 'Regray Stone', 'logo_file_id' => File::query()->create(['disk' => 'public', 'path' => 'logo.png', 'original_name' => 'logo.png', 'mime_type' => 'image/png', 'size_bytes' => 1])->id]);
+    foreach ([['3.2', '1.6'], ['3.2', '1.7'], ['3.2', '1.5'], ['1.7', '3.3']] as [$width, $length]) {
+        Size::query()->create(['width' => $width, 'length' => $length, 'unit' => 'm']);
+    }
+    Thickness::query()->create(['value' => '2', 'unit' => 'cm']);
+    Thickness::query()->create(['value' => '30', 'unit' => 'mm']);
     $this->furnitureType = FurnitureType::query()->create(['slug' => 'side-tables', 'name' => 'Side Tables']);
     $this->calacatta = Product::query()->create(['type' => ProductType::Stone, 'name' => 'Calacatta', 'slug' => 'calacatta', 'brand_id' => $this->brand->id]);
     $this->calacatta->stone()->create(['stone_type_id' => $this->type->id, 'origin' => 'Italy']);
@@ -106,6 +114,40 @@ test('a stone needs its finish and photos', function () {
     expect(StockItem::query()->count())->toBe(0);
 });
 
+test('a stone takes its size and thickness from the lists, whatever unit they are in', function () {
+    Size::query()->create(['width' => '320', 'length' => '160', 'unit' => 'cm']);
+    Size::query()->create(['width' => '63', 'length' => '126', 'unit' => 'in']);
+    Size::query()->create(['width' => '5', 'length' => '5', 'unit' => 'm', 'archived_at' => now()]);
+    // In the wrong unit, so too big for a slab.
+    Size::query()->create(['width' => '320', 'length' => '160', 'unit' => 'm']);
+    Thickness::query()->create(['value' => '1.25', 'unit' => 'in']);
+
+    $this->actingAs($this->mario)->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
+        // 320 x 160 cm and 3.2 x 1.6 m are one choice.
+        ->where('choices.sizes', fn (Collection $sizes): bool => $sizes->where('value', '3.2x1.6')->count() === 1
+            && $sizes->contains(['value' => '1.6x3.2', 'label' => '63 x 126 in'])
+            && ! $sizes->contains('value', '5x5') && ! $sizes->contains('value', '320x160'))
+        ->where('choices.thicknesses', fn (Collection $all): bool => $all->contains(['value' => '31.8', 'label' => '1.25 in']) && $all->contains(['value' => '20', 'label' => '2 cm'])));
+
+    $post = fn (array $more) => $this->post(route('supply.inventory.stones.store'), ($this->form)($more));
+    $post(['width' => '3.11'])->assertSessionHasErrors(['width' => 'Choose a size from the list.']);
+    $post(['width' => '5', 'length' => '5'])->assertSessionHasErrors('width');
+    $post(['thickness' => '25'])->assertSessionHasErrors(['thickness' => 'Choose a thickness from the list.']);
+    $post(['thickness' => '31.8'])->assertSessionHasNoErrors();
+    expect(StockItem::query()->sole()->thickness)->toBe('31.8');
+});
+
+test('a stone whose size is not on the list keeps it when it is corrected', function () {
+    $stone = ($this->piece)(['width' => '3.02', 'length' => '1.91', 'thickness' => '19']);
+    $save = fn (array $more) => $this->actingAs($this->mario)->post(route('supply.inventory.details', $stone), [
+        'label' => 'Calacatta Snow', 'width' => '3.02', 'length' => '1.91', 'thickness' => '19', 'finished' => '0', 'finish_id' => null, 'photos' => [($this->photo)()], 'main' => 'n0', ...$more,
+    ]);
+
+    $save(['width' => '3.03'])->assertSessionHasErrors('width');
+    $save([])->assertSessionHasNoErrors();
+    expect($stone->refresh()->only(['label', 'width', 'thickness']))->toBe(['label' => 'Calacatta Snow', 'width' => '3.02', 'thickness' => '19.0']);
+});
+
 test('photos that are too big together are refused', function () {
     $photos = fn (int $count): array => array_map(fn (): UploadedFile => ($this->photo)()->size(10_000), range(1, $count));
     $post = fn (int $count) => $this->post(route('supply.inventory.stones.store'), ($this->form)(['photos' => $photos($count)]));
@@ -115,42 +157,48 @@ test('photos that are too big together are refused', function () {
     expect(StockItem::query()->count())->toBe(1)->and(6 * 10_000 * 1024)->toBeLessThan(StockPhotos::MOST_BYTES);
 });
 
-test('a new stone stays off the website and the inquiry form, and more of it can be added', function () {
+test('a new stone is on the website right away, and more of it can be added', function () {
     $this->post(route('supply.inventory.stones.store'), ($this->newStone)())->assertSessionHasNoErrors()->assertInertiaFlash('toast.message', 'Aurora Gold I was added.');
     $aurora = Product::query()->where('name', 'Aurora Gold')->sole();
     $cover = $aurora->images()->sole()->file;
 
-    expect($aurora->is_active)->toBeFalse()->and($aurora->needs_check)->toBeTrue()
+    expect($aurora->is_active)->toBeTrue()
         ->and($cover->disk)->toBe('public')
         ->and($cover->id)->not->toBe(StockItem::query()->sole()->photos()->sole()->file_id);
     Storage::disk('public')->assertExists($cover->path);
-    $this->get(route('stones.show', $aurora))->assertNotFound();
+    $this->get(route('stones.show', $aurora))->assertOk();
 
     $this->post(route('supply.inventory.stones.store'), ($this->newStone)())->assertSessionHasErrors(['name' => 'Aurora Gold is already in the list.']);
     $this->post(route('supply.inventory.stones.store'), ($this->form)(['product_id' => $aurora->id]))->assertSessionHasNoErrors();
     expect(StockItem::query()->where('product_id', $aurora->id)->count())->toBe(2);
-
-    // Corrected here until it is checked.
-    $update = ['name' => 'Aurora Honey', 'stone_type_id' => $this->type->id, 'brand_id' => $this->brand->id, 'origin' => 'India'];
-    $this->post(route('supply.inventory.stones.update', $aurora), $update)->assertSessionHasNoErrors();
-    expect($aurora->refresh()->name)->toBe('Aurora Honey')->and($aurora->stone->origin)->toBe('India');
-
-    $aurora->update(['needs_check' => false, 'is_active' => true]);
-    $this->post(route('supply.inventory.stones.update', $aurora), [...$update, 'name' => 'Other'])
-        ->assertInertiaFlash('toast.message', 'Aurora Honey is already checked, so only the Administrator can change it.');
-    expect($aurora->refresh()->name)->toBe('Aurora Honey');
 
     // One the owner took off the website is not offered.
     $aurora->update(['is_active' => false]);
     $this->post(route('supply.inventory.stones.store'), ($this->form)(['product_id' => $aurora->id]))->assertSessionHasErrors('product_id');
 });
 
-test('a new stone is not offered on the inquiry form', function () {
+test('the migration shows what waited for a check, but not a returned piece that was archived', function () {
+    $this->post(route('supply.inventory.stones.store'), ($this->newStone)())->assertSessionHasNoErrors();
+    $this->post(route('supply.inventory.furniture.store'), ($this->table)())->assertSessionHasNoErrors();
+    $this->post(route('supply.inventory.furniture.store'), ($this->table)(['name' => 'Gone Table']))->assertSessionHasNoErrors();
+    StockItem::query()->where('label', 'Gone Table')->sole()->update(['archived_at' => now()]);
+    $this->calacatta->update(['is_active' => false]);
+
+    $migration = require database_path('migrations/2026_12_29_000001_show_new_stock_without_a_check.php');
+    $migration->down();
+    DB::table('products')->whereIn('name', ['Aurora Gold', 'Duo Side Table', 'Gone Table'])->update(['needs_check' => true, 'is_active' => false]);
+    $migration->up();
+
+    expect(Product::query()->whereIn('name', ['Aurora Gold', 'Duo Side Table', 'Gone Table', 'Calacatta'])->where('is_active', true)->orderBy('name')->pluck('name')->all())
+        ->toBe(['Aurora Gold', 'Duo Side Table']);
+});
+
+test('a new stone is offered on the inquiry form', function () {
     $this->post(route('supply.inventory.stones.store'), ($this->newStone)())->assertSessionHasNoErrors();
     $form = (new ReflectionClass(InquiryForm::class))->getMethods(ReflectionMethod::IS_STATIC);
     $options = collect($form)->first(fn (ReflectionMethod $method): bool => $method->getName() === 'options');
 
-    expect(collect($options->invoke(null)['products'])->pluck('name')->all())->toBe(['Calacatta']);
+    expect(collect($options->invoke(null)['products'])->pluck('name')->sort()->values()->all())->toBe(['Aurora Gold', 'Calacatta']);
 });
 
 test('a stone’s details, photos and main photo can be corrected, and only Supply Operations opens them', function () {
@@ -202,6 +250,17 @@ test('an order gets a stone that is big enough either way round, of its finish o
 
     $item->update(['finish_id' => $this->polished->id, 'width' => null, 'length' => null]);
     expect(($this->offers)($item))->toContain($small->id)->not->toContain($thick->id);
+});
+
+test('an order asked for in inches or millimetres gets the stone kept in metres', function () {
+    $thin = ($this->piece)(['width' => '1.60', 'length' => '3.20', 'thickness' => '20']);
+    $small = ($this->piece)(['width' => '1.50', 'length' => '3.00', 'thickness' => '31.8']);
+    $right = ($this->piece)(['width' => '1.60', 'length' => '3.20', 'thickness' => '31.8']);
+    $item = ($this->ask)($this->calacatta, ['width' => '63', 'length' => '126', 'size_unit' => 'in', 'thickness' => '1.25', 'thickness_unit' => 'in']);
+
+    expect(StockService::candidates($item, null, false)->keys()->all())->toBe([$right->id]);
+    $item->update(['width' => '1600', 'length' => '3200', 'size_unit' => 'mm']);
+    expect(StockService::candidates($item->refresh(), null, false)->keys()->all())->toBe([$right->id]);
 });
 
 test('a stone that is too small is not held, and blocks the approval', function () {
@@ -283,7 +342,7 @@ test('the pages count rows, not pieces, and take the same number of queries', fu
     $this->get(route('supply.inventory', ['page' => 2]))->assertInertia(fn (Assert $page) => $page->has('rows', 3)->where('paging.total', 13));
 });
 
-test('returned furniture is added, corrected and archived until it is checked', function () {
+test('returned furniture is on the website right away, and is corrected and archived by Supply Operations', function () {
     $this->post(route('supply.inventory.furniture.store'), ($this->table)(['condition' => 'marks']))->assertSessionHasErrors(['condition_note' => 'Say what the marks are.']);
     $this->post(route('supply.inventory.furniture.store'), ($this->table)(['photos' => []]))->assertSessionHasErrors('photos');
     // An order that never got its materials has nothing to return.
@@ -293,7 +352,7 @@ test('returned furniture is added, corrected and archived until it is checked', 
     $item = StockItem::query()->sole();
     $product = $item->product;
     expect($product->furniture->is_finished)->toBeTrue()
-        ->and($product->is_active)->toBeFalse()
+        ->and($product->is_active)->toBeTrue()
         ->and($product->images()->count())->toBe(2)
         ->and($item->size())->toBe('60 × 60 × 45 cm');
 
@@ -308,19 +367,14 @@ test('returned furniture is added, corrected and archived until it is checked', 
         ->where('rows.0.kind', 'furniture')
         ->where('rows.0.details', 'Good as new')
         ->where('rows.0.edit.height', '50')
-        ->where('rows.0.on_website', false)
+        ->where('rows.0.on_website', true)
         ->where('rows.0.history.0.title', 'Edited'));
 
-    // On the website, only the Administrator changes it.
-    $product->update(['needs_check' => false, 'is_active' => true]);
-    $this->post(route('supply.inventory.furniture.update', $item), ($this->table)())->assertInertiaFlash('toast.type', 'error');
-    $this->post(route('supply.inventory.furniture.archive', $item))->assertInertiaFlash('toast.type', 'error');
-    $this->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page->where('rows.0.edit', null)->where('rows.0.pieces.0.can_edit', false));
-    expect($item->refresh()->archived_at)->toBeNull();
-
-    $product->update(['needs_check' => true, 'is_active' => false]);
+    $this->get(route('furniture.show', $product))->assertOk();
     $this->post(route('supply.inventory.furniture.archive', $item))->assertInertiaFlash('toast.message', 'Duo Table, DUO-0001 archived.');
     expect(StockLevels::available([$item->id]))->toBe([$item->id => 0.0]);
+    // Its page goes with it.
+    $this->get(route('furniture.show', $product))->assertNotFound();
     $this->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page->has('rows', 0));
     $this->post(route('supply.inventory.count', $item), ['counted' => '1', 'reason' => 'Found.'])->assertInertiaFlash('toast.type', 'error');
 });
@@ -381,7 +435,7 @@ test('nobody else changes the inventory', function (Role $role) {
     $stone = ($this->piece)();
     $this->actingAs(staff($role));
 
-    foreach ([['stones.store', []], ['stones.update', $this->calacatta], ['furniture.store', []], ['furniture.update', $stone], ['furniture.archive', $stone], ['materials.store', []], ['details', $stone]] as [$name, $for]) {
+    foreach ([['stones.store', []], ['furniture.store', []], ['furniture.update', $stone], ['furniture.archive', $stone], ['materials.store', []], ['details', $stone]] as [$name, $for]) {
         $this->post(route("supply.inventory.{$name}", $for))->assertForbidden();
     }
 
@@ -405,21 +459,6 @@ test('a held stone cannot be corrected so that it no longer fits its order', fun
     // Still big enough turned around, and any finish can still be put on it.
     $save(['label' => 'Calacatta Snow', 'width' => '1.7', 'length' => '3.3', 'finished' => '0', 'finish_id' => null])->assertSessionHasNoErrors();
     expect($stone->refresh()->label)->toBe('Calacatta Snow')->and($stone->length)->toBe('3.30');
-});
-
-test('the type of a new stone cannot change to one that does not come in the finish of a piece', function () {
-    $granite = StoneType::query()->create(['slug' => 'granite-test', 'name' => 'Granite', 'description' => 'Speckled.']);
-    $granite->finishes()->attach($this->honed->id, ['sort_order' => 0]);
-    $this->post(route('supply.inventory.stones.store'), ($this->newStone)(['finished' => '1', 'finish_id' => $this->polished->id]))->assertSessionHasNoErrors();
-    $aurora = Product::query()->where('name', 'Aurora Gold')->sole();
-    $save = fn (string $name) => $this->post(route('supply.inventory.stones.update', $aurora), ['name' => $name, 'stone_type_id' => $granite->id, 'brand_id' => $this->brand->id, 'origin' => 'Brazil']);
-
-    $save('Aurora')->assertSessionHasErrors(['stone_type_id' => 'Aurora Gold I is Polished, which Granite does not come in.']);
-    expect($aurora->refresh()->name)->toBe('Aurora Gold');
-
-    StockItem::query()->sole()->update(['finish_id' => $this->honed->id]);
-    $save('Aurora')->assertSessionHasNoErrors();
-    expect($aurora->stone()->sole()->stone_type_id)->toBe($granite->id);
 });
 
 test('a held stone that breaks while its order lets go is not made available again', function () {

@@ -60,12 +60,13 @@ An inquiry starts with the client or with Marketing, and Marketing claims the le
 1. Every Marketing user sees unclaimed chats, inquiries and showroom bookings.
 2. The first to claim becomes the lead owner, and the claim locks for everyone else.
 3. If the client already has a claimed lead, a new inquiry or showroom booking goes to the same lead owner.
-4. Only the Administrator can move a claimed lead to another Marketing user, with a reason. Its inquiries, bookings and chats move with it.
+4. Only the Administrator can move a claimed lead to another Marketing user, with a reason. Its inquiries, bookings and chats move with it, and both Marketing users are notified.
 5. Marketing can create the inquiry from the chat, or ask the client to send the form.
 
 ### The Leads page
 
 - **Needs action** is at the top. It shows the user's own showroom visits that need a sales person, the soonest first, then the unclaimed leads. The section hides when nothing waits.
+- The Administrator has the same page with **Every lead**: the claimed leads of all Marketing users, with the lead owner. They can do what the lead owner can on each one, such as qualify it or book a visit, and the lead owner stays the same. Only the lead owner opens the client’s own chat. Others open the group chat.
 - A new lead who booked a showroom visit is claimed first. Its card then changes to a visit that needs a sales person. If a sales person declined, the card shows who and why.
 - **Claimed by you** lists the user's own leads, with the inquiry, the date they claimed it and the lead status. They can search, filter by status, and sort by the newest or oldest claim.
 - The number beside Leads in the menu counts the unclaimed leads and the user's own visits that need a sales person.
@@ -171,7 +172,7 @@ These are carried over from Regray as they are. A stone-row question is answered
 
 An item becomes a preorder when the stone is not available in the quantity requested.
 
-There are two kinds of furniture:
+There are two types of furniture:
 
 - **Made by Regray:** made for the project from stone. It is never a preorder itself, but its stone can be.
 - **Returned:** a finished piece that came back from an order and can be sold again. It is sold from stock and is never a preorder. Regray does not buy ready-made furniture to resell.
@@ -212,12 +213,12 @@ Marketing decides this for each inquiry. A client keeps one lead and one lead ow
 - The system posts cards for site visits, quotations, billing statements, payment reminders, receipts, schedules and status changes.
 - A card never shows a quotation the owner has not approved.
 - A client with no account has no group chat. Sales logs the negotiation as notes on the inquiry.
-- When that client registers and the Administrator links the record to the account, each of their qualified inquiries that is not completed or cancelled gets its group chat, with the client, the sales person and the draftsman in it, and the lead owner as a reader.
+- When that client registers and the Administrator links the record to the account, each of their qualified inquiries that is not completed or cancelled gets its group chat, with the client, the sales person and the draftsman in it, and the lead owner as a reader. The lead owner is told, and points of the account go to the record. If the account has already started its own chat or inquiry, or both have points, they cannot be linked.
 - The chat stays open for a year after the inquiry is completed or cancelled, so the client can still write about the warranty or an aftercare question. After that everyone can read it, but nobody can write in it.
 
 ### Chat cards
 
-The system posts three kinds of message, so the client and the team can follow the inquiry from the chat.
+The system posts three types of message, so the client and the team can follow the inquiry from the chat.
 
 - **A card** for something the client may act on or keep. It always shows how that thing stands now, so its badge and buttons change after it is posted.
 - **A status card** each time the inquiry status or the payment status changes. It shows the old and new status as the client sees them, and who set it. It never shows the reason, because staff write it for the team.
@@ -269,6 +270,7 @@ _Diagram: Only an approved quotation crosses to the client (quotation approval �
 - Only one quotation waits for the owner at a time.
 - The owner must give a reason when returning a quotation. Sales corrects it and submits again.
 - When the owner is away, the backup that the Administrator has named can approve. Only the Administrator names the backup, and for which dates; the owner cannot. The Administrator can approve at any time.
+- The Administrator’s Approvals page lists every quotation, refund, order check and client’s answer that waits, and each can be answered there.
 - A revision gets a new number (R1, R2, R3). Older versions stay readable for staff and are marked as replaced. The client opens only the latest version the owner approved.
 - While a revision waits for the owner, the client still sees the last approved version.
 - The client can approve only the latest approved version.
@@ -292,7 +294,7 @@ The new system creates its own quotation letter as a PDF. Regray’s quotation t
 | Signatures     | The owner, and the client under Conforme                                                                                                     |
 
 - The sample prints fixed payment percentages. The new letter does not, because the payment scheme comes from each quotation.
-- The other terms start from the sample’s wording. The Administrator can edit them in settings, so a new rate or bank account needs no code change.
+- The other terms start from the sample’s wording. The Administrator adds, edits, orders and removes them on the Quotation terms page, so a new rate or bank account needs no code change.
 - A change to the settings applies to new quotations only. Quotations already sent keep their terms.
 
 ### Changes after approval or payment
@@ -508,10 +510,10 @@ _Diagram: Only the Marketing user who claimed the lead assigns Sales (showroom b
 ### Rules
 
 - When a client with no claimed lead books, every Marketing user sees the booking. The first to claim the lead becomes the lead owner and can then assign Sales.
-- If the lead is already claimed, the booking goes straight to its lead owner. Only that Marketing user can assign Sales, from the Leads page or the Showroom visits page.
+- If the lead is already claimed, the booking goes straight to its lead owner. Only that Marketing user or the Administrator can assign Sales, from the Leads page or the Showroom visits page.
 - Visits are open every day except holidays, from 10:00 AM to 6:00 PM, in 30-minute steps. Nobody can book a date on the Administrator’s holiday list. Clients book from the next day onward, and Marketing can book for the same day.
 - If a holiday is added on a date that already has bookings, the system notifies the lead owner of each one, or all Marketing if the lead is unclaimed. They move the visit to another day with the client.
-- Marketing can book for a client whose lead they own, with or without an account. Booking for a new client makes them the lead owner.
+- Marketing can book for a client whose lead they own, with or without an account. Booking for a new client makes them the lead owner. The Administrator can book for any client with a claimed lead, and picks the sales person in the same window.
 - Only the assigned sales person can approve or decline. Declining needs a reason and sends the booking back to the lead owner. Approving, declining, and marking that the client attended or did not come each ask to confirm in their own window first.
 - A site visit works the same way. Marking it as visited, changing its date and cancelling it each open their own window, from the card above the calendar or from the visit itself. Changing the date and cancelling need a reason.
 - The client and the lead owner can change or cancel a booking, with a reason. Sales approves again when the date or time moves, or when the client changes anything.
@@ -636,54 +638,58 @@ Anyone can browse the website without signing in. It carries over Regray’s cur
 
 The Administrator keeps the catalog on the same pages as in Regray. Changes from Regray are listed at the end of this section, and come from the new operations and inventory flow.
 
-| Menu              | Page              | What it manages                                                                                    | Layout     |
-| ----------------- | ----------------- | -------------------------------------------------------------------------------------------------- | ---------- |
-| Brands            | Brands            | The brands shown across the website                                                                | Card grid  |
-| Products          | All products      | Stones and furniture                                                                               | Data table |
-|                   | Stone types       | The kinds of stone, with the finishes, edge profiles, applications and care tips their stones show | Data table |
-|                   | Sizes             | The slab sizes a stone can come in                                                                 | Data table |
-|                   | Thicknesses       | The thicknesses a stone can be cut in                                                              | Data table |
-|                   | Finishes          | The finishes a stone type comes in and an inquiry asks for                                         | Data table |
-|                   | Edge profiles     | The edges a stone type is cut with and an inquiry asks for                                         | Data table |
-|                   | Furniture types   | The kinds of furniture a piece is filed under                                                      | Data table |
-|                   | Applications      | Where a stone type suits, as its stones’ pages list it                                             | Data table |
-|                   | Care tips         | How to care for a stone, as its stone type’s pages list it                                         | Data table |
-| Services          | All services      | What clients can ask for on the inquiry form                                                       | Data table |
-|                   | Service types     | The first choice of “What do you need?”                                                            | Data table |
-|                   | Questions         | What a service can ask about a project or a stone row                                              | Data table |
-|                   | Choices           | The choices questions pick from, with their pictures, descriptions and services                    | Data table |
-| Price list        | Price list        | Product and service prices. New, not in Regray                                                     | Data table |
-| Finished projects | Finished projects | The website’s finished projects, called Showcases in Regray, and their categories                  | Card grid  |
+| Menu           | Page            | What it manages                                                                                    | Layout     |
+| -------------- | --------------- | -------------------------------------------------------------------------------------------------- | ---------- |
+| Brands         | Brands          | The brands shown across the website                                                                | Card grid  |
+| Inventory      | Inventory       | Stones, furniture and materials, in stock                                                          | Data table |
+| Specifications | Stone types     | The types of stone, with the finishes, edge profiles, applications and care tips their stones show | Data table |
+|                | Sizes           | The slab sizes a stone can come in                                                                 | Data table |
+|                | Thicknesses     | The thicknesses a stone can be cut in                                                              | Data table |
+|                | Finishes        | The finishes a stone type comes in and an inquiry asks for                                         | Data table |
+|                | Edge profiles   | The edges a stone type is cut with and an inquiry asks for                                         | Data table |
+|                | Furniture types | The types of furniture a piece is filed under                                                      | Data table |
+|                | Applications    | Where a stone type suits, as its stones’ pages list it                                             | Data table |
+|                | Care tips       | How to care for a stone, as its stone type’s pages list it                                         | Data table |
+| Services       | All services    | What clients can ask for on the inquiry form                                                       | Data table |
+|                | Service types   | The first choice of “What do you need?”                                                            | Data table |
+|                | Questions       | What a service can ask about a project or a stone row                                              | Data table |
+|                | Choices         | The choices questions pick from, with their pictures, descriptions and services                    | Data table |
+| Projects       | Projects        | The website’s finished projects, called Showcases in Regray, and their categories                  | Card grid  |
 
 **How every catalog page works:**
 
 - A search box on the left, filters on the right, then the rows. A data table shows 10 rows per page, with “Showing 11–20 of 42” and a pager.
-- **Add**, **View** and **Edit** open a drawer from the right. The drawer’s fields are grouped under headings, such as Identity, Images, Details and Display.
-- A row’s switch turns it on or off. An item that is off stays on the inquiries and quotations that use it, but cannot be picked again.
-- **Archive** asks first. An item can be archived only while nothing uses it. Otherwise the page asks to switch it off instead. Archived items leave the page and the website.
-- Items with a display order show an **Order** column and are listed in that order.
+- Each page has its own place in the menu, without tabs. **Add**, **View** and **Edit** open a window.
+- A row shows whether it is on as a badge. Its three dots hold **Edit**, the action that switches it on or off, and **Archive**. An item that is off stays on the products, inquiries and quotations that use it, but cannot be picked again. Editing never switches an item. Choices have no switch.
+- **Archive** asks first. An item can be archived only while nothing uses it. Otherwise the window says what uses it and offers to hide it instead. Archived items leave the website, and the page shows them only under its **Archived** status, with who archived them and when. **Restore** asks first, and the item comes back switched off, except a choice, which is offered again at once. It is refused while what it belongs to is archived, or when another item has taken its name. A restored holiday closes its day again at once.
+- A field whose values have a page of their own, such as a size, thickness, finish or brand, is a dropdown or tick boxes, never typed. One that is switched off is offered only where it is used already.
 - Names are unique, ignoring case. A slug is made from the name when the item is added and does not change afterwards, because links use it.
 - Each save runs in one database transaction with its audit log entry.
 - Only users with `catalog.manage` can open these pages, and the server checks it on every action.
 
-**All products**
+**Inventory**
 
-| Part    | What it holds                                                                                                                                                                                                                                                                       |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Columns | Product (thumbnail and name), Kind (stone or furniture), Brand, Type, Details, Status, Actions                                                                                                                                                                                      |
-| Filters | Search by name, kind (all, stones, furniture), brand, status (all, active, inactive)                                                                                                                                                                                                |
-| Drawer  | Identity: name, slug, brand, kind, stone type or furniture type. Images: thumbnail and gallery. Details: description; for a stone, origin, size note and its size rows (a size with a thickness, or no set size); for furniture, table shape and table base design. Display: active |
+| Part     | What it holds                                                                                                                                                                                                                                                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Columns  | Product (thumbnail, name, and its brand or the order it came back from), Type, Details (stone or furniture type), In stock, Price, State, Actions                                                                                                                                                                                   |
+| Filters  | Search by name, type (stones, furniture, materials), brand, status (on website, hidden, low stock, archived)                                                                                                                                                                                                                        |
+| Add item | Supply Operations’ own choice and windows: a stone, returned furniture or materials. For a new stone and for returned furniture they also have the price and its unit                                                                                                                                                               |
+| Edit     | A stone: name, stone type, brand, origin, description, 1 to 13 photos, its sizes (a size with a thickness, or no set size, with a price and unit), size note. Returned furniture: Supply Operations’ window with the price. Furniture made by Regray: name, type, brand, table shape, table base design, price, description, photos |
 
+- The Administrator adds only stock: stones, returned furniture and materials. Supply Operations’ page never gets a price, and the server refuses one from it.
+- The price of a new stone goes on the size row its size and thickness come from.
+- Each product is one row, with all its pieces in stock. The Administrator adds and corrects stock and materials here too, with the same actions as Supply Operations. Materials have no price.
+- Photos of stones, furniture and projects are picked in one field, as in Supply Operations’ forms. A star marks the cover photo, which shows first on the website. A cover that is no longer the cover stays as an ordinary photo, and removing the cover makes the next photo the cover. New photos can be JPG, PNG or WebP, up to 10 MB each, 60 MB together and 20 at a time.
 - A stone’s size rows decide what the inquiry form lists on its stone row.
 - A piece of furniture’s table shape and base design are picked from the choices its service offers, without a custom or “advise me” one.
 
 **All services**
 
-| Part    | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Columns | Service, Service type, Details, Status (visible or hidden), Actions                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Filters | Search by name or description, service type, status (all, visible, hidden)                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Drawer  | Name, service type, description (up to 500 characters), picture, what it includes (up to 8 lines), needs stones and the stone types it is made from, how it reaches the client (delivery or pickup, or installed), the delivery line and the date line (up to 500 characters each), lead time in days (0 to 365), asks residential or commercial, offers backlit, is an application or asks which application, the questions it asks in order with required on or off, visible, display order |
+| Part    | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Columns | Service, Service type, Price, Asks, Status (visible or hidden), Actions                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Filters | Search by name or description, service type, status (all, visible, hidden, archived)                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Drawer  | Name, service type, description (up to 500 characters), price and unit, picture, what it includes (up to 8 lines), needs stones and the stone types it is made from, how it reaches the client (delivery or pickup, or installed), the delivery line and the date line (up to 500 characters each), lead time in days (0 to 365), asks residential or commercial, offers backlit, is an application or asks which application, the questions it asks in order with required on or off, visible, display order |
 
 - A service that needs stones must have at least one stone type. A service that needs no stones cannot ask a stone-row question.
 - An application cannot ask which application.
@@ -691,34 +697,36 @@ The Administrator keeps the catalog on the same pages as in Regray. Changes from
 
 **The lists**
 
-| List            | Columns                                          | Drawer                                                                                                                                                                            |
-| --------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stone types     | Stone types, Stones, On its stones’ pages, Order | Name, slug, description, thumbnail, finishes, edge profiles, applications, care tips, can be backlit                                                                              |
-| Sizes           | Size, Stones                                     | Width, length, unit                                                                                                                                                               |
-| Thicknesses     | Thickness, Stones                                | Thickness, unit                                                                                                                                                                   |
-| Finishes        | Finish, Kind, Stone types, Order                 | Name, description, picture, an “advise me” choice                                                                                                                                 |
-| Edge profiles   | Edge profile, Kind, Stone types, Order           | Name, description, picture, an “advise me” choice                                                                                                                                 |
-| Furniture types | Furniture type, Pieces, Order                    | Name, slug                                                                                                                                                                        |
-| Applications    | Application, Stone types                         | Name                                                                                                                                                                              |
-| Care tips       | Care tip, Stone types                            | Tip                                                                                                                                                                               |
-| Service types   | Service type, Services, Order, Visible           | Name, picture. Hiding a service type hides its services                                                                                                                           |
-| Questions       | Question, Answer, Asked, Services                | Question, answered on a stone row or for the project, answer type (choice, number, text, yes or no), its choices, suggested answers, what the own answer reads, the line under it |
-| Choices         | Choice, Kind, Offered for, Order                 | Name, description, picture, kind (ordinary, custom, advise me, same as stone), how a size is asked (diameter, or width × length), the services it is offered for                  |
+| List            | Columns                                | Drawer                                                                                                                                                                            |
+| --------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stone types     | Stone type, Stones, Order, Status      | Name, description, picture, can be backlit, finishes, edge profiles, applications, care tips                                                                                      |
+| Sizes           | Size, Stones that use it, Status       | Width, length, unit                                                                                                                                                               |
+| Thicknesses     | Thickness, Stones that use it, Status  | Thickness, unit                                                                                                                                                                   |
+| Finishes        | Finish, Type, Stone types, Order       | Name, description, picture, an “advise me” choice                                                                                                                                 |
+| Edge profiles   | Edge profile, Type, Stone types, Order | Name, description, picture, an “advise me” choice                                                                                                                                 |
+| Furniture types | Furniture type, Pieces, Order, Status  | Name                                                                                                                                                                              |
+| Applications    | Application, Stone types, Status       | Name                                                                                                                                                                              |
+| Care tips       | Care tip, Stone types, Status          | Tip                                                                                                                                                                               |
+| Service types   | Service type, Services, Order, Visible | Name, picture. Hiding a service type hides its services                                                                                                                           |
+| Questions       | Question, Answer, Asked, Services      | Question, answered on a stone row or for the project, answer type (choice, number, text, yes or no), its choices, suggested answers, what the own answer reads, the line under it |
+| Choices         | Choice, Type, Used by                  | Name, description, picture, type (ordinary, custom, advise me, same as stone), how a size is asked (diameter, or width × length), the services it is offered for                  |
 
 - A question picks its choices from the Choices list, so one choice, such as “Not sure yet, advise me”, is written once and used by several questions.
 - A question can have one custom choice and one “advise me” choice at most.
+- An archived question is taken off the services that ask it. One asked on a stone row, and the table shape and size questions, cannot be archived.
+- A choice cannot be archived while a question that uses it would be left with fewer than two.
 
-**Brands** shows a card per brand, with search by name. The drawer has Identity (name, slug, tagline, website), Images (logo and cover), About (description), Facts (label and value), what it makes, Social media and Display (active and order).
+**Brands** shows a card per brand, with search by name and status. Its window has the name, tagline, website, display order, logo, cover, description, facts (one on each line, such as “Founded: 1967”), what it makes and social links.
 
-**Finished projects** shows a card per project, with search by name. The drawer has Identity (name, slug, location, year completed), Images (cover and gallery), Overview, the products used, Categories and whether it is published.
+**Projects** shows a card per project, with search by name and status. Its window has the name, location, year completed, photos (1 to 31, one of them the cover photo), overview, the products used and categories.
 
 **Changes from Regray:**
 
-- **Price list** is a new page. A product price is set for a product size row and a unit, and a service price for a service and a unit, each from an effective date. A new price adds a row, so quotations keep the price they were made with. The AI quotation draft reads it.
-- **Returned furniture** is not added on these pages. Supply Operations adds it on the Inventory page. It needs no stones.
+- **Prices** are new, and are a field of the product and service forms, with no page of their own. A stone has a price for each size row, and a piece of furniture or a service has one. A price has a unit, can be left empty, and starts the day it is saved. A changed price adds a row, one corrected the same day changes that day’s row, and an emptied one takes the item’s prices off. Quotations keep the price they were made with. A price alone does not keep an item from being archived. The AI quotation draft will read them.
+- **Returned furniture** is added as stock, by Supply Operations or the Administrator. It needs no stones.
 - The website’s stock label comes from the inventory, not from these pages.
-- **Supplies** are not on these pages. Supply Operations adds them on the Inventory page.
-- A new stone can also be added by Supply Operations on the Inventory page. It stays off the website and the inquiry form until the Administrator checks it.
+- **Supplies**, shown as materials, are on the Inventory page only, and never on the website.
+- A new stone can also be added by Supply Operations on the Inventory page. It is on the website and the inquiry form right away.
 - Regray’s brands, products, services and showcases permissions become the one `catalog.manage` permission.
 
 ### Saved items and folders
@@ -761,9 +769,9 @@ Clients keep an address book, the way TikTok Shop does, so they do not type the 
 - Clients can change their name, email and phone number in Account & Security. Staff see the new name and phone number on the client’s record.
 - A client who registered with Google has no password. They can email themselves a link to set one, which signs them out.
 - Google sign-in uses Google OAuth through Laravel Socialite.
-- Staff accounts are created by the Administrator with a temporary password that must be changed.
+- Staff accounts are created by the Administrator with a random password, which the system shows to the Administrator once. The Administrator can also reset someone else’s password to a new random one. Its user must choose their own password at the next sign-in.
 - Password reset and two-factor authentication are available to all. Two-factor is required for the Owner, Accounting and Administrator.
-- An account deactivated by the Administrator loses access immediately and its history stays. Its user cannot take it back, and it is never deleted.
+- The Administrator gives a reason to deactivate an account, and it loses access immediately while its history stays. Someone with open inquiries or leads cannot be deactivated, or given another role, until a colleague has them. Its user cannot take it back, and it is never deleted.
 
 ### Deactivating an account
 
@@ -776,6 +784,7 @@ A client can close their own account in Account & Security. It is deactivated fi
 - What stays is their agreement to the Terms, their changes to the email switch and the audit log, with their dates and IP addresses. These records are never deleted, so the account’s row stays under the name **Deleted account**.
 - A client with a lead, inquiry, booking or chat cannot deactivate their account. They are told why and can contact Regray.
 - If Marketing opens a lead for a client during the 30 days, the account is not deleted. It stays deactivated.
+- Opening loyalty points are deleted with the client.
 - Staff cannot deactivate their own account. The Administrator manages it.
 
 ### Terms and policies
@@ -815,7 +824,7 @@ Regray Stone & Furnitures Corp is responsible for the personal data, under the D
 | Contact                 | The Data Protection Officer, at info@regraystone.com                                                                                                                                                             |
 
 - Erased details stay in the daily backups until those expire, which is up to 30 more days.
-- A published version is never changed. New wording is published as a new version with its own date.
+- A published version is never changed. New wording is saved as a draft, then published as a new version with its own date. Publishing asks to confirm that a lawyer and the Data Protection Officer reviewed it.
 
 ### Messaging
 
@@ -827,14 +836,15 @@ Regray Stone & Furnitures Corp is responsible for the personal data, under the D
 
 ### Inventory
 
-- One table holds stones, returned furniture and installation supplies, and can show all of them or one kind. There is one warehouse, so no location is kept.
+- One table holds stones, returned furniture and installation supplies, and can show all of them or one type. There is one warehouse, so no location is kept.
 - No two stones have the same pattern, so every stone is added one at a time, with its own label, number, photos and history. The label starts as the stone’s name and the next number, such as Calacatta II, and can be changed. Supply Operations can correct a stone’s details later.
 - A stone is either already finished, with its finish, or not finished yet. One that is not finished yet can fill an order for any finish.
-- Stones of the same kind, size, thickness and finish show as one row with their count. Opening the row shows each stone.
+- The size and thickness of a stone are picked from the Administrator’s Sizes and Thicknesses, when it is added, corrected or arrives from a preorder. A stone that has another size already can keep it.
+- Stones of the same type, size, thickness and finish show as one row with their count. Opening the row shows each stone.
 - Furniture in the inventory is only pieces returned from an order that can be sold again. Each has its own photos, size and condition, and is reserved, released, returned and marked damaged like a stone. Regray never buys or reorders ready-made furniture. Furniture made by Regray is built from the released stone and is not stocked.
 - Stones and returned furniture have 1 to 12 photos, one of them the main photo.
-- A new kind of stone, or a returned piece of furniture, added by Supply Operations stays off the website and the inquiry form until the Administrator checks it. Supply Operations can edit it until then, and can keep adding stones of that kind.
-- An order is matched to stones of the same kind, finish and thickness that are at least the size asked for, either way round. If no size was asked for, any size fits. The system picks a stone with the exact finish first, then the smallest that fits, then the oldest.
+- A new type of stone, or a returned piece of furniture, added by Supply Operations is on the website right away, and the stone on the inquiry form too. The Administrator changes a stone’s name, type, brand and origin after that. Supply Operations can still correct each stone, and edit or archive returned furniture. Archiving a returned piece takes it off the website.
+- An order is matched to stones of the same type, finish and thickness that are at least the size asked for, either way round. If no size was asked for, any size fits. The system picks a stone with the exact finish first, then the smallest that fits, then the oldest.
 - Installation supplies, such as adhesive, grout, cement and tools, are tracked by quantity and have no photos. Supply Operations adds them. They never appear on the website or in a quotation.
 - Stock states are available, reserved, released and damaged.
 - Reserved means held for a paid inquiry. Released means handed to one of its projects for cutting, building, delivery or installation. Supplies are released without being reserved first.
@@ -851,7 +861,6 @@ Coming next, decided but not built yet:
 - Clients will choose the exact piece, such as Calacatta II, on the brand page, the stone page and in the inquiry. On the brand page, each available piece will be its own card.
 - Clients will see only available pieces. A stone that is reserved, sold or damaged will be hidden from the website and the inquiry, because each one is unique.
 - A stone with no available pieces will still show as the general stone, marked **Available to order**. A client can ask for it without choosing a piece.
-- The Administrator will have a page for checking new stones and returned furniture. Until it is built, they stay off the website.
 
 ### Scheduling
 
@@ -903,7 +912,7 @@ Every role has a calendar that shows one month at a time, with no filters. On a 
 
 **Colours and legend**
 
-The colour says what a schedule is, and its style says how it stands. The legend explains both, and lists only the kinds that the role can see.
+The colour says what a schedule is, and its style says how it stands. The legend explains both, and lists only the types that the role can see.
 
 | Schedule             | Colour |
 | -------------------- | ------ |
@@ -935,14 +944,14 @@ Each style has an icon, an outline or a word too, so nobody has to tell schedule
 
 ### AI
 
-- **Quotation draft:** AI fills a draft from the inquiry's items, the price list and the standard terms. It flags anything missing instead of guessing.
+- **Quotation draft:** AI fills a draft from the inquiry's items, the prices on the products and services, and the standard terms. It flags anything missing instead of guessing.
 - **Analytics:** authorized users ask questions about leads, sales, collections, stock and project delays. Answers link to the records they came from.
 - AI only drafts and reads. It cannot submit, approve, send or change a status.
 - AI sees only what the person asking is allowed to see.
 
 ### Loyalty points
 
-The tiers and rates are the same as in Regray. Once a client has at least 1,000 points, they are used automatically on the next order, with no request and no approval.
+The tiers and rates start the same as in Regray. The Administrator can change the tiers, the benefits, what a point is worth and the fewest points that can be used. A tier cannot earn back more than a higher one. Once a client has at least 1,000 points, they are used automatically on the next order, with no request and no approval.
 
 | Tier     | Lifetime purchases from | Earns back |
 | -------- | ----------------------- | ---------- |
@@ -1023,8 +1032,10 @@ Permissions are granted to roles with Spatie, never to a user directly. Code che
 | Ask AI for analytics                                                                        | `ai.analytics`              | Owner, Sales, Accounting                                                                                      |
 | View reports                                                                                | `reports.view`              | Owner, Accounting                                                                                             |
 | View and export the audit log for the whole system                                          | `audit.view`                | Owner, Administrator                                                                                          |
-| Manage brands, products, services, website projects, the price list and holidays            | `catalog.manage`            | Administrator                                                                                                 |
-| Manage accounts, roles, settings and the legal pages                                        | `accounts.manage`           | Administrator                                                                                                 |
+| Manage brands, products, services, website projects, prices and holidays                    | `catalog.manage`            | Administrator                                                                                                 |
+| Manage accounts, roles, file limits, terms and legal pages                                  | `accounts.manage`           | Administrator                                                                                                 |
+| Manage points, tiers and benefits                                                           | `loyalty.manage`            | Administrator                                                                                                 |
+| See sign-ins, failed tasks and system health, and back up the database                      | `system.monitor`            | Administrator                                                                                                 |
 
 Every action in the system needs a permission in this table. If a new feature has an action that is not listed, add it here before building it. Only these need none: browsing the public website, and managing one’s own account, such as the profile, password, two-factor, email switch and agreement to the Terms.
 
@@ -1107,19 +1118,19 @@ Laravel’s default tables, including `users`, sessions, jobs and notifications,
 
 ### Products and stock
 
-| Table               | Main columns                                                                                                              | What it holds                                                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `products`          | brand\_id, type (stone, furniture, supply), name, slug, description, is\_active, needs\_check                             | Everything that can be saved, quoted or stocked. A supply can only be stocked, and has no brand. needs\_check is on until the Administrator checks it |
-| `stones`            | product\_id, stone\_type\_id, origin, size\_note                                                                          | Details only a stone has                                                                                                                              |
-| `furniture`         | product\_id, furniture\_type\_id, is\_finished, table\_shape\_option\_id, table\_base\_design\_option\_id                 | Details only furniture has. Finished means a returned piece, ready to sell. The shape and base design are options of its service’s questions          |
-| `product_images`    | product\_id, file\_id, position                                                                                           | Product photos                                                                                                                                        |
-| `product_variants`  | product\_id, size\_id, thickness\_id, low\_stock\_level                                                                   | The sizes a product is sold in. For a supply, its low-stock level                                                                                     |
-| `product_prices`    | product\_variant\_id, unit, price, effective\_from                                                                        | Price list for products                                                                                                                               |
-| `service_prices`    | service\_id, unit, price, effective\_from                                                                                 | Price list for services                                                                                                                               |
-| `stock_items`       | product\_id, finish\_id, label, width, length, height, thickness, code, condition, condition\_note, returned\_inquiry\_id | One row per stone or returned piece of furniture, or one per kind of supply. An empty finish on a stone means not finished yet                        |
-| `stock_item_photos` | stock\_item\_id, file\_id, position                                                                                       | Photos of a stone or returned piece. The first is the main photo                                                                                      |
-| `stock_movements`   | stock\_item\_id, inquiry\_item\_id, project\_supply\_id, type, quantity, reason, user\_id, moved\_at                      | Every stock change: received, reserved, released, returned, adjusted or damaged                                                                       |
-| `preorders`         | inquiry\_item\_id, quantity, ordered\_at, expected\_at, arrived\_at                                                       | Stone a client is waiting for                                                                                                                         |
+| Table               | Main columns                                                                                                              | What it holds                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `products`          | brand\_id, type (stone, furniture, supply), name, slug, description, is\_active                                           | Everything that can be saved, quoted or stocked. A supply can only be stocked, and has no brand.                                             |
+| `stones`            | product\_id, stone\_type\_id, origin, size\_note                                                                          | Details only a stone has                                                                                                                     |
+| `furniture`         | product\_id, furniture\_type\_id, is\_finished, table\_shape\_option\_id, table\_base\_design\_option\_id                 | Details only furniture has. Finished means a returned piece, ready to sell. The shape and base design are options of its service’s questions |
+| `product_images`    | product\_id, file\_id, position                                                                                           | Product photos                                                                                                                               |
+| `product_variants`  | product\_id, size\_id, thickness\_id, low\_stock\_level                                                                   | The sizes a product is sold in. For a supply, its low-stock level. For furniture, one row with no size that holds its price                  |
+| `product_prices`    | product\_variant\_id, unit, price, effective\_from                                                                        | Prices of products. Furniture has one row with no size for its price                                                                         |
+| `service_prices`    | service\_id, unit, price, effective\_from                                                                                 | Prices of services                                                                                                                           |
+| `stock_items`       | product\_id, finish\_id, label, width, length, height, thickness, code, condition, condition\_note, returned\_inquiry\_id | One row per stone or returned piece of furniture, or one per kind of supply. An empty finish on a stone means not finished yet               |
+| `stock_item_photos` | stock\_item\_id, file\_id, position                                                                                       | Photos of a stone or returned piece. The first is the main photo                                                                             |
+| `stock_movements`   | stock\_item\_id, inquiry\_item\_id, project\_supply\_id, type, quantity, reason, user\_id, moved\_at                      | Every stock change: received, reserved, released, returned, adjusted or damaged                                                              |
+| `preorders`         | inquiry\_item\_id, quantity, ordered\_at, expected\_at, arrived\_at                                                       | Stone a client is waiting for                                                                                                                |
 
 ### Catalog and services
 
@@ -1156,9 +1167,9 @@ erDiagram
 | `brand_socials`                                                                                 | brand\_id, platform, url, sort\_order                                                                                                                                                                                                                                                      | A brand’s social links                                                                             |
 | `stone_types`                                                                                   | slug, name, description, image\_file\_id, is\_backlit, is\_active, sort\_order, archived\_at                                                                                                                                                                                               | The kinds of stone. is\_backlit means its stones can be lit from behind                            |
 | `finishes`, `edge_profiles`                                                                     | name, description, image\_file\_id, is\_advisory, is\_active, sort\_order, archived\_at                                                                                                                                                                                                    | Asked on a stone row. is\_advisory marks the “advise me” choice                                    |
-| `applications`, `care_tips`                                                                     | name or tip, archived\_at                                                                                                                                                                                                                                                                  | Shown on a stone type’s pages                                                                      |
+| `applications`, `care_tips`                                                                     | name or tip, is\_active, archived\_at                                                                                                                                                                                                                                                      | Shown on a stone type’s pages                                                                      |
 | `finish_stone_type`, `edge_profile_stone_type`, `application_stone_type`, `care_tip_stone_type` | stone\_type\_id, the other id, sort\_order                                                                                                                                                                                                                                                 | What each stone type offers and shows                                                              |
-| `sizes`, `thicknesses`                                                                          | width, length, unit, or value, unit                                                                                                                                                                                                                                                        | Shared sizes and thicknesses, one row each                                                         |
+| `sizes`, `thicknesses`                                                                          | width, length, unit, or value, unit, is\_active, archived\_at                                                                                                                                                                                                                              | Shared sizes and thicknesses, one row each                                                         |
 | `furniture_types`                                                                               | slug, name, is\_active, sort\_order, archived\_at                                                                                                                                                                                                                                          | The kinds of furniture                                                                             |
 | `service_types`                                                                                 | slug, name, image\_file\_id, is\_active, sort\_order, archived\_at                                                                                                                                                                                                                         | The first choice of “What do you need?”                                                            |
 | `services`                                                                                      | service\_type\_id, slug, name, description, image\_file\_id, requires\_stones, fulfillment (delivery\_or\_pickup, installed), delivery\_note, schedule\_note, lead\_days, is\_application, has\_applications, offers\_backlit, asks\_property\_type, is\_active, sort\_order, archived\_at | What a client can ask for. An application is a service row too                                     |
@@ -1170,7 +1181,7 @@ erDiagram
 | `detail_field_options`                                                                          | detail\_field\_id, choice\_id, sort\_order, archived\_at                                                                                                                                                                                                                                   | Which choices each question lists, in order. Its name, picture and kind come from the choice       |
 | `detail_field_suggestions`                                                                      | detail\_field\_id, value, note, sort\_order                                                                                                                                                                                                                                                | Sample answers shown beside a number or text question, such as “12 – 1.2m x 2.8m”                  |
 | `service_detail_fields`                                                                         | service\_id, detail\_field\_id, is\_required, sort\_order                                                                                                                                                                                                                                  | Which questions each service asks, in order                                                        |
-| `product_prices`, `service_prices`                                                              | listed under Products and stock                                                                                                                                                                                                                                                            | The price list                                                                                     |
+| `product_prices`, `service_prices`                                                              | listed under Products and stock                                                                                                                                                                                                                                                            | The prices                                                                                         |
 
 - A question lists at most one custom choice and one “advise me” choice.
 - A service that needs no stones has no stone types and asks no stone question.
@@ -1210,19 +1221,19 @@ erDiagram
 
 ### Payments, refunds and points
 
-| Table                     | Main columns                                                                                                                                                    | What it holds                                                      |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `quotation_payment_steps` | quotation\_id, position, name, value\_type (percent, amount), value                                                                                             | The payment schedule of a quotation. The last step is what is left |
-| `payment_requests`        | quotation\_id, quotation\_payment\_step\_id, type (step, added initial), amount, requested\_by, billing\_file\_id, cancelled\_at                                | Each billing statement Accounting sent                             |
-| `payments`                | payment\_request\_id, method, amount, reference\_number, received\_at, confirmed\_at, recorded\_by, receipt\_file\_id, invoice\_file\_id, corrects\_payment\_id | Online and in-person payments. A correction is a new row           |
-| `payment_checkouts`       | payment\_id, checkout\_session\_id, status, card\_brand, card\_last4, expires\_at                                                                               | PayMongo details of an online payment                              |
-| `paymongo_webhook_events` | event\_id, type, payload, processed\_at                                                                                                                         | Signed messages from PayMongo, each handled once                   |
-| `refunds`                 | quotation\_id, type (cancellation, revision), amount, reason, requested\_by, decision, decision\_reason, decided\_by, decided\_at                               | Each refund. The inquiry comes from the quotation                  |
-| `refund_payments`         | refund\_id, payment\_id, amount, paid\_by, paid\_at, proof\_file\_id                                                                                            | Which payment the money was returned from                          |
-| `order_verifications`     | inquiry\_id, verified\_by, verified\_at, note                                                                                                                   | The Records Coordinator’s check                                    |
-| `loyalty_tiers`           | name, lifetime\_from, rate                                                                                                                                      | Silver, Gold, Platinum and Black                                   |
-| `loyalty_entries`         | inquiry\_id, type (earned, used, returned, removed), points, point\_value                                                                                       | Every change to a client’s points                                  |
-| `loyalty_opening_points`  | client\_id, points                                                                                                                                              | Points brought over from Regray                                    |
+| Table                     | Main columns                                                                                                                                                    | What it holds                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `quotation_payment_steps` | quotation\_id, position, name, value\_type (percent, amount), value                                                                                             | The payment schedule of a quotation. The last step is what is left                            |
+| `payment_requests`        | quotation\_id, quotation\_payment\_step\_id, type (step, added initial), amount, requested\_by, billing\_file\_id, cancelled\_at                                | Each billing statement Accounting sent                                                        |
+| `payments`                | payment\_request\_id, method, amount, reference\_number, received\_at, confirmed\_at, recorded\_by, receipt\_file\_id, invoice\_file\_id, corrects\_payment\_id | Online and in-person payments. A correction is a new row                                      |
+| `payment_checkouts`       | payment\_id, checkout\_session\_id, status, card\_brand, card\_last4, expires\_at                                                                               | PayMongo details of an online payment                                                         |
+| `paymongo_webhook_events` | event\_id, type, payload, processed\_at                                                                                                                         | Signed messages from PayMongo, each handled once                                              |
+| `refunds`                 | quotation\_id, type (cancellation, revision), amount, reason, requested\_by, decision, decision\_reason, decided\_by, decided\_at                               | Each refund. The inquiry comes from the quotation                                             |
+| `refund_payments`         | refund\_id, payment\_id, amount, paid\_by, paid\_at, proof\_file\_id                                                                                            | Which payment the money was returned from                                                     |
+| `order_verifications`     | inquiry\_id, verified\_by, verified\_at, note                                                                                                                   | The Records Coordinator’s check                                                               |
+| `loyalty_tiers`           | name, lifetime\_from, rate, archived\_at                                                                                                                        | Silver, Gold, Platinum and Black at the start                                                 |
+| `loyalty_benefits`        | name, loyalty\_tier\_id, is\_active, archived\_at                                                                                                               | What each tier gets, as the Rewards page lists it                                             |
+| `loyalty_entries`         | client\_id, inquiry\_id, type (earned, used, returned, removed, opening), points, point\_value                                                                  | Every change to a client’s points. An opening entry holds the points brought over from Regray |
 
 ### Job orders, installers and schedules
 
@@ -1256,6 +1267,7 @@ erDiagram
 | --------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `user_profiles`             | user\_id, phone, photo\_file\_id, must\_change\_password, deactivated\_at, delete\_after | Extra account details. The phone is for staff, since a client’s is in `client_contacts`. delete\_after is set when a client deactivates their own account, and empty when the Administrator does |
 | `social_accounts`           | user\_id, provider, provider\_user\_id                                                   | Google sign-in                                                                                                                                                                                   |
+| `failed_sign_ins`           | user\_id, email, is\_code, ip\_address, user\_agent                                      | Refused sign-ins, kept for 30 days. Never the password. What was typed as the email is kept only when it is an email address                                                                     |
 | `legal_documents`           | type (terms, privacy, refund), version, body, published\_at                              | Every version of the three policies                                                                                                                                                              |
 | `terms_acceptances`         | user\_id, legal\_document\_id, source, ip\_address, accepted\_at                         | Who agreed to which version                                                                                                                                                                      |
 | `email_preferences`         | user\_id, is\_on, source, ip\_address, changed\_at                                       | Every change of the email switch. The latest row is the current setting                                                                                                                          |
@@ -1286,7 +1298,7 @@ These small reference tables carry over as they are:
 | Whether an item is a preorder                                 | Whether it has a row in `preorders`                                   |
 | Whether a quotation is waiting, approved, replaced or expired | Its approvals, responses, later revisions and valid\_until            |
 | Duration of a project or visit                                | Its start and end, without Sundays and holidays unless added          |
-| Points available and loyalty tier                             | Loyalty entries, opening points and completed inquiries               |
+| Points available and loyalty tier                             | Loyalty entries and completed inquiries                               |
 
 ### Copies kept on purpose
 
@@ -1309,52 +1321,53 @@ All of these appear in the app. Some also go by email, as listed under Email not
 
 When a step waits for 24 hours, the system reminds the person or role it is waiting for. Supply Operations is reminded about materials to release, including those added or changed after the first release, materials to take back, and returns to check, once for each change. Returns are timed from when the refund was paid, or from the owner’s decision if nothing is paid back. The Installation Coordinator is also reminded about a request for another installer, and the Project Coordinator about dates to set and an order whose projects are all finished but which is not Completed. A preorder that is past its arrival date reminds Supply Operations and Sales once, and again if a new date is missed.
 
-| Event                                                    | Who is notified                                                                                                                                      |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New chat or inquiry with no owner                        | All Marketing                                                                                                                                        |
-| Lead qualified and staff assigned                        | Sales, Draftsman, Client                                                                                                                             |
-| Quotation or revision submitted                          | Owner, or their named backup                                                                                                                         |
-| Quotation returned by the owner                          | Sales                                                                                                                                                |
-| Quotation approved by the owner                          | Client, Sales, Draftsman, and the Records Coordinator if the client has no account                                                                   |
-| Quotation approved by the client                         | Accounting, Sales                                                                                                                                    |
-| Client asks for changes to the quotation, or declines it | Sales, Draftsman                                                                                                                                     |
-| Inquiry cancelled                                        | Client, Marketing, Sales, Draftsman, and the Operations, Installation and Project Coordinators if the order reached them                             |
-| Billing statement sent                                   | Client                                                                                                                                               |
-| Payment confirmed                                        | Client, Sales, and the Records Coordinator for an initial payment                                                                                    |
-| Order verified                                           | Operations Coordinator                                                                                                                               |
-| Job order uploaded                                       | Installation Coordinator, or Supply Operations if there is no installation                                                                           |
-| Job order updated after a revision                       | Installation Coordinator, Supply Operations and Project Coordinator, if the order reached them                                                       |
-| Installer assigned and materials list submitted          | Supply Operations                                                                                                                                    |
-| Supplies added, changed or removed after the release     | Supply Operations                                                                                                                                    |
-| Payment or revision creates a preorder                   | Supply Operations                                                                                                                                    |
-| Preorder arrival date changed                            | Client, Sales                                                                                                                                        |
-| A saved stone is back in stock                           | Every client who saved it                                                                                                                            |
-| Preorder item arrived                                    | Operations Coordinator, Sales, and the Project Coordinator if the order reached them                                                                 |
-| Held piece damaged or missing, with none to replace it   | Sales, Supply Operations                                                                                                                             |
-| Client cannot approve because the stock is gone          | Sales, and Supply Operations if the order is paid, once for each quotation                                                                           |
-| Supply at or below its low-stock level                   | Supply Operations                                                                                                                                    |
-| Preorder past its arrival date                           | Supply Operations, Sales                                                                                                                             |
-| Materials released                                       | Project Coordinator                                                                                                                                  |
-| Schedule set or changed                                  | Client, Installation Coordinator, Sales                                                                                                              |
-| Schedule approved, or another date requested             | Project Coordinator, Installation Coordinator, Sales                                                                                                 |
-| Inquiry delayed                                          | Client, Owner, Sales                                                                                                                                 |
-| Target completion passed, project unfinished             | Project Coordinator                                                                                                                                  |
-| No new dates a day after Delayed                         | Project Coordinator                                                                                                                                  |
-| Work moved to another status, put on hold or resumed     | Client, without the reason                                                                                                                           |
-| Inquiry completed                                        | Client, Owner, Sales, Accounting                                                                                                                     |
-| Showroom visit booked by a client, or declined by Sales  | Lead owner, or all Marketing if the lead is unclaimed                                                                                                |
-| Showroom visit assigned                                  | Sales                                                                                                                                                |
-| Showroom visit approved, changed or cancelled            | Client, Marketing, Sales                                                                                                                             |
-| Holiday added on a date with a showroom visit            | Lead owner, or all Marketing if the lead is unclaimed                                                                                                |
-| Site visit booked or changed                             | Client, Draftsman, and the Records Coordinator if the client has no account                                                                          |
-| Site visit confirmed, or another date requested          | Sales, Draftsman                                                                                                                                     |
-| Installer change requested                               | Installation Coordinator                                                                                                                             |
-| Only the installer’s days changed                        | Installation Coordinator                                                                                                                             |
-| Installer replaced                                       | Project Coordinator, if the order reached them                                                                                                       |
-| Refund requested                                         | Owner, or their named backup, and the Operations, Installation and Project Coordinators if the order reached them, to stop work                      |
-| Refund approved or declined                              | Client, Sales, Accounting, Supply Operations, and the Operations, Installation and Project Coordinators if it is declined and the order reached them |
-| Refund paid                                              | Client, Sales                                                                                                                                        |
-| A client already on file registers an account            | Administrator                                                                                                                                        |
+| Event                                                            | Who is notified                                                                                                                                      |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New chat or inquiry with no owner                                | All Marketing                                                                                                                                        |
+| Lead qualified and staff assigned                                | Sales, Draftsman, Client                                                                                                                             |
+| Quotation or revision submitted                                  | Owner, or their named backup                                                                                                                         |
+| Quotation returned by the owner                                  | Sales                                                                                                                                                |
+| Quotation approved by the owner                                  | Client, Sales, Draftsman, and the Records Coordinator if the client has no account                                                                   |
+| Quotation approved by the client                                 | Accounting, Sales                                                                                                                                    |
+| Client asks for changes to the quotation, or declines it         | Sales, Draftsman                                                                                                                                     |
+| Inquiry cancelled                                                | Client, Marketing, Sales, Draftsman, and the Operations, Installation and Project Coordinators if the order reached them                             |
+| Billing statement sent                                           | Client                                                                                                                                               |
+| Payment confirmed                                                | Client, Sales, and the Records Coordinator for an initial payment                                                                                    |
+| Order verified                                                   | Operations Coordinator                                                                                                                               |
+| Job order uploaded                                               | Installation Coordinator, or Supply Operations if there is no installation                                                                           |
+| Job order updated after a revision                               | Installation Coordinator, Supply Operations and Project Coordinator, if the order reached them                                                       |
+| Installer assigned and materials list submitted                  | Supply Operations                                                                                                                                    |
+| Supplies added, changed or removed after the release             | Supply Operations                                                                                                                                    |
+| Payment or revision creates a preorder                           | Supply Operations                                                                                                                                    |
+| Preorder arrival date changed                                    | Client, Sales                                                                                                                                        |
+| A saved stone is back in stock                                   | Every client who saved it                                                                                                                            |
+| Preorder item arrived                                            | Operations Coordinator, Sales, and the Project Coordinator if the order reached them                                                                 |
+| Held piece damaged or missing, with none to replace it           | Sales, Supply Operations                                                                                                                             |
+| Client cannot approve because the stock is gone                  | Sales, and Supply Operations if the order is paid, once for each quotation                                                                           |
+| Supply at or below its low-stock level                           | Supply Operations                                                                                                                                    |
+| Preorder past its arrival date                                   | Supply Operations, Sales                                                                                                                             |
+| Materials released                                               | Project Coordinator                                                                                                                                  |
+| Schedule set or changed                                          | Client, Installation Coordinator, Sales                                                                                                              |
+| Schedule approved, or another date requested                     | Project Coordinator, Installation Coordinator, Sales                                                                                                 |
+| Inquiry delayed                                                  | Client, Owner, Sales                                                                                                                                 |
+| Target completion passed, project unfinished                     | Project Coordinator                                                                                                                                  |
+| No new dates a day after Delayed                                 | Project Coordinator                                                                                                                                  |
+| Work moved to another status, put on hold or resumed             | Client, without the reason                                                                                                                           |
+| Inquiry completed                                                | Client, Owner, Sales, Accounting                                                                                                                     |
+| Showroom visit booked by a client, or declined by Sales          | Lead owner, or all Marketing if the lead is unclaimed                                                                                                |
+| Showroom visit assigned                                          | Sales                                                                                                                                                |
+| Showroom visit approved, changed or cancelled                    | Client, Marketing, Sales                                                                                                                             |
+| A part of the system, an automatic job or a backup stops working | Administrator, only under the bell                                                                                                                   |
+| Holiday added on a date with a showroom visit                    | Lead owner, or all Marketing if the lead is unclaimed                                                                                                |
+| Site visit booked or changed                                     | Client, Draftsman, and the Records Coordinator if the client has no account                                                                          |
+| Site visit confirmed, or another date requested                  | Sales, Draftsman                                                                                                                                     |
+| Installer change requested                                       | Installation Coordinator                                                                                                                             |
+| Only the installer’s days changed                                | Installation Coordinator                                                                                                                             |
+| Installer replaced                                               | Project Coordinator, if the order reached them                                                                                                       |
+| Refund requested                                                 | Owner, or their named backup, and the Operations, Installation and Project Coordinators if the order reached them, to stop work                      |
+| Refund approved or declined                                      | Client, Sales, Accounting, Supply Operations, and the Operations, Installation and Project Coordinators if it is declined and the order reached them |
+| Refund paid                                                      | Client, Sales                                                                                                                                        |
+| A client already on file registers an account                    | Administrator                                                                                                                                        |
 
 ### Email notifications
 
@@ -1383,21 +1396,21 @@ Every user has a switch in Account & Security: **Email me about new messages and
 
 Each entry records who did it, their role, what changed, the old and new values, the reason, the date and time, and the IP address. Nobody can edit or delete an entry, including the Administrator.
 
-Each kind of change has its own history:
+Each type of change has its own history:
 
-| History          | What it records                                                                                                                                                                                                |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                                             |
-| Payment          | Billing statements, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                               |
-| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was                           |
-| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                                       |
-| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                                         |
-| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                                                |
-| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                                         |
-| File             | Every upload, replacement and removal, including job orders                                                                                                                                                    |
-| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                                      |
-| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on                                                                                                                                   |
-| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. A change to a saved address, name, email or phone number is logged without showing it |
+| History          | What it records                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Status           | Every change of lead, inquiry and payment status, with the status before and after                                                                                                                                                                                                                                                                                 |
+| Payment          | Billing statements, online and in-person payments, receipts, corrections, refunds and the balance after each one                                                                                                                                                                                                                                                   |
+| Approval         | Owner and client decisions on quotations, order verification and its note, client decisions on site visits and schedules, owner decisions on refunds, and who the owner’s backup was                                                                                                                                                                               |
+| Quotation        | Every revision with its items and total, who submitted it, and AI drafts                                                                                                                                                                                                                                                                                           |
+| Schedule         | Showroom bookings, site visits, dates, durations and installer assignments, with the old and new values and the reason                                                                                                                                                                                                                                             |
+| Inventory        | Stock added, reserved, released, returned, adjusted or damaged, and preorder dates and arrivals                                                                                                                                                                                                                                                                    |
+| Inquiry and lead | Claims, staff assignments, edits to details, and notes                                                                                                                                                                                                                                                                                                             |
+| File             | Every upload, replacement and removal, including job orders                                                                                                                                                                                                                                                                                                        |
+| Chat             | Edited and deleted messages, and members added or removed                                                                                                                                                                                                                                                                                                          |
+| Loyalty          | Points earned, used, returned and removed, and the inquiry they were used on                                                                                                                                                                                                                                                                                       |
+| Account          | Sign-ins, agreement to the Terms, changes to the email switch, and changes to accounts, roles, permissions and settings. Also drafts and versions of the legal pages, devices signed out by the Administrator, failed tasks tried again or dismissed, and backups asked for. A change to a saved address, name, email or phone number is logged without showing it |
 
 - The inquiry page shows every history as one timeline, or one history at a time, such as payments only.
 - The progress on the inquiry page has the site visit as a step only when Sales has booked one. A cancelled visit takes the step out again.
@@ -1412,9 +1425,12 @@ These apply to the whole system. The limits are Regray’s current settings and 
 
 - **Devices:** every page works on phones, tablets and computers.
 - **Money and time:** amounts are in Philippine pesos, and dates and times are in Philippine time.
-- **Files:** up to 10 files of 10 MB each for every project (PDF, PNG, JPG), and up to 50 MB in one chat message. Files are private and open through links that expire after 5 minutes.
+- **Files:** up to 10 files of 10 MB each for every project (PDF, PNG, JPG), and up to 50 MB in one chat message. The Administrator can change these on the File limits page, up to what PHP takes on the server (`max_file_uploads`, `upload_max_filesize` and `post_max_size`). Quotation letters and the photos of the website and the inventory keep 10 MB. Files are private and open through links that expire after 5 minutes.
 - **Privacy:** clients accept the Terms when they register, and personal data follows the Data Privacy Act of 2012. A client’s account is erased 30 days after they deactivate it. One with an inquiry, booking or chat is kept, with its project and payment records.
-- **Backups:** the database is backed up daily and kept for 30 days. A restore is tested before launch.
+- **Backups:** the database is backed up daily at 2:00 AM and kept for 30 days. The Administrator can also make one on the System health page. `pg_dump` makes the copies (its path is `DB_PG_DUMP`), and they stay in `backups` on the private disk of the same server, so a copy must also go to another place. Uploaded files are not in them. A restore is tested before launch.
+- **System health:** every 5 minutes the system checks the database, live updates, the queue worker, PayMongo, email and file storage, and shows the last run of each automatic job. A result older than 15 minutes shows as Not checked.
+- **Failed tasks:** emails, payment messages and notifications that failed after every try are kept for 7 days. The Administrator can try them again or dismiss them. A payment is never counted twice.
+- **Sign-ins:** the Administrator sees every signed-in device, and can sign one out or all of a person’s. Signing out one also ends “Remember me” on the person’s others. This needs `SESSION_DRIVER=database`.
 - **Two people at once:** when two users act on the same lead, approval, payment or slab, the first one counts and the second sees what changed.
 - **Security:** repeated sign-in, registration, chat and payment attempts are limited.
 - **Testing:** every approval gate and every permission has an automated test before release.
@@ -1488,10 +1504,10 @@ These help the developer build the system with Claude Code. They are not part of
 | Inventory and preorder          | None                                                                                       | New                                                                                                                                                                   |
 | Installers                      | None                                                                                       | New                                                                                                                                                                   |
 | Scheduling                      | Showroom visits, deliveries and installations                                              | Reuse showroom booking. Add site visits, and durations, target dates and installer conflicts for projects                                                             |
-| AI quotation                    | Drafts the letter but leaves prices blank, because Regray stores no prices                 | Reuse, and add a price list                                                                                                                                           |
+| AI quotation                    | Drafts the letter but leaves prices blank, because Regray stores no prices                 | Reuse, and add prices                                                                                                                                                 |
 | AI analytics                    | Assistant for Administrator, Owner and Sales                                               | Reuse, and add stock and project data                                                                                                                                 |
 | Loyalty points                  | Tiers and points. Clients ask to use at least 1,000 points, and staff approve each request | Reuse the tiers, rates and 1,000-point minimum, and apply the points automatically to the next order                                                                  |
-| Audit log                       | Covers inquiry edits and schedules. Statuses and payments have separate histories          | A history for every kind of change, shown together as one timeline                                                                                                    |
+| Audit log                       | Covers inquiry edits and schedules. Statuses and payments have separate histories          | A history for every type of change, shown together as one timeline                                                                                                    |
 
 ## Build order
 
@@ -1500,7 +1516,7 @@ Each step can be tested on its own before the next one starts. After step 6, the
 | Step                                | What to build                                                                                                                                     | Ready when                                                       |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | 1. Foundation                       | Project setup with Laravel Sail and the AI skills, accounts, sign-in, Terms, roles and permissions, files, notifications, email and the audit log | Each role signs in and opens only what it is allowed to          |
-| 2. Products and stock               | Brands, products, services, price list, inventory and the public website                                                                          | A stone shows as in stock or Available to order                  |
+| 2. Products and stock               | Brands, products, services, prices, inventory and the public website                                                                              | A stone shows as in stock or Available to order                  |
 | 3. Leads and inquiries              | Saved items and addresses, chat, claiming, inquiries, showroom bookings and site visits                                                           | An inquiry is claimed and qualified, and has its group chat      |
 | 4. Quotations                       | AI draft, upload, quotation letter, owner approval, client approval and revisions                                                                 | The client sees only what the owner approved, and can approve it |
 | 5. Payments                         | Billing statements, PayMongo, in-person payments, refunds and order verification                                                                  | A paid order reaches For job order                               |
@@ -1544,5 +1560,5 @@ The Records Coordinator is new, so someone has to be given that role.
 - Approvals already given in Regray count as given, so a project in progress does not go back a step.
 - Regray does not store points. It calculates them from each client’s fully paid inquiries, so completed inquiries move too, as read-only records. The points a client has left are entered once as their opening points.
 - Regray has no installer records. The Installation Coordinator assigns one installer to every open inquiry that still needs installation.
-- Regray has no stock or price records. Supply Operations counts the stock and the Administrator enters the price list before launch.
+- Regray has no stock or price records. Supply Operations counts the stock and the Administrator enters the prices on the product and service forms before launch.
 - The move is tested on a copy first. Clients, inquiries, payments and points are compared between the two systems before the switch.

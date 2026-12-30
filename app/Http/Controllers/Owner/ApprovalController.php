@@ -71,7 +71,7 @@ class ApprovalController extends Controller
         $name = "{$quotation->name()} for {$quotation->inquiry->client->full_name}";
         Inertia::flash('toast', ['type' => 'success', 'message' => $isApproved ? "{$name} is approved, and the client can see it." : "{$name} went back to Sales."]);
 
-        return to_route('owner.approvals');
+        return to_route($request->user()->isAdministrator() ? 'admin.approvals' : 'owner.approvals');
     }
 
     /** @param  array<string, mixed>|null  $refund */

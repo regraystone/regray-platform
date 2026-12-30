@@ -92,6 +92,15 @@ class PaymongoClient
             ->post('webhooks', ['data' => ['attributes' => ['url' => $url, 'events' => $events]]])));
     }
 
+    /** Whether PayMongo is told to send its messages to this app. */
+    public function sendsMessages(): bool
+    {
+        $webhooks = (array) $this->send(fn (): Response => $this->http()->get('webhooks'))->json('data', []);
+
+        return collect($webhooks)->contains(fn (mixed $webhook): bool => data_get($webhook, 'attributes.status') === 'enabled'
+            && str_ends_with((string) data_get($webhook, 'attributes.url'), route('webhooks.paymongo', absolute: false)));
+    }
+
     /** @return array<string, mixed> */
     private function find(string $path): array
     {

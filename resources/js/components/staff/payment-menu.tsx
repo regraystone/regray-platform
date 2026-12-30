@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
-import { Bell, MessageCircleMore, Wallet } from 'lucide-react';
+import { Bell, MessageCircleMore, Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ConfirmDialog } from '@/components/staff/confirm-dialog';
 import { NoMenu, RowMenu } from '@/components/staff/row-actions';
 import { UpdatePaymentDialog } from '@/components/staff/update-payment-dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -29,6 +30,7 @@ export function PaymentMenu({
     chatId?: number | null;
 }) {
     const [isUpdating, setIsUpdating] = useState(false);
+    const [isReminding, setIsReminding] = useState(false);
     const dots = useRef<HTMLButtonElement>(null);
 
     const chat = chatId !== null && (
@@ -49,18 +51,12 @@ export function PaymentMenu({
         <>
             <RowMenu ref={dots} name={reference}>
                 <DropdownMenuItem onSelect={() => setIsUpdating(true)}>
-                    <Wallet aria-hidden={true} /> Update payment
+                    <Pencil aria-hidden={true} /> Update payment
                 </DropdownMenuItem>
                 {request && (
                     <DropdownMenuItem
                         disabled={!due.can_remind}
-                        onSelect={() =>
-                            router.post(
-                                remind(request.id).url,
-                                {},
-                                { preserveScroll: true },
-                            )
-                        }
+                        onSelect={() => setIsReminding(true)}
                     >
                         <Bell aria-hidden={true} />{' '}
                         {due.can_remind ? 'Remind client' : 'Reminded today'}
@@ -68,6 +64,24 @@ export function PaymentMenu({
                 )}
                 {chat}
             </RowMenu>
+            {request && (
+                <ConfirmDialog
+                    open={isReminding}
+                    title={`Remind ${client}?`}
+                    description="They get an email and a notification about the payment they owe. You can remind them once a day."
+                    confirm="Send reminder"
+                    tone="solid"
+                    onClose={() => setIsReminding(false)}
+                    onConfirm={() => {
+                        router.post(
+                            remind(request.id).url,
+                            {},
+                            { preserveScroll: true },
+                        );
+                        setIsReminding(false);
+                    }}
+                />
+            )}
             <UpdatePaymentDialog
                 reference={reference}
                 client={client}

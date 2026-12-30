@@ -19,6 +19,9 @@ return [
 
     'default' => env('DB_CONNECTION', 'sqlite'),
 
+    // The program that makes the nightly backup, from App\Services\DatabaseBackup.
+    'pg_dump' => env('DB_PG_DUMP', 'pg_dump'),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections

@@ -139,7 +139,7 @@ test('a piece of a stone that is switched off still gets the finishes of its typ
         Finish::query()->create(['name' => 'Old', 'is_active' => false])->id => ['sort_order' => 1],
     ]);
     ($this->slabs)(1);
-    $this->taj->update(['is_active' => false, 'needs_check' => false]);
+    $this->taj->update(['is_active' => false]);
 
     $this->actingAs($this->mario)->get(route('supply.inventory'))->assertInertia(fn (Assert $page) => $page
         ->where('choices.stones', [])

@@ -3,7 +3,6 @@
 namespace App\Catalog\Lists;
 
 use App\Catalog\CatalogListDefinition;
-use App\Models\Service;
 use App\Models\ServiceType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ServiceTypeList extends CatalogListDefinition
 {
-    public bool $hasSwitch = true;
+    public bool $isOnForm = true;
 
     public bool $hasOrder = true;
 
@@ -38,7 +37,7 @@ class ServiceTypeList extends CatalogListDefinition
 
     public function subtitle(): string
     {
-        return 'The first choice of “What do you need?”. Hiding a service type hides its services.';
+        return 'The first choice clients make: “What do you need?”';
     }
 
     public function model(): string
@@ -49,8 +48,7 @@ class ServiceTypeList extends CatalogListDefinition
     public function query(string $search): Builder
     {
         return self::search($this->live(), $search)
-            ->with('image')
-            ->withCount(['services' => fn (Builder $services) => $services->whereNull('archived_at')])
+            ->with(['image', 'services' => fn ($services) => $services->whereNull('archived_at')->orderBy('sort_order')])
             ->orderBy('sort_order')->orderBy('name');
     }
 
@@ -62,10 +60,9 @@ class ServiceTypeList extends CatalogListDefinition
     public function fields(): array
     {
         return [
-            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'group' => 'Identity', 'required' => true, 'max' => 100],
-            ['name' => 'image', 'label' => 'Picture', 'type' => 'image', 'group' => 'Images', 'hint' => 'Its card on the inquiry form.'],
+            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'required' => true, 'max' => 100],
+            ['name' => 'image', 'label' => 'Picture', 'type' => 'image', 'width' => 'half'],
             self::orderField(),
-            self::activeField('Visible', 'When it is hidden, its services are hidden from the inquiry form too.'),
         ];
     }
 
@@ -83,8 +80,9 @@ class ServiceTypeList extends CatalogListDefinition
     {
         return [
             'image' => $item->image?->url(),
-            'cells' => [self::count((int) $item->getAttribute('services_count'), 'service'), (string) $item->sort_order],
-            'values' => ['name' => $item->name, 'sort_order' => (string) $item->sort_order, 'is_active' => $item->is_active],
+            'cells' => [(string) $item->services->count(), (string) $item->sort_order],
+            'facts' => [['Order', (string) $item->sort_order], ['Services', $item->services->pluck('name')->implode(', ') ?: 'None yet']],
+            'values' => ['name' => $item->name, 'sort_order' => (string) $item->sort_order],
         ];
     }
 
@@ -94,11 +92,50 @@ class ServiceTypeList extends CatalogListDefinition
         $this->fillDisplay($item, $data);
     }
 
+    /** Its services leave the form with it and stay on their own page, so it can always be archived. */
     public function usage(Model $item): ?string
     {
-        $services = Service::query()->where('service_type_id', $item->id)->whereNull('archived_at')->count();
+        return null;
+    }
 
-        return $services === 0 ? null : self::count($services, 'service').' '.($services === 1 ? 'is' : 'are').' under it';
+    /** Few enough to see at once, in the order of the form. */
+    public function sorts(): array
+    {
+        return [];
+    }
+
+    public function restoreText(): string
+    {
+        return 'It returns to this page, hidden. Show it when clients can pick it again.';
+    }
+
+    protected function about(Model $item): string
+    {
+        return 'On the inquiry form';
+    }
+
+    protected function archiveText(Model $item): string
+    {
+        return $item->services->isEmpty() ? 'It leaves this page and the inquiry form.' : self::services($item).' the inquiry form with it.';
+    }
+
+    protected function offText(Model $item): string
+    {
+        return $item->services->isEmpty()
+            ? 'Clients can no longer pick it on the inquiry form.'
+            : self::services($item).' the inquiry form with it. Inquiries that already have '.($item->services->count() === 1 ? 'it stay as they are.' : 'them stay as they are.');
+    }
+
+    protected function offButton(Model $item): string
+    {
+        return $item->services->count() < 2 ? 'Hide service type' : "Hide all {$item->services->count()} services";
+    }
+
+    private static function services(ServiceType $item): string
+    {
+        $count = $item->services->count();
+
+        return $count === 1 ? 'Its 1 service leaves' : "Its {$count} services leave";
     }
 
     public function snapshot(Model $item): array

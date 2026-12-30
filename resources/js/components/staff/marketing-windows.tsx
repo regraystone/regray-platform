@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import { BookVisitFields } from '@/components/staff/book-visit-fields';
 import { QualifyForm } from '@/components/staff/qualify-form';
 import {
@@ -10,7 +11,6 @@ import {
     StaffButton,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -48,7 +48,7 @@ function Window({
     children: ReactNode;
 }) {
     return (
-        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+        <LeaveDialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
                 className={cn(
@@ -66,7 +66,7 @@ function Window({
                 </div>
                 {children}
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 

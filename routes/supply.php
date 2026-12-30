@@ -34,7 +34,6 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
         Route::middleware('can:'.Permission::InventoryManage->value)->group(function () {
             Route::get('inventory', [InventoryController::class, 'index'])->name('inventory');
             Route::post('inventory/stones', [InventoryStoneController::class, 'store'])->name('inventory.stones.store');
-            Route::post('inventory/stones/{product}', [InventoryStoneController::class, 'update'])->name('inventory.stones.update');
             Route::post('inventory/furniture', [InventoryFurnitureController::class, 'store'])->name('inventory.furniture.store');
             Route::post('inventory/furniture/{stockItem}', [InventoryFurnitureController::class, 'update'])->name('inventory.furniture.update');
             Route::post('inventory/furniture/{stockItem}/archive', [InventoryFurnitureController::class, 'archive'])->name('inventory.furniture.archive');

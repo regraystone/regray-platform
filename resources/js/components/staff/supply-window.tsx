@@ -1,6 +1,9 @@
 import { CornerDownRight } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
+import { useLeaveCheck } from '@/components/staff/confirm-dialog';
+import { Options } from '@/components/staff/inquiry-table';
 import { ProjectPhoto } from '@/components/staff/project-photo';
+import { Select } from '@/components/staff/select';
 import {
     dialogClass,
     dialogTitleClass,
@@ -17,10 +20,18 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import type { Option } from '@/types/marketing';
+import type { SlabChoices } from '@/types/supply';
+
+/** The frame of a window with a form. On a phone it comes up from the bottom. */
+export const windowClass = cn(
+    dialogClass,
+    'flex flex-col gap-0 overflow-hidden p-0 max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0',
+);
 
 /**
  * A Supply Operations window. Its title and buttons stay in view while what
- * is between them scrolls.
+ * is between them scrolls. Closing it with something typed asks first.
  */
 export function FormDialog({
     onOpenChange,
@@ -31,6 +42,7 @@ export function FormDialog({
     disabled = false,
     danger = false,
     wide = false,
+    className,
     summary,
     back = 'Back',
     onBack,
@@ -40,7 +52,7 @@ export function FormDialog({
 }: {
     onOpenChange: (open: boolean) => void;
     title: string;
-    description: ReactNode;
+    description?: ReactNode;
     confirm: string;
     processing: boolean;
     /** Nothing is picked or changed yet. */
@@ -48,35 +60,48 @@ export function FormDialog({
     /** It takes stock out for good. */
     danger?: boolean;
     wide?: boolean;
+    /** Another width. */
+    className?: string;
     /** Beside the buttons: what is picked so far. */
     summary?: ReactNode;
     /** The name of the first button. */
     back?: string;
     /** Goes to the window before this one. Left out, it closes. */
     onBack?: () => void;
-    /** A second way to save, which keeps the window open. */
-    another?: { label: string; onClick: () => void };
+    /** A second way to save, which keeps the window open, or in red one that takes away. */
+    another?: {
+        label: string;
+        danger?: boolean;
+        /** Call `saved` once what was typed is kept and the window stays open. */
+        onClick: (saved: () => void) => void;
+    };
     onSubmit: () => void;
     children: ReactNode;
 }) {
+    const check = useLeaveCheck(true, () => onOpenChange(false));
+
     return (
-        <Dialog open onOpenChange={onOpenChange}>
+        <Dialog open onOpenChange={(open) => !open && check.leave()}>
             <DialogContent
                 className={cn(
-                    dialogClass,
-                    'flex flex-col gap-0 overflow-hidden p-0',
-                    wide ? 'sm:max-w-[680px]' : 'sm:max-w-[520px]',
+                    windowClass,
+                    wide ? 'sm:max-w-[680px]' : 'sm:max-w-lg',
+                    className,
                 )}
+                {...(!description && { 'aria-describedby': undefined })}
             >
                 <div className="border-b border-neutral-200 px-5 py-4 sm:px-6">
                     <DialogTitle className={dialogTitleClass}>
                         {title}
                     </DialogTitle>
-                    <DialogDescription className="mt-1 pr-6 text-sm text-quiet">
-                        {description}
-                    </DialogDescription>
+                    {description && (
+                        <DialogDescription className="mt-1 pr-6 text-sm text-quiet">
+                            {description}
+                        </DialogDescription>
+                    )}
                 </div>
                 <form
+                    onChange={check.onChange}
                     onSubmit={(event: FormEvent) => {
                         event.preventDefault();
                         onSubmit();
@@ -97,23 +122,23 @@ export function FormDialog({
                         )}
                         <div
                             className={cn(
-                                'gap-2 sm:flex sm:flex-row',
-                                another
-                                    ? 'flex flex-col-reverse'
-                                    : 'grid grid-cols-[auto_minmax(0,1fr)]',
+                                'flex gap-2 sm:flex-row',
+                                another ? 'flex-col-reverse' : 'justify-end',
                             )}
                         >
                             <StaffButton
                                 variant="outline"
-                                onClick={onBack ?? (() => onOpenChange(false))}
+                                onClick={onBack ?? check.leave}
                             >
                                 {back}
                             </StaffButton>
                             {another && (
                                 <StaffButton
-                                    variant="outline"
+                                    variant={
+                                        another.danger ? 'danger' : 'outline'
+                                    }
                                     disabled={processing || disabled}
-                                    onClick={another.onClick}
+                                    onClick={() => another.onClick(check.saved)}
                                 >
                                     {another.label}
                                 </StaffButton>
@@ -128,6 +153,7 @@ export function FormDialog({
                         </div>
                     </div>
                 </form>
+                {check.dialog}
             </DialogContent>
         </Dialog>
     );
@@ -182,6 +208,20 @@ export function Subject({
                     <Facts items={facts} />
                 </div>
             )}
+        </div>
+    );
+}
+
+/** What a change does, line by line, before it is confirmed. */
+export function WhatHappens({ items }: { items: string[] }) {
+    return (
+        <div className="rounded-md bg-neutral-100 px-3.5 py-3 text-sm">
+            <p className="font-semibold">What happens</p>
+            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-[18px]">
+                {items.map((item) => (
+                    <li key={item}>{item}</li>
+                ))}
+            </ul>
         </div>
     );
 }
@@ -357,6 +397,88 @@ export function AmountField({
                 )}
             </div>
         </Field>
+    );
+}
+
+type Slab = { width: string; length: string; thickness: string };
+
+/** The size and thickness of a stone, from the Administrator's lists. */
+export function SlabFields({
+    data,
+    now,
+    choices,
+    errors,
+    onChange,
+}: {
+    data: Slab;
+    /** What it has already, which stays a choice when it is not on the lists. */
+    now?: Slab;
+    choices: SlabChoices;
+    errors: Partial<Record<string, string>>;
+    onChange: (changes: Partial<Slab>) => void;
+}) {
+    const keep = (options: Option[], value: string, label: string) =>
+        !value || options.some((option) => option.value === value)
+            ? options
+            : [{ value, label }, ...options];
+    const sizeOf = (slab: Slab) =>
+        slab.width && slab.length ? `${slab.width}x${slab.length}` : '';
+    const sizeError = errors.width ?? errors.length;
+
+    return (
+        <div>
+            <div className="grid items-start gap-3 sm:grid-cols-2">
+                <Field id="slab-size" label="Size" error={sizeError}>
+                    <Select
+                        id="slab-size"
+                        required
+                        value={sizeOf(data)}
+                        onChange={(event) => {
+                            const [width = '', length = ''] =
+                                event.target.value.split('x');
+                            onChange({ width, length });
+                        }}
+                        aria-invalid={!!sizeError}
+                    >
+                        <option value="">Choose a size</option>
+                        <Options
+                            options={keep(
+                                choices.sizes,
+                                now ? sizeOf(now) : '',
+                                `${now?.width} x ${now?.length} m`,
+                            )}
+                        />
+                    </Select>
+                </Field>
+                <Field
+                    id="slab-thickness"
+                    label="Thickness"
+                    error={errors.thickness}
+                >
+                    <Select
+                        id="slab-thickness"
+                        required
+                        value={data.thickness}
+                        onChange={(event) =>
+                            onChange({ thickness: event.target.value })
+                        }
+                        aria-invalid={!!errors.thickness}
+                    >
+                        <option value="">Choose a thickness</option>
+                        <Options
+                            options={keep(
+                                choices.thicknesses,
+                                now?.thickness ?? '',
+                                `${now?.thickness} mm`,
+                            )}
+                        />
+                    </Select>
+                </Field>
+            </div>
+            <p className="mt-2 text-[13px] text-quiet">
+                Not in the list? The Administrator adds it under Specifications.
+            </p>
+        </div>
     );
 }
 

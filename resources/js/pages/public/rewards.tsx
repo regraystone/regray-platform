@@ -18,62 +18,28 @@ import {
     Warehouse,
     Wrench,
 } from 'lucide-react';
+import TierCard from '@/components/tier-card';
 import { dashboard, login, register } from '@/routes';
 
-/** The membership tiers, lowest first. */
-const tiers = [
-    {
-        name: 'Silver',
-        range: 'Below ₱1M lifetime purchases',
-        rate: '1%',
-        swatch: 'linear-gradient(135deg, rgb(241, 240, 238) 0%, rgb(217, 215, 211) 45%, rgb(236, 234, 230) 60%, rgb(201, 198, 193) 100%)',
-    },
-    {
-        name: 'Gold',
-        range: '₱1M to below ₱5M',
-        rate: '1.5%',
-        swatch: 'linear-gradient(135deg, rgb(239, 226, 200) 0%, rgb(214, 185, 138) 45%, rgb(234, 215, 178) 62%, rgb(191, 154, 98) 100%)',
-    },
-    {
-        name: 'Platinum',
-        range: '₱5M to below ₱10M',
-        rate: '2%',
-        swatch: 'linear-gradient(135deg, rgb(227, 228, 230) 0%, rgb(169, 171, 176) 42%, rgb(210, 211, 214) 60%, rgb(141, 143, 149) 100%)',
-    },
-    {
-        name: 'Black',
-        range: '₱10M and above',
-        rate: '3%',
-        swatch: 'linear-gradient(135deg, rgb(58, 56, 53) 0%, rgb(18, 17, 16) 45%, rgb(43, 41, 38) 62%, rgb(5, 5, 5) 100%)',
-    },
-];
+type Props = {
+    /** What a point is worth, in pesos. */
+    pointValue: number;
+    /** Lowest first. */
+    tiers: { name: string; from: number; rate: string }[];
+    /** Each with the place of its first tier. */
+    benefits: { name: string; from: number }[];
+};
 
-/**
- * Each benefit, and from which tier it applies (0 Silver to 3 Black). The
- * loyalty rewards row shows each tier's rate instead of a tick.
- */
-const benefits: {
-    name: string;
-    icon: LucideIcon;
-    from: number;
-    rates?: boolean;
-}[] = [
-    { name: 'Loyalty rewards', icon: BadgePercent, from: 0, rates: true },
-    { name: 'Member-exclusive promotions', icon: Sparkles, from: 0 },
-    { name: 'Complimentary storage', icon: Warehouse, from: 0 },
-    { name: 'Cross-brand discounts', icon: ArrowLeftRight, from: 1 },
-    { name: 'Extended price validity', icon: CalendarClock, from: 1 },
-    { name: 'Lifetime maintenance discounts', icon: Wrench, from: 2 },
-    { name: 'Complimentary maintenance', icon: ShieldCheck, from: 3 },
-    { name: 'Free additional 2-year warranty', icon: ShieldPlus, from: 3 },
-];
-
-const forWhom = [
-    'For all members',
-    'From Gold and above',
-    'From Platinum and above',
-    'For Black members',
-];
+/** The icons of the benefits Regray started with. Another one shows a gift. */
+const icons: Record<string, LucideIcon> = {
+    'Member-exclusive promotions': Sparkles,
+    'Complimentary storage': Warehouse,
+    'Cross-brand discounts': ArrowLeftRight,
+    'Extended price validity': CalendarClock,
+    'Lifetime maintenance discounts': Wrench,
+    'Complimentary maintenance': ShieldCheck,
+    'Free additional 2-year warranty': ShieldPlus,
+};
 
 const redeemable: { name: string; icon: LucideIcon }[] = [
     { name: 'Product credits', icon: Package },
@@ -83,12 +49,9 @@ const redeemable: { name: string; icon: LucideIcon }[] = [
     { name: 'Furniture and home accessories', icon: Sofa },
 ];
 
-/** A point is worth ₱0.25. */
 const pointValues = [1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000];
 
 const terms = [
-    'Every ₱25 spent earns 1 base point, and your membership tier multiplies it: Silver earns 1%, Gold 1.5%, Platinum 2% and Black 3% back in points.',
-    '1 point is worth ₱0.25 when you redeem it.',
     'Points are credited once a project is fully paid.',
     'Points never expire.',
     'Points cannot be transferred, and cannot be exchanged for cash.',
@@ -105,7 +68,63 @@ const sectionLead =
     'max-w-150 text-[1.0625rem] leading-relaxed text-pretty text-muted-foreground';
 const peso = new Intl.NumberFormat('en-PH');
 
-export default function Rewards() {
+/** "₱25", or "₱0.25" with its centavos. */
+const pesos = (value: number) =>
+    `₱${value.toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+/** "₱1M", or in full when it is not a round number. */
+const short = (value: number) =>
+    value >= 1_000_000 && value % 100_000 === 0
+        ? `₱${value / 1_000_000}M`
+        : pesos(value);
+
+/** "Silver earns 1%, Gold 1.5% and Black 3%" */
+const listed = (items: string[]) =>
+    items.length < 2
+        ? items.join('')
+        : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+export default function Rewards({
+    pointValue,
+    tiers: current,
+    benefits: listedBenefits,
+}: Props) {
+    const tiers = current.map((tier, index) => {
+        const next = current[index + 1];
+
+        return {
+            name: tier.name,
+            rate: `${tier.rate}%`,
+            range: !next
+                ? `${short(tier.from)} and above`
+                : index === 0
+                  ? `Below ${short(next.from)} lifetime purchases`
+                  : `${short(tier.from)} to below ${short(next.from)}`,
+        };
+    });
+    // The first row shows each tier's rate instead of a tick.
+    const benefits = [
+        { name: 'Loyalty rewards', icon: BadgePercent, from: 0, rates: true },
+        ...listedBenefits.map((benefit) => ({
+            ...benefit,
+            icon: icons[benefit.name] ?? Gift,
+            rates: false,
+        })),
+    ];
+    const forWhom = (from: number) =>
+        from === 0
+            ? 'For all members'
+            : from === tiers.length - 1
+              ? `For ${tiers[from].name} members`
+              : `From ${tiers[from].name} and above`;
+    // What the first tier spends for one point.
+    const perPoint = pesos((pointValue * 100) / Number(current[0].rate));
+    const allTerms = [
+        `Every ${perPoint} spent earns 1 base point, and your membership tier multiplies it: ${listed(tiers.map((tier, index) => `${tier.name} ${index === 0 ? 'earns ' : ''}${tier.rate}`))} back in points.`,
+        `1 point is worth ${pesos(pointValue)} when you redeem it.`,
+        ...terms,
+    ];
+
     return (
         <>
             <Head title="Regray Rewards" />
@@ -133,7 +152,7 @@ export default function Rewards() {
                 {[
                     [
                         'Earn',
-                        'Every ₱25 you spend earns a point, credited once your project is fully paid. Higher tiers earn more.',
+                        `Every ${perPoint} you spend earns a point, credited once your project is fully paid. Higher tiers earn more.`,
                     ],
                     [
                         'Grow',
@@ -141,7 +160,7 @@ export default function Rewards() {
                     ],
                     [
                         'Redeem',
-                        'Each point is worth ₱0.25 towards product, delivery and installation credits, furniture and more.',
+                        `Each point is worth ${pesos(pointValue)} towards product, delivery and installation credits, furniture and more.`,
                     ],
                 ].map(([title, text]) => (
                     <div
@@ -168,24 +187,15 @@ export default function Rewards() {
                 </SectionTitle>
                 <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     {tiers.map((tier) => (
-                        <li
-                            key={tier.name}
-                            className={`${card} flex flex-col gap-2 p-4`}
-                        >
-                            <span
-                                className="mb-1 h-11 w-16 rounded-md shadow-inner"
-                                aria-hidden
-                                style={{ background: tier.swatch }}
+                        <li key={tier.name} className="flex flex-col gap-2.5">
+                            <TierCard
+                                tier={tier.name}
+                                rate={tier.rate}
+                                size="large"
+                                className="max-w-none"
                             />
-                            <span className="font-semibold">{tier.name}</span>
                             <span className="text-sm text-muted-foreground">
                                 {tier.range}
-                            </span>
-                            <span className="mt-auto pt-1">
-                                <span className="text-xl font-semibold">
-                                    {tier.rate}
-                                </span>{' '}
-                                <span className="text-sm">rewards</span>
                             </span>
                         </li>
                     ))}
@@ -218,7 +228,7 @@ export default function Rewards() {
                                         {benefit.name}
                                     </span>
                                     <span className="text-sm text-muted-foreground">
-                                        {forWhom[benefit.from]}
+                                        {forWhom(benefit.from)}
                                     </span>
                                 </span>
                             </li>
@@ -358,7 +368,7 @@ export default function Rewards() {
                                             {peso.format(points)}
                                         </td>
                                         <td className="px-4 py-2.5 text-right">
-                                            ₱{peso.format(points / 4)}
+                                            {pesos(points * pointValue)}
                                         </td>
                                     </tr>
                                 ))}
@@ -374,7 +384,7 @@ export default function Rewards() {
             >
                 <SectionTitle id="rewards-terms" title="Terms & conditions" />
                 <ul className="flex flex-col gap-2.5 text-[0.9375rem] leading-relaxed">
-                    {terms.map((term) => (
+                    {allTerms.map((term) => (
                         <li key={term} className="flex gap-3">
                             <Gift
                                 className="mt-1 size-4 shrink-0 text-[#9a7640]"

@@ -9,24 +9,9 @@ import {
     Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
+import { DatesDialog } from '@/components/staff/dates-dialog';
 import { Figure } from '@/components/staff/figure';
-import {
-    dialogClass,
-    dialogTitleClass,
-    EmptyRow,
-    Field,
-    inputClass,
-    PageHead,
-    Panel,
-    StaffButton,
-} from '@/components/staff/ui';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
+import { EmptyRow, PageHead, Panel, StaffButton } from '@/components/staff/ui';
 import { reports } from '@/routes/owner';
 
 type Bar = { label: string; count: number };
@@ -524,78 +509,34 @@ function RangeDialog({
     className?: string;
 }) {
     const [open, setOpen] = useState(false);
-    const [first, setFirst] = useState(from);
-    const [last, setLast] = useState(to);
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <StaffButton variant="outline" className={className}>
-                    <Calendar aria-hidden={true} className="size-4" />
-                    {range}
-                </StaffButton>
-            </DialogTrigger>
-            <DialogContent className={dialogClass}>
-                <DialogTitle className={dialogTitleClass}>
-                    Choose the dates
-                </DialogTitle>
-                <DialogDescription className="text-sm text-quiet">
-                    Leads count on the day they came in, quotations on the day
-                    the owner approved them, payments on the day they were
-                    confirmed, and projects on the day they were finished.
-                </DialogDescription>
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
+        <>
+            <StaffButton
+                variant="outline"
+                className={className}
+                onClick={() => setOpen(true)}
+            >
+                <Calendar aria-hidden={true} className="size-4" />
+                {range}
+            </StaffButton>
+            {open && (
+                <DatesDialog
+                    from={from}
+                    to={to}
+                    today={today}
+                    confirm="Show reports"
+                    onClose={() => setOpen(false)}
+                    onConfirm={(first, last) =>
                         router.get(
                             reports({ query: { from: first, to: last } }).url,
                             {},
                             { preserveScroll: true },
-                        );
-                    }}
-                    className="flex flex-col gap-4"
-                >
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <Field id="report-from" label="From">
-                            <input
-                                id="report-from"
-                                type="date"
-                                required
-                                max={last || today}
-                                value={first}
-                                onChange={(event) =>
-                                    setFirst(event.target.value)
-                                }
-                                className={inputClass}
-                            />
-                        </Field>
-                        <Field id="report-to" label="To">
-                            <input
-                                id="report-to"
-                                type="date"
-                                required
-                                min={first}
-                                max={today}
-                                value={last}
-                                onChange={(event) =>
-                                    setLast(event.target.value)
-                                }
-                                className={inputClass}
-                            />
-                        </Field>
-                    </div>
-                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <StaffButton
-                            variant="outline"
-                            onClick={() => setOpen(false)}
-                        >
-                            Back
-                        </StaffButton>
-                        <StaffButton type="submit">Show</StaffButton>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+                        )
+                    }
+                />
+            )}
+        </>
     );
 }
 

@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import {
     decisionBox,
     decisionGrid,
+    decisionSide,
     nextOf,
     NextWaiting,
     Rows,
@@ -50,6 +51,7 @@ import type {
     ReleaseOrder,
     ReleaseSupply,
     ReturnOrder,
+    SlabChoices,
 } from '@/types/supply';
 
 type Props = {
@@ -58,6 +60,7 @@ type Props = {
     order: ReleaseOrder | null;
     /** What a cancelled order has to give back. */
     returns: ReturnOrder | null;
+    slabs: SlabChoices;
     inquiry_url: string | null;
 };
 
@@ -67,6 +70,7 @@ export default function Release({
     url,
     order,
     returns,
+    slabs,
     inquiry_url,
 }: Props) {
     const openUrl = url ?? undefined;
@@ -110,6 +114,7 @@ export default function Release({
                         key={order.reference}
                         order={order}
                         returns={returns}
+                        slabs={slabs}
                         inquiry_url={inquiry_url}
                         next={nextOf(waiting, openUrl)}
                     />
@@ -150,11 +155,13 @@ type Open = (opened: Opened) => void;
 function Order({
     order,
     returns,
+    slabs,
     inquiry_url,
     next,
 }: {
     order: ReleaseOrder;
     returns: ReturnOrder | null;
+    slabs: SlabChoices;
     inquiry_url: string;
     next?: WaitingItem;
 }) {
@@ -384,7 +391,7 @@ function Order({
 
             <section
                 aria-labelledby="release-box"
-                className={cn(decisionBox, 'max-lg:order-2')}
+                className={cn(decisionBox, decisionSide, 'max-lg:order-2')}
             >
                 <div>
                     <h2
@@ -462,6 +469,7 @@ function Order({
                     project={opened.project}
                     line={opened.line}
                     preorder={opened.preorder}
+                    slabs={slabs}
                     onOpenChange={close}
                 />
             )}

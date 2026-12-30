@@ -3,6 +3,8 @@ import { Paperclip, SendHorizontal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FILE_TYPES, fileProblem } from '@/components/staff/file-picker';
 import { FieldError, inputClass, StaffButton } from '@/components/staff/ui';
+import { MB, useUploadLimits } from '@/hooks/use-upload-limits';
+import type { UploadLimits } from '@/hooks/use-upload-limits';
 import { cn } from '@/lib/utils';
 import { send } from '@/routes/staff/inbox';
 import { update } from '@/routes/staff/messages';
@@ -11,15 +13,13 @@ import type { ChatMessage } from '@/types/chat';
 /** The message being answered or corrected. */
 export type ComposerTarget = { mode: 'reply' | 'edit'; message: ChatMessage };
 
-const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
-
-function problemOf(files: File[]): string | null {
+function problemOf(files: File[], limits: UploadLimits): string | null {
     const total = files.reduce((sum, file) => sum + file.size, 0);
 
     return (
-        fileProblem(files) ??
-        (total > MAX_TOTAL_BYTES
-            ? 'One message can hold up to 50 MB of files. Send some of them in another message.'
+        fileProblem(files, limits) ??
+        (total > limits.total_mb * MB
+            ? `One message can hold up to ${limits.total_mb} MB of files. Send some of them in another message.`
             : null)
     );
 }
@@ -53,6 +53,7 @@ export function ChatComposer({
         files: [],
         reply_to_id: target?.mode === 'reply' ? target.message.id : null,
     });
+    const limits = useUploadLimits();
     const box = useRef<HTMLTextAreaElement>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const { body, files } = form.data;
@@ -166,7 +167,7 @@ export function ChatComposer({
                                     ...files,
                                     ...Array.from(event.target.files ?? []),
                                 ];
-                                const wrong = problemOf(next);
+                                const wrong = problemOf(next, limits);
                                 setProblem(wrong);
 
                                 if (!wrong) {

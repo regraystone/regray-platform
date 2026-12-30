@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { Armchair, ChevronRight, Gem, PackagePlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { PriceFields } from '@/components/admin/catalog/fields';
 import { Options } from '@/components/staff/inquiry-table';
 import {
     noPhotos,
@@ -17,6 +18,7 @@ import {
     Next,
     Question,
     ReasonField,
+    SlabFields,
 } from '@/components/staff/supply-window';
 import {
     dialogClass,
@@ -39,16 +41,14 @@ import {
     update as updateFurniture,
 } from '@/routes/supply/inventory/furniture';
 import { store as storeMaterial } from '@/routes/supply/inventory/materials';
-import {
-    store as storeStone,
-    update as updateStone,
-} from '@/routes/supply/inventory/stones';
+import { store as storeStone } from '@/routes/supply/inventory/stones';
 import type { Option } from '@/types/marketing';
 import type {
     FurnitureEdit,
     InventoryChoices,
+    SlabChoices,
     StockPiece,
-    StoneEdit,
+    StoneDetails,
 } from '@/types/supply';
 
 type OnOpenChange = (open: boolean) => void;
@@ -240,12 +240,6 @@ function SizeFields<Id extends string>({
     );
 }
 
-const stoneSize: ['width' | 'length' | 'thickness', string, string][] = [
-    ['width', 'Width', 'm'],
-    ['length', 'Length', 'm'],
-    ['thickness', 'Thickness', 'mm'],
-];
-
 /** Finished by the supplier, or still to be finished for its order. */
 function FinishFields({
     finished,
@@ -303,7 +297,7 @@ const finishFields = (data: { finished: boolean; finish_id: string }) => ({
     finish_id: data.finished ? data.finish_id : '',
 });
 
-/** The name, type, brand and origin of a stone that is not on the website yet. */
+/** The name, type, brand and origin of a new stone. */
 function StoneFields({
     data,
     errors,
@@ -311,10 +305,10 @@ function StoneFields({
     onChange,
     autoFocus = false,
 }: {
-    data: StoneEdit;
+    data: StoneDetails;
     errors: Errors;
     choices: InventoryChoices;
-    onChange: (changes: Partial<StoneEdit>) => void;
+    onChange: (changes: Partial<StoneDetails>) => void;
     autoFocus?: boolean;
 }) {
     return (
@@ -357,22 +351,27 @@ function StoneFields({
     );
 }
 
-const isStone = (data: StoneEdit) =>
+const isStone = (data: StoneDetails) =>
     isFilled(data.name, data.stone_type_id, data.brand_id, data.origin);
 
 const linkClass =
     'cursor-pointer rounded-xs font-semibold text-neutral-950 underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2 pointer-coarse:py-3';
 
+const PRICE_HINT = 'Clients never see the price. New quotations use it.';
+
 /** Adds one stone. Each has its own label, number and photos. */
 export function AddStone({
     choices,
     product = '',
+    units,
     onBack,
     onOpenChange,
 }: {
     choices: InventoryChoices;
     /** The stone it starts with. */
     product?: string;
+    /** What a price can be per. Only the Administrator's page sets the price of a new stone. */
+    units?: Option[];
     onBack: () => void;
     onOpenChange: OnOpenChange;
 }) {
@@ -390,6 +389,8 @@ export function AddStone({
         thickness: '',
         finished: true,
         finish_id: '',
+        price: '',
+        unit: 'sqm',
         photos: noPhotos,
         reason: '',
     });
@@ -433,7 +434,8 @@ export function AddStone({
                 : { ...next, finish_id: '' };
         });
 
-    const submit = (another: boolean) => {
+    /** With `saved`, the window stays open for another one. */
+    const submit = (saved?: () => void) => {
         form.transform((current) => ({
             ...(current.is_new
                 ? {
@@ -442,6 +444,10 @@ export function AddStone({
                       stone_type_id: current.stone_type_id,
                       brand_id: current.brand_id,
                       origin: current.origin,
+                      ...(units && {
+                          price: current.price,
+                          unit: current.unit,
+                      }),
                   }
                 : { product_id: current.product_id }),
             label,
@@ -458,7 +464,7 @@ export function AddStone({
             forceFormData: true,
             onSuccess: (page) =>
                 unlessBlocked(() => {
-                    if (!another) {
+                    if (!saved) {
                         onOpenChange(false);
 
                         return;
@@ -466,7 +472,8 @@ export function AddStone({
 
                     const before = choices.stones.map((one) => one.value);
                     const fresh = (
-                        page.props.choices as InventoryChoices
+                        (page.props.stock_choices ??
+                            page.props.choices) as InventoryChoices
                     ).stones.filter((one) => !before.includes(one.value));
                     const created =
                         fresh.find((one) => one.label === data.name.trim()) ??
@@ -482,11 +489,13 @@ export function AddStone({
                         stone_type_id: '',
                         brand_id: '',
                         origin: '',
+                        price: '',
                         label: null,
                         photos: noPhotos,
                         reason: '',
                     }));
                     setAdded(label);
+                    saved();
                 })(page),
         });
     };
@@ -512,12 +521,12 @@ export function AddStone({
             onBack={added === null ? onBack : undefined}
             another={{
                 label: 'Save and add another',
-                onClick: () => submit(true),
+                onClick: submit,
             }}
             confirm="Add stone"
             processing={form.processing}
             disabled={!isReady}
-            onSubmit={() => submit(false)}
+            onSubmit={() => submit()}
         >
             {added !== null && (
                 <div
@@ -559,7 +568,7 @@ export function AddStone({
                             onChange={change}
                         />
                         <p className="text-[13px] text-quiet">
-                            It stays off the website until it is checked.
+                            It shows on the website right away.
                         </p>
                     </div>
                     {labelField}
@@ -598,11 +607,11 @@ export function AddStone({
                     {labelField}
                 </div>
             )}
-            <SizeFields
-                fields={stoneSize}
+            <SlabFields
                 data={data}
+                choices={choices}
                 errors={errors}
-                onChange={(id, value) => change({ [id]: value })}
+                onChange={change}
             />
             <FinishFields
                 finished={data.finished}
@@ -611,6 +620,17 @@ export function AddStone({
                 errors={errors}
                 onChange={change}
             />
+            {data.is_new && units && (
+                <PriceFields
+                    id="stone"
+                    price={data.price}
+                    unit={data.unit}
+                    units={units}
+                    onChange={change}
+                    errors={errors}
+                    hint={PRICE_HINT}
+                />
+            )}
             <PhotosField
                 // The next stone starts without the messages of the last one.
                 key={added}
@@ -651,62 +671,19 @@ function NoteField(props: {
     );
 }
 
-/** Corrects a stone itself, while it is not on the website yet. */
-export function EditStone({
-    product,
-    stone,
-    choices,
-    onOpenChange,
-}: {
-    product: number;
-    stone: StoneEdit;
-    choices: InventoryChoices;
-    onOpenChange: OnOpenChange;
-}) {
-    const form = useForm(stone);
-
-    return (
-        <FormDialog
-            onOpenChange={onOpenChange}
-            title={`Edit ${stone.name}`}
-            description="Correct what was entered when it arrived."
-            confirm="Save changes"
-            processing={form.processing}
-            disabled={!form.isDirty || !isStone(form.data)}
-            onSubmit={() =>
-                form.submit(updateStone(product), {
-                    preserveScroll: true,
-                    onSuccess: unlessBlocked(() => onOpenChange(false)),
-                })
-            }
-        >
-            <StoneFields
-                data={form.data}
-                errors={form.errors}
-                choices={choices}
-                onChange={(changes) =>
-                    form.setData((current) => ({ ...current, ...changes }))
-                }
-            />
-            <Next>
-                All its slabs show the change. Once the stone is on the website,
-                you can no longer edit it here.
-            </Next>
-        </FormDialog>
-    );
-}
-
 /** Corrects one stone entered with the wrong label, size, finish or photos. */
 export function EditDetails({
     piece,
     name,
     finishes,
+    choices,
     onOpenChange,
 }: {
     piece: StockPiece;
     /** The stone it is a piece of. */
     name: string;
     finishes: Option[];
+    choices: SlabChoices;
     onOpenChange: OnOpenChange;
 }) {
     const form = useForm({
@@ -764,11 +741,14 @@ export function EditDetails({
                 onChange={(value) => form.setData('label', value)}
                 error={errors.label}
             />
-            <SizeFields
-                fields={stoneSize}
+            <SlabFields
                 data={data}
+                now={piece}
+                choices={choices}
                 errors={errors}
-                onChange={(id, value) => form.setData(id, value)}
+                onChange={(changes) =>
+                    form.setData((current) => ({ ...current, ...changes }))
+                }
             />
             <FinishFields
                 finished={data.finished}
@@ -796,11 +776,12 @@ const furnitureSize: ['width' | 'length' | 'height', string, string][] = [
 
 const noOrder = { value: 'none', label: 'No order in the system' };
 
-/** Adds a piece that came back from an order, or corrects one that is not on the website yet. */
+/** Adds a piece that came back from an order, or corrects one. */
 export function FurnitureForm({
     piece,
     furniture,
     choices,
+    pricing,
     onBack,
     onOpenChange,
 }: {
@@ -808,6 +789,8 @@ export function FurnitureForm({
     piece?: StockPiece;
     furniture?: FurnitureEdit;
     choices: InventoryChoices;
+    /** Its price now, and what it can be per. Only on the Administrator's page. */
+    pricing?: { price: string; unit: string; units: Option[] };
     onBack?: () => void;
     onOpenChange: OnOpenChange;
 }) {
@@ -822,6 +805,8 @@ export function FurnitureForm({
         length: furniture?.length ?? '',
         height: furniture?.height ?? '',
         description: furniture?.description ?? '',
+        price: pricing?.price ?? '',
+        unit: pricing?.unit ?? '',
         photos: piece ? savedPhotos(piece.photos) : noPhotos,
     });
     const { data } = form;
@@ -840,6 +825,7 @@ export function FurnitureForm({
                     ? 'Correct what was entered.'
                     : 'Record a piece that came back and can be sold again.'
             }
+            back={furniture && pricing ? 'Cancel' : 'Back'}
             onBack={onBack}
             confirm={furniture ? 'Save changes' : 'Add to inventory'}
             processing={form.processing}
@@ -851,8 +837,9 @@ export function FurnitureForm({
                 data.photos.items.length === 0
             }
             onSubmit={() => {
-                form.transform(({ photos, ...current }) => ({
+                form.transform(({ photos, price, unit, ...current }) => ({
                     ...current,
+                    ...(pricing && { price, unit }),
                     inquiry_id:
                         current.inquiry_id === noOrder.value
                             ? ''
@@ -933,6 +920,19 @@ export function FurnitureForm({
                 errors={errors}
                 onChange={(id, value) => form.setData(id, value)}
             />
+            {pricing && (
+                <PriceFields
+                    id="furniture"
+                    price={data.price}
+                    unit={data.unit}
+                    units={pricing.units}
+                    onChange={(next) =>
+                        form.setData((current) => ({ ...current, ...next }))
+                    }
+                    errors={errors}
+                    hint={PRICE_HINT}
+                />
+            )}
             <Field
                 id="furniture-description"
                 label="Description (optional)"
@@ -954,11 +954,12 @@ export function FurnitureForm({
                 onChange={(photos) => form.setData('photos', photos)}
                 error={photoError(errors)}
             />
-            <Next>
-                {furniture
-                    ? 'Once it is on the website, you can no longer edit it here.'
-                    : 'The piece gets its own number. It stays off the website until it is checked.'}
-            </Next>
+            {!furniture && (
+                <Next>
+                    The piece gets its own number. It shows on the website right
+                    away.
+                </Next>
+            )}
         </FormDialog>
     );
 }

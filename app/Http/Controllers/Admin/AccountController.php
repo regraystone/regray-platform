@@ -3,12 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Concerns\ProfileValidationRules;
-use App\Enums\InquiryStatus;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\AccountPresenter;
-use App\Models\Inquiry;
-use App\Models\Lead;
 use App\Models\User;
 use App\Services\StaffAccounts;
 use App\Support\Paging;
@@ -16,9 +14,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
+use SensitiveParameter;
 
 /** The staff accounts. Clients make their own, so they are not listed here. */
 class AccountController extends Controller
@@ -43,6 +41,8 @@ class AccountController extends Controller
             ->select('users.*')->selectRaw(AccountPresenter::LAST_SIGN_IN.' as last_sign_in')
             ->orderBy('name'));
 
+        $work = StaffAccounts::openWork(array_values($rows->getCollection()->modelKeys()));
+
         return Inertia::render('admin/accounts', [
             'filters' => ['q' => $search, 'role' => $role?->value, 'tab' => $tab],
             'counts' => [
@@ -50,30 +50,9 @@ class AccountController extends Controller
                 'deactivated' => $staff()->whereHas('profile', $deactivated)->count(),
             ],
             'roles' => AccountPresenter::roles(),
+            'permissions' => count(Permission::cases()),
             'paging' => Paging::present($rows),
-            'accounts' => $rows->getCollection()->map(fn (User $user): array => AccountPresenter::row($user))->values(),
-        ]);
-    }
-
-    public function show(User $user): Response
-    {
-        abort_unless($user->isStaff(), 404);
-        $user->load(['roles', 'profile']);
-
-        $inquiries = Inquiry::query()->assignedTo($user)->whereIn('status', InquiryStatus::open())
-            ->with(['client', 'projects', 'staff'])->latest('id')->get();
-        $leads = Lead::query()->ownedBy($user)->undecided()->count();
-
-        return Inertia::render('admin/account', [
-            'account' => AccountPresenter::detail($user),
-            'roles' => AccountPresenter::roles(),
-            'inquiries' => $inquiries->map(fn (Inquiry $inquiry): array => [
-                'reference' => $inquiry->reference,
-                'title' => $inquiry->title(),
-                'client' => $inquiry->client->full_name,
-                'as' => $inquiry->staff->firstWhere('user_id', $user->id)?->role->label(),
-            ])->values(),
-            'leads' => $leads,
+            'accounts' => $rows->getCollection()->map(fn (User $user): array => AccountPresenter::row($user, $work))->values(),
         ]);
     }
 
@@ -83,7 +62,6 @@ class AccountController extends Controller
             ...$this->profileRules(),
             'phone' => ['nullable', ...array_slice($this->phoneRules(), 2)],
             'role' => ['required', Rule::enum(Role::class)],
-            'password' => ['required', 'string', Password::defaults()],
         ], $this->messages());
 
         $user = $accounts->create($request->user(), [
@@ -91,11 +69,9 @@ class AccountController extends Controller
             'email' => strtolower($data['email']),
             'phone' => blank($data['phone'] ?? null) ? null : $data['phone'],
             'role' => Role::from($data['role']),
-            'password' => $data['password'],
-        ]);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name}’s account is ready. Give them the temporary password."]);
+        ], $password = StaffAccounts::newPassword());
 
-        return back(303);
+        return $this->withPassword($user, $password, "{$user->name}’s account is ready.");
     }
 
     public function update(Request $request, User $user, StaffAccounts $accounts): RedirectResponse
@@ -121,20 +97,18 @@ class AccountController extends Controller
     public function resetPassword(Request $request, User $user, StaffAccounts $accounts): RedirectResponse
     {
         abort_unless($user->isStaff(), 404);
-        $data = $request->validate(['password' => ['required', 'string', Password::defaults()]]);
 
-        $accounts->resetPassword($request->user(), $user, $data['password']);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} has a new temporary password. They choose their own when they sign in."]);
+        $accounts->resetPassword($request->user(), $user, $password = StaffAccounts::newPassword());
 
-        return back(303);
+        return $this->withPassword($user, $password, "{$user->name} has a new password.");
     }
 
     public function deactivate(Request $request, User $user, StaffAccounts $accounts): RedirectResponse
     {
         abort_unless($user->isStaff(), 404);
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Write why you deactivate it.']);
 
-        $accounts->deactivate($request->user(), $user, blank($data['reason'] ?? null) ? null : trim($data['reason']));
+        $accounts->deactivate($request->user(), $user, trim($data['reason']));
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} can no longer sign in."]);
 
         return back(303);
@@ -146,6 +120,15 @@ class AccountController extends Controller
 
         $accounts->reactivate($request->user(), $user);
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} can sign in again."]);
+
+        return back(303);
+    }
+
+    /** The password goes to the next page only. After that nobody can see it again. */
+    private function withPassword(User $user, #[SensitiveParameter] string $password, string $message): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+        Inertia::flash('new_password', ['name' => $user->name, 'email' => $user->email, 'password' => $password]);
 
         return back(303);
     }

@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property bool $is_active
  * @property int $sort_order
  * @property Carbon|null $archived_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  * @property-read File $logo
  * @property-read Collection<int, BrandFact> $facts
  * @property-read Collection<int, BrandMake> $makes

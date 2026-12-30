@@ -1,11 +1,18 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Presenters\AuditPresenter;
 use App\Models\Application;
 use App\Models\AuditLog;
+use App\Models\Choice;
+use App\Models\DetailField;
+use App\Models\DetailFieldOption;
 use App\Models\Finish;
+use App\Models\Service;
+use App\Models\ServiceType;
 use App\Models\Size;
 use App\Models\StoneType;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -91,7 +98,9 @@ test('the switch turns an item on and off, with its audit entry', function () {
 
     expect($finish->refresh()->is_active)->toBeFalse();
     $log = AuditLog::query()->where('event', 'catalog.switched')->sole();
-    expect($log->values()->where('field', 'is_active')->first())->old_value->toBe('1')->new_value->toBe('0');
+    expect($log->values()->where('field', 'is_active')->first())->old_value->toBe('1')->new_value->toBe('0')
+        ->and(AuditPresenter::describe($log->load('values', 'subject')))->toBe(['Switched off', 'Honed'])
+        ->and(collect(AuditPresenter::values($log))->pluck('label')->all())->toBe(['Item', 'Switched on']);
 });
 
 test('an item in use cannot be archived, and an unused one is', function () {
@@ -118,8 +127,56 @@ test('a size nothing uses is removed when it is archived', function () {
     $size = Size::create(['width' => 120, 'length' => 240, 'unit' => 'cm']);
 
     $this->post(route('admin.catalog.list.store', 'sizes'), ['width' => '120', 'length' => '240', 'unit' => 'cm'])->assertSessionHasErrors('width');
+    $this->post(route('admin.catalog.list.store', 'sizes'), ['width' => '320', 'length' => '160', 'unit' => 'm'])->assertSessionHasErrors(['width' => 'A slab cannot be this size. Check the unit.']);
+    $this->post(route('admin.catalog.list.store', 'thicknesses'), ['value' => '20', 'unit' => 'mm'])->assertSessionHasNoErrors();
+    $this->post(route('admin.catalog.list.store', 'thicknesses'), ['value' => '0.04', 'unit' => 'mm'])->assertSessionHasErrors(['value' => 'A slab cannot be this thick. Check the unit.']);
 
     $this->delete(route('admin.catalog.list.archive', ['sizes', $size->id]))->assertRedirect();
 
-    expect(Size::query()->exists())->toBeFalse();
+    expect($size->refresh()->archived_at)->not->toBeNull();
+});
+
+test('a list without a switch before has one now, and says who archived an item', function () {
+    $size = Size::create(['width' => 120, 'length' => 240, 'unit' => 'cm']);
+    $this->patch(route('admin.catalog.list.switch', ['sizes', $size->id]), ['on' => false])->assertRedirect();
+    expect($size->refresh()->is_active)->toBeFalse();
+
+    // Its window has no switch, so an edit leaves it off.
+    $this->post(route('admin.catalog.list.update', ['sizes', $size->id]), ['width' => '130', 'length' => '240', 'unit' => 'cm'])->assertSessionHasNoErrors();
+    expect($size->refresh())->is_active->toBeFalse()->width->toEqual('130.00');
+
+    $this->delete(route('admin.catalog.list.archive', ['sizes', $size->id]))->assertRedirect();
+    $this->get(route('admin.catalog.list', ['sizes', 'status' => 'archived']))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.0.archived_by', 'Nina Valdez'));
+});
+
+test('an archived question leaves the services that asked it, unless stones or the shape need it', function () {
+    $type = ServiceType::create(['slug' => 'stone-work', 'name' => 'Stone work']);
+    $service = Service::create(['service_type_id' => $type->id, 'slug' => 'cladding', 'name' => 'Cladding', 'description' => 'Walls.', 'fulfillment' => 'installed']);
+    $area = DetailField::create(['slug' => 'wall-area', 'name' => 'Wall area', 'scope' => 'project', 'answer_type' => 'number']);
+    $shape = DetailField::create(['slug' => DetailField::TABLE_SHAPE, 'name' => 'Table shape', 'scope' => 'project', 'answer_type' => 'text']);
+    $asks = fn (DetailField $question): bool => DB::table('service_detail_fields')->where(['service_id' => $service->id, 'detail_field_id' => $question->id])->exists();
+    DB::table('service_detail_fields')->insert([
+        ['service_id' => $service->id, 'detail_field_id' => $area->id, 'is_required' => true, 'sort_order' => 0],
+        ['service_id' => $service->id, 'detail_field_id' => $shape->id, 'is_required' => true, 'sort_order' => 1],
+    ]);
+
+    foreach ([$area, $shape] as $question) {
+        $this->delete(route('admin.catalog.list.archive', ['questions', $question->id]))->assertRedirect();
+    }
+
+    expect($area->refresh()->archived_at)->not->toBeNull()->and($asks($area))->toBeFalse()
+        ->and($shape->refresh()->archived_at)->toBeNull()->and($asks($shape))->toBeTrue();
+});
+
+test('a choice cannot be archived while a question would be left with fewer than two', function () {
+    $question = DetailField::create(['slug' => 'cut', 'name' => 'Cut', 'scope' => 'project', 'answer_type' => 'choice']);
+    $choices = collect(['Round', 'Square', 'Oval'])->map(fn (string $name): Choice => Choice::create(['slug' => strtolower($name), 'name' => $name]));
+    $choices->each(fn (Choice $choice, int $order) => DetailFieldOption::create(['detail_field_id' => $question->id, 'choice_id' => $choice->id, 'sort_order' => $order]));
+
+    $choices->each(fn (Choice $choice) => $this->delete(route('admin.catalog.list.archive', ['choices', $choice->id]))->assertRedirect());
+    expect($choices->map(fn (Choice $choice): bool => $choice->refresh()->archived_at !== null)->all())->toBe([true, false, false]);
+
+    // Every choice is offered, so it has no switch.
+    $this->patch(route('admin.catalog.list.switch', ['choices', $choices[1]->id]), ['on' => false])->assertNotFound();
 });

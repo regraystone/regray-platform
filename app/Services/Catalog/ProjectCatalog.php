@@ -4,47 +4,43 @@ namespace App\Services\Catalog;
 
 use App\Catalog\CatalogNames;
 use App\Exceptions\ActionBlocked;
+use App\Models\File;
 use App\Models\FinishedProject;
-use App\Models\FinishedProjectImage;
 use App\Models\ProjectCategory;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /** The saves of the website's finished projects, called Showcases in Regray. */
 class ProjectCatalog
 {
+    /** The cover and 30 more. */
+    public const int MOST_PHOTOS = 31;
+
     public function __construct(
         private readonly CatalogAudit $audit,
         private readonly CatalogFiles $files,
     ) {}
 
-    /**
-     * @param  array<string, mixed>  $data  The drawer's checked values.
-     * @param  list<UploadedFile>  $gallery
-     */
-    public function create(User $by, array $data, UploadedFile $cover, array $gallery): FinishedProject
+    /** @param  array<string, mixed>  $data  The drawer's checked values. */
+    public function create(User $by, array $data): FinishedProject
     {
-        return DB::transaction(function () use ($by, $data, $cover, $gallery): FinishedProject {
+        return DB::transaction(function () use ($by, $data): FinishedProject {
             $project = new FinishedProject(['slug' => CatalogNames::freeSlug(FinishedProject::class, (string) $data['name'], 150)]);
-            $this->fill($project, $by, $data, $cover, $gallery);
+            $this->fill($project, $by, $data);
             $this->audit->created($by, $project, self::snapshot($project));
 
             return $project;
         });
     }
 
-    /**
-     * @param  array<string, mixed>  $data  The drawer's checked values.
-     * @param  list<UploadedFile>  $gallery
-     */
-    public function update(FinishedProject $project, User $by, array $data, ?UploadedFile $cover, array $gallery): void
+    /** @param  array<string, mixed>  $data  The drawer's checked values. */
+    public function update(FinishedProject $project, User $by, array $data): void
     {
-        DB::transaction(function () use ($project, $by, $data, $cover, $gallery): void {
+        DB::transaction(function () use ($project, $by, $data): void {
             $project = self::lock($project);
             $before = self::snapshot($project);
-            $this->fill($project, $by, $data, $cover, $gallery);
+            $this->fill($project, $by, $data);
             $this->audit->updated($by, $project, $before, self::snapshot($project));
         });
     }
@@ -57,7 +53,7 @@ class ProjectCatalog
 
             if (($project->published_at !== null) !== $on) {
                 $project->update(['published_at' => $on ? now() : null]);
-                $this->audit->switched($by, $project, $on);
+                $this->audit->switched($by, $project, $on, $project->name);
             }
         });
     }
@@ -72,13 +68,10 @@ class ProjectCatalog
         });
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     * @param  list<UploadedFile>  $gallery
-     */
-    private function fill(FinishedProject $project, User $by, array $data, ?UploadedFile $cover, array $gallery): void
+    /** @param  array<string, mixed>  $data */
+    private function fill(FinishedProject $project, User $by, array $data): void
     {
-        $isPublished = (bool) $data['is_published'];
+        $isPublished = (bool) ($data['is_published'] ?? $project->published_at !== null);
         $project->fill([
             'name' => $data['name'],
             'location' => $data['location'],
@@ -87,23 +80,16 @@ class ProjectCatalog
             'published_at' => $isPublished ? ($project->published_at ?? now()) : null,
         ]);
 
-        if ($cover !== null) {
-            $project->cover_file_id = $this->files->store($cover, 'projects', $by)->id;
-        }
+        $saved = $project->exists ? $project->photos()->map(fn (File $file): int => $file->id) : collect();
+        $files = $this->files->photos($saved, $data, self::MOST_PHOTOS, 'projects', $by);
+        $project->fill(['cover_file_id' => $files[0]])->save();
 
-        $project->save();
+        if ($files !== $saved->all()) {
+            $project->images()->delete();
 
-        $keep = array_map(intval(...), Arr::wrap($data['gallery'] ?? []));
-        $files = [
-            ...$project->images()->get()->filter(fn (FinishedProjectImage $image): bool => in_array($image->id, $keep, true))
-                ->sortBy(fn (FinishedProjectImage $image): int => (int) array_search($image->id, $keep, true))
-                ->pluck('file_id')->all(),
-            ...array_map(fn (UploadedFile $file): int => $this->files->store($file, 'projects', $by)->id, $gallery),
-        ];
-        $project->images()->delete();
-
-        foreach ($files as $position => $file) {
-            $project->images()->create(['file_id' => $file, 'position' => $position]);
+            foreach (array_slice($files, 1) as $position => $file) {
+                $project->images()->create(['file_id' => $file, 'position' => $position]);
+            }
         }
 
         $categories = array_map(intval(...), Arr::wrap($data['categories'] ?? []));
@@ -113,7 +99,9 @@ class ProjectCatalog
         }
 
         $project->categories()->sync(array_unique($categories));
-        $project->products()->sync(array_map(intval(...), Arr::wrap($data['products'] ?? [])));
+        // An archived product stays on it, for when it is restored.
+        $archived = $project->products()->whereNotNull('products.archived_at')->pluck('products.id')->all();
+        $project->products()->sync([...array_map(intval(...), Arr::wrap($data['products'] ?? [])), ...$archived]);
         $project->unsetRelations();
     }
 

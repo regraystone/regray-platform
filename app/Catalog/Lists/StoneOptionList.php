@@ -6,6 +6,7 @@ use App\Catalog\CatalogListDefinition;
 use App\Models\EdgeProfile;
 use App\Models\Finish;
 use App\Models\InquiryItem;
+use App\Models\StockItem;
 use App\Models\StoneType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -22,11 +23,12 @@ use Illuminate\Validation\Validator;
  */
 abstract class StoneOptionList extends CatalogListDefinition
 {
-    public bool $hasSwitch = true;
-
     public bool $hasOrder = true;
 
     public ?string $imageColumn = 'image_file_id';
+
+    /** Whether a piece in stock has one too. */
+    protected bool $isOnPieces = false;
 
     /** The stone type's relation that lists it. */
     abstract protected function relation(): string;
@@ -36,26 +38,29 @@ abstract class StoneOptionList extends CatalogListDefinition
 
     public function query(string $search): Builder
     {
+        $model = new ($this->model());
+
         return self::search($this->live(), $search)
             ->with('image')
             ->withCount(['stoneTypes' => fn (Builder $types) => $types->whereNull('stone_types.archived_at')])
+            ->addSelect(['items_count' => InquiryItem::query()->selectRaw('count(*)')->whereColumn($this->itemColumn(), $model->qualifyColumn('id'))])
+            ->when($this->isOnPieces, fn (Builder $query) => $query->addSelect(['pieces_count' => StockItem::query()->selectRaw('count(*)')->whereColumn($this->itemColumn(), $model->qualifyColumn('id'))]))
             ->orderBy('sort_order')->orderBy('name');
     }
 
     public function columns(): array
     {
-        return ['Kind', 'Stone types', 'Order'];
+        return ['Stone types', 'Order'];
     }
 
     public function fields(): array
     {
         return [
-            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'group' => 'Identity', 'required' => true, 'max' => 50],
-            ['name' => 'image', 'label' => 'Picture', 'type' => 'image', 'group' => 'Images', 'hint' => 'Its card on the inquiry form.'],
-            ['name' => 'description', 'label' => 'Description', 'type' => 'textarea', 'group' => 'Details', 'max' => 255, 'hint' => 'One or two short sentences the inquiry form shows once it is picked.'],
-            ['name' => 'is_advisory', 'label' => 'An “advise me” choice', 'type' => 'switch', 'group' => 'Details', 'hint' => 'For a client who is not sure yet. It is never shown on a stone’s page.'],
+            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'required' => true, 'max' => 50],
+            ['name' => 'description', 'label' => 'Description', 'type' => 'textarea', 'max' => 255, 'hint' => 'Shown to the client under the name.'],
+            ['name' => 'image', 'label' => 'Picture', 'type' => 'image', 'width' => 'half'],
             self::orderField(),
-            self::activeField('Can be picked', 'When it is off, it stays on the inquiries that have it, but cannot be picked again.'),
+            ['name' => 'is_advisory', 'label' => 'This is the “Not sure yet, advise me” choice', 'type' => 'check'],
         ];
     }
 
@@ -92,13 +97,18 @@ abstract class StoneOptionList extends CatalogListDefinition
     {
         return [
             'image' => $item->image?->url(),
-            'cells' => [$item->is_advisory ? 'Advise me' : 'Ordinary', self::count((int) $item->getAttribute('stone_types_count'), 'stone type'), (string) $item->sort_order],
+            'cells' => [(string) $item->getAttribute('stone_types_count'), (string) $item->sort_order],
+            'facts' => [
+                ['Description', $item->description ?: 'None yet'],
+                ['Stone types', (string) $item->getAttribute('stone_types_count')],
+                ['Order', (string) $item->sort_order],
+                ...($item->is_advisory ? [['On the inquiry form', 'The “advise me” choice']] : []),
+            ],
             'values' => [
                 'name' => $item->name,
                 'description' => (string) $item->description,
                 'is_advisory' => $item->is_advisory,
                 'sort_order' => (string) $item->sort_order,
-                'is_active' => $item->is_active,
             ],
         ];
     }
@@ -115,15 +125,12 @@ abstract class StoneOptionList extends CatalogListDefinition
 
     public function usage(Model $item): ?string
     {
-        $types = $this->typesListing($item);
+        $items = (int) $item->getAttribute('items_count');
+        $pieces = (int) $item->getAttribute('pieces_count');
 
-        if ($types > 0) {
-            return self::count($types, 'stone type').' list it';
-        }
-
-        $items = InquiryItem::query()->where($this->itemColumn(), $item->id)->count();
-
-        return $items === 0 ? null : self::count($items, 'stone row').' of inquiries '.($items === 1 ? 'has' : 'have').' it';
+        return self::uses((int) $item->getAttribute('stone_types_count'), 'stone type')
+            ?? ($items > 0 ? self::count($items, 'stone row').' of inquiries '.($items === 1 ? 'uses' : 'use').' it' : null)
+            ?? ($pieces > 0 ? self::count($pieces, 'piece').' in stock '.($pieces === 1 ? 'uses' : 'use').' it' : null);
     }
 
     public function snapshot(Model $item): array

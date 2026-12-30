@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { LogOut, Menu, UserRound, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { menuFor } from '@/components/staff/menu';
 import { NotificationBell } from '@/components/staff/notification-bell';
@@ -34,29 +34,124 @@ function StaffWordmark({ className }: { className?: string }) {
     );
 }
 
+const countOf = (item: { count?: string }, counts?: Record<string, number>) =>
+    item.count ? (counts?.[item.count] ?? 0) : 0;
+
+function MenuCount({ count, active }: { count: number; active: boolean }) {
+    return count > 0 ? (
+        <span
+            className={cn(
+                'grid min-h-[21px] min-w-[21px] place-items-center rounded-full px-1.5 text-[11px] leading-none font-bold',
+                active ? 'bg-white/18' : 'bg-neutral-950/8',
+            )}
+        >
+            {count}
+        </span>
+    ) : null;
+}
+
+const rowClass =
+    'flex w-full cursor-pointer items-center gap-3 text-left text-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset';
+const activeClass =
+    'bg-neutral-900 font-bold text-neutral-50 shadow-[inset_4px_0_0_#fafafa]';
+
+/** The open page, as the menu names it. */
+function usePageName(): string {
+    const { component, props } = usePage<{ list?: { key: string } }>();
+
+    return component === 'admin/catalog/list'
+        ? `${component}/${props.list?.key}`
+        : component;
+}
+
+/** In a menu with groups, the breadcrumbs start at the group, and name the page as the menu does. */
+function useCrumbs(own: BreadcrumbItem[]): BreadcrumbItem[] {
+    const page = usePageName();
+    const group = menuFor(useMine()).find(
+        (item) => item.items && item.pages.includes(page),
+    );
+    const child = group?.items?.find((item) => item.pages.includes(page));
+
+    if (!group || !child) {
+        return own;
+    }
+
+    const at = own.findIndex((crumb) => crumb.title === child.title);
+
+    // A page of another role can have its own name for it, which comes first.
+    return [group, child, ...own.slice(at < 0 ? 1 : at + 1)];
+}
+
 function MenuLinks({ phone = false }: { phone?: boolean }) {
-    const { component } = usePage();
     const mine = useMine();
+    const page = usePageName();
+    const menu = menuFor(mine);
+    const here = menu.find(
+        (item) => item.items && item.pages.includes(page),
+    )?.title;
+    // The group of the open page is open. Opening another closes it, as on a phone there is no room for two.
+    const [opened, setOpened] = useState(here);
+    const [shownFor, setShownFor] = useState(page);
+
+    if (shownFor !== page) {
+        setShownFor(page);
+        setOpened(here);
+    }
+
+    const size = `${phone ? 'min-h-12' : 'min-h-11'} px-7 py-2.5`;
 
     return (
-        <ul className={cn('flex flex-col', phone ? 'py-2' : 'gap-1 py-5')}>
-            {menuFor(mine).map((item) => {
-                const active = item.pages.includes(component);
-                const count = item.count ? (mine?.counts[item.count] ?? 0) : 0;
+        <ul className={cn('flex flex-col', phone ? 'py-4.5' : 'gap-1 py-5')}>
+            {menu.map((item) => {
+                const active = item.pages.includes(page);
+
+                if (!item.items) {
+                    return (
+                        <li key={item.title}>
+                            <Link
+                                href={item.href}
+                                aria-current={active ? 'page' : undefined}
+                                className={cn(
+                                    rowClass,
+                                    size,
+                                    active
+                                        ? activeClass
+                                        : 'hover:bg-neutral-100',
+                                )}
+                            >
+                                <item.icon
+                                    aria-hidden={true}
+                                    className="size-4 shrink-0"
+                                />
+                                <span className="flex-1">{item.title}</span>
+                                <MenuCount
+                                    count={countOf(item, mine?.counts)}
+                                    active={active}
+                                />
+                            </Link>
+                        </li>
+                    );
+                }
+
+                const open = opened === item.title;
+                const waiting = item.items.reduce(
+                    (sum, child) => sum + countOf(child, mine?.counts),
+                    0,
+                );
 
                 return (
                     <li key={item.title}>
-                        <Link
-                            href={item.href}
-                            aria-current={active ? 'page' : undefined}
+                        <button
+                            type="button"
+                            aria-expanded={open}
+                            onClick={() =>
+                                setOpened(open ? undefined : item.title)
+                            }
                             className={cn(
-                                'flex items-center gap-3 text-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-inset',
-                                phone
-                                    ? 'min-h-12 px-5 py-2.5'
-                                    : 'min-h-11 px-7 py-2.5',
-                                active
-                                    ? 'bg-neutral-900 font-bold text-neutral-50 shadow-[inset_4px_0_0_#fafafa]'
-                                    : 'hover:bg-neutral-100',
+                                rowClass,
+                                size,
+                                'hover:bg-neutral-100',
+                                (open || active) && 'font-bold',
                             )}
                         >
                             <item.icon
@@ -64,19 +159,53 @@ function MenuLinks({ phone = false }: { phone?: boolean }) {
                                 className="size-4 shrink-0"
                             />
                             <span className="flex-1">{item.title}</span>
-                            {count > 0 && (
-                                <span
-                                    className={cn(
-                                        'grid min-h-[21px] min-w-[21px] place-items-center rounded-full px-1.5 text-[11px] leading-none font-bold',
-                                        active
-                                            ? 'bg-white/18'
-                                            : 'bg-neutral-950/8',
-                                    )}
-                                >
-                                    {count}
-                                </span>
+                            {!open && (
+                                <MenuCount count={waiting} active={false} />
                             )}
-                        </Link>
+                            <ChevronDown
+                                aria-hidden={true}
+                                className={cn(
+                                    'size-4 shrink-0',
+                                    open && 'rotate-180',
+                                )}
+                            />
+                        </button>
+                        {open && (
+                            <ul className="bg-neutral-50">
+                                {item.items.map((child) => {
+                                    const current = child.pages.includes(page);
+
+                                    return (
+                                        <li key={child.title}>
+                                            <Link
+                                                href={child.href}
+                                                aria-current={
+                                                    current ? 'page' : undefined
+                                                }
+                                                className={cn(
+                                                    rowClass,
+                                                    'min-h-11 py-2.5 pr-7 pl-14',
+                                                    current
+                                                        ? activeClass
+                                                        : 'hover:bg-neutral-100',
+                                                )}
+                                            >
+                                                <span className="flex-1">
+                                                    {child.title}
+                                                </span>
+                                                <MenuCount
+                                                    count={countOf(
+                                                        child,
+                                                        mine?.counts,
+                                                    )}
+                                                    active={current}
+                                                />
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
                     </li>
                 );
             })}
@@ -98,6 +227,7 @@ export default function StaffLayout({
     const { props, url } = usePage();
     const user = props.auth.user;
     const role = useMine()?.role;
+    const crumbs = useCrumbs(breadcrumbs);
     const [menuOpen, setMenuOpen] = useState(false);
 
     useLiveWork();
@@ -131,8 +261,8 @@ export default function StaffLayout({
                     </Link>
                     <nav aria-label="Breadcrumb" className="hidden lg:block">
                         <ol className="flex items-center gap-2 text-sm uppercase">
-                            {breadcrumbs.map((crumb, index) =>
-                                index === breadcrumbs.length - 1 ? (
+                            {crumbs.map((crumb, index) =>
+                                index === crumbs.length - 1 ? (
                                     <li
                                         key={crumb.title}
                                         aria-current="page"
@@ -194,6 +324,13 @@ export default function StaffLayout({
                             </DropdownMenuContent>
                         </DropdownMenu>
 
+                        <Link
+                            href={profile()}
+                            aria-label="Profile"
+                            className="mx-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 max-[374px]:hidden lg:hidden"
+                        >
+                            <Avatar name={user.name} />
+                        </Link>
                         <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
                             <Dialog.Trigger
                                 aria-label="Open menu"
@@ -203,24 +340,27 @@ export default function StaffLayout({
                             </Dialog.Trigger>
                             <Dialog.Portal>
                                 <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 lg:hidden" />
-                                <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[300px] flex-col overflow-y-auto bg-white text-neutral-950 scheme-light outline-none data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left lg:hidden">
+                                <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-full flex-col overflow-y-auto bg-white text-neutral-950 scheme-light outline-none data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left lg:hidden">
                                     <Dialog.Title className="sr-only">
                                         Main menu
                                     </Dialog.Title>
                                     <Dialog.Description className="sr-only">
                                         The pages of your account.
                                     </Dialog.Description>
-                                    <div className="flex min-h-[60px] shrink-0 items-center justify-between border-b border-neutral-200 py-2 pr-2 pl-5">
+                                    <div className="flex min-h-[60px] shrink-0 items-center justify-between border-b border-neutral-200 py-2 pr-2 pl-4">
                                         <StaffWordmark className="text-[15px]" />
-                                        <Dialog.Close
-                                            aria-label="Close menu"
-                                            className="grid size-11 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
-                                        >
-                                            <X
-                                                aria-hidden={true}
-                                                className="size-[22px]"
-                                            />
-                                        </Dialog.Close>
+                                        <div className="flex items-center gap-1.5">
+                                            <Avatar name={user.name} />
+                                            <Dialog.Close
+                                                aria-label="Close menu"
+                                                className="grid size-11 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
+                                            >
+                                                <X
+                                                    aria-hidden={true}
+                                                    className="size-[22px]"
+                                                />
+                                            </Dialog.Close>
+                                        </div>
                                     </div>
                                     <nav
                                         aria-label="Main menu"

@@ -3,7 +3,6 @@
 use App\Catalog\CatalogList;
 use App\Enums\Permission;
 use App\Http\Controllers\Admin\Catalog\BrandController;
-use App\Http\Controllers\Admin\Catalog\CheckController;
 use App\Http\Controllers\Admin\Catalog\ListController;
 use App\Http\Controllers\Admin\Catalog\ProductController;
 use App\Http\Controllers\Admin\Catalog\ProjectController;
@@ -26,13 +25,9 @@ Route::middleware(['auth', 'verified', EnsureAccountIsActive::class, EnsurePassw
             Route::delete('brands/{brand}', [BrandController::class, 'archive'])->name('brands.archive');
 
             Route::get('products', [ProductController::class, 'index'])->name('products');
-            Route::post('products', [ProductController::class, 'store'])->name('products.store');
             Route::post('products/{product}', [ProductController::class, 'update'])->name('products.update');
             Route::patch('products/{product}/switch', [ProductController::class, 'switch'])->name('products.switch');
             Route::delete('products/{product}', [ProductController::class, 'archive'])->name('products.archive');
-
-            Route::get('checks', [CheckController::class, 'index'])->name('checks');
-            Route::post('checks/{product}', [CheckController::class, 'check'])->name('checks.check');
 
             Route::get('services', [ServiceController::class, 'index'])->name('services');
             Route::post('services', [ServiceController::class, 'store'])->name('services.store');

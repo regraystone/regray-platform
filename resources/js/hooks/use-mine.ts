@@ -7,3 +7,8 @@ export function useMine(): StaffShared | null {
 
     return (staff ?? client ?? null) as StaffShared | null;
 }
+
+/** For a page of another role that shows the Administrator more. */
+export function useIsAdministrator(): boolean {
+    return useMine()?.role === 'Administrator';
+}

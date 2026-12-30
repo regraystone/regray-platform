@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { Calendar } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -99,7 +100,7 @@ function AssignVisitDialog({
                     event.preventDefault();
                     form.submit(assign(visit.id), {
                         preserveScroll: true,
-                        onSuccess: onClose,
+                        onSuccess: unlessBlocked(onClose),
                     });
                 }}
             >

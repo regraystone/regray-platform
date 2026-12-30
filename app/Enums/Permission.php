@@ -52,6 +52,8 @@ enum Permission: string
     case AuditView = 'audit.view';
     case CatalogManage = 'catalog.manage';
     case AccountsManage = 'accounts.manage';
+    case LoyaltyManage = 'loyalty.manage';
+    case SystemMonitor = 'system.monitor';
 
     /** The groups of the Roles page, in order. */
     public const array GROUPS = [
@@ -110,8 +112,10 @@ enum Permission: string
             self::ChatsReadAll => 'Read every group chat',
             self::ReportsView => 'View reports',
             self::AuditView => 'View and export the audit log for the whole system',
-            self::CatalogManage => 'Manage the catalog, the price list and holidays',
+            self::CatalogManage => 'Manage the catalog with its prices, and holidays',
             self::AccountsManage => 'Manage accounts, roles, settings and the legal pages',
+            self::LoyaltyManage => 'Manage points, tiers and benefits',
+            self::SystemMonitor => 'See sign-ins, failed tasks and system health, and back up the database',
         };
     }
 
@@ -129,7 +133,7 @@ enum Permission: string
             self::MaterialsRelease, self::SchedulesManage, self::InquiriesStatusProject, self::InstallersRequestChange => self::GROUPS[3],
             self::ChatsSend, self::ChatsDirect, self::ChatsReadAll => self::GROUPS[4],
             self::ReportsView, self::AuditView => self::GROUPS[5],
-            self::AccountsManage, self::CatalogManage, self::LeadsReassign, self::ClientsLink, self::InquiriesReplaceStaff => self::GROUPS[6],
+            self::AccountsManage, self::LoyaltyManage, self::SystemMonitor, self::CatalogManage, self::LeadsReassign, self::ClientsLink, self::InquiriesReplaceStaff => self::GROUPS[6],
         };
     }
 
@@ -143,7 +147,7 @@ enum Permission: string
         return match ($this) {
             self::QuotationsDecide, self::RefundsDecide => 'Owner and Administrator only',
             self::LeadsReassign, self::ClientsLink, self::InquiriesReplaceStaff, self::ApprovalsNameBackup,
-            self::CatalogManage, self::AccountsManage => 'Administrator only',
+            self::CatalogManage, self::AccountsManage, self::LoyaltyManage, self::SystemMonitor => 'Administrator only',
             self::LeadsClaim, self::InquiriesViewAll, self::QuotationsSubmit, self::PaymentsManage, self::OrdersVerify,
             self::JobOrdersCreate, self::InstallersAssign, self::MaterialsRelease, self::SchedulesManage => 'Opens this role’s own pages',
             default => null,

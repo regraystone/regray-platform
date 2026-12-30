@@ -2,6 +2,7 @@ import { Paperclip, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { FILE_TYPES, fileProblem } from '@/components/staff/file-picker';
 import { FieldError, staffButton } from '@/components/staff/ui';
+import { useUploadLimits } from '@/hooks/use-upload-limits';
 import { cn } from '@/lib/utils';
 
 /** Picks one file, such as a receipt. */
@@ -21,6 +22,7 @@ export function FileField({
     className?: string;
 }) {
     const id = useId();
+    const limits = useUploadLimits();
     const [problem, setProblem] = useState<string | null>(null);
 
     return (
@@ -66,7 +68,7 @@ export function FileField({
                                 return;
                             }
 
-                            const wrong = fileProblem([picked]);
+                            const wrong = fileProblem([picked], limits);
                             setProblem(wrong);
 
                             if (!wrong) {

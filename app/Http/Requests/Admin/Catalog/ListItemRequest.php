@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin\Catalog;
 use App\Catalog\CatalogList;
 use App\Catalog\CatalogListDefinition;
 use App\Services\Catalog\CatalogFiles;
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Validator;
 
@@ -39,7 +40,7 @@ class ListItemRequest extends CatalogRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return [...$this->list()->messages(), 'image.image' => 'The picture must be a JPG, PNG or WebP.', 'image.max' => 'The picture can be 10 MB at most.'];
+        return [...$this->list()->messages(), 'image.image' => 'The picture must be a JPG, PNG or WebP.', 'image.max' => 'The picture can be '.Settings::FIXED_MB.' MB at most.'];
     }
 
     /** @return array<int, callable(Validator): void> */

@@ -7,32 +7,32 @@ use App\Enums\ProductType;
 use App\Exceptions\ActionBlocked;
 use App\Models\DetailField;
 use App\Models\DetailFieldOption;
-use App\Models\FurnitureType;
 use App\Models\InquiryItem;
 use App\Models\Product;
-use App\Models\ProductImage;
-use App\Models\ProductPrice;
 use App\Models\ProductVariant;
 use App\Models\ProjectSupply;
 use App\Models\StockItem;
 use App\Models\StoneType;
 use App\Models\User;
+use App\Services\PriceList;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * The saves of the stones and furniture on the website. Returned furniture
- * and supplies are added by Supply Operations on the Inventory page; a stone
- * they add stays off the website until it is checked here.
+ * Changes the stones and furniture on the website. New ones are added as stock,
+ * by StockCatalog.
  */
 class ProductCatalog
 {
+    /** The cover and 12 more. */
+    public const int MOST_PHOTOS = 13;
+
     public function __construct(
         private readonly CatalogAudit $audit,
         private readonly CatalogFiles $files,
+        private readonly PriceList $prices,
     ) {}
 
     /**
@@ -56,47 +56,19 @@ class ProductCatalog
         return self::options(fn (Builder $question) => $question->where('slug', 'like', 'table_base_design%'), true);
     }
 
-    /**
-     * @param  array<string, mixed>  $data  The drawer's checked values.
-     * @param  list<UploadedFile>  $gallery
-     */
-    public function create(User $by, ProductType $kind, array $data, UploadedFile $thumbnail, array $gallery): Product
+    /** @param  array<string, mixed>  $data  The window's checked values. */
+    public function update(Product $product, User $by, array $data): void
     {
-        return DB::transaction(function () use ($by, $kind, $data, $thumbnail, $gallery): Product {
-            $product = Product::query()->create([
-                'type' => $kind,
-                'slug' => Product::freeSlug((string) $data['name']),
-                'name' => $data['name'],
-                'brand_id' => $data['brand_id'] ?? null,
-                'description' => $data['description'] ?? null,
-                'is_active' => (bool) $data['is_active'],
-            ]);
-            $this->details($product, $data);
-            $this->images($product, $by, $data, $thumbnail, $gallery);
-            $this->audit->created($by, $product, self::snapshot($product));
-
-            return $product;
-        });
-    }
-
-    /**
-     * @param  array<string, mixed>  $data  The drawer's checked values.
-     * @param  list<UploadedFile>  $gallery
-     */
-    public function update(Product $product, User $by, array $data, ?UploadedFile $thumbnail, array $gallery): void
-    {
-        DB::transaction(function () use ($product, $by, $data, $thumbnail, $gallery): void {
+        DB::transaction(function () use ($product, $by, $data): void {
             $product = self::lock($product);
             $before = self::snapshot($product);
             $product->update([
                 'name' => $data['name'],
                 'brand_id' => $data['brand_id'] ?? null,
                 'description' => $data['description'] ?? null,
-                // One waiting to be checked stays off the website until it is.
-                'is_active' => ! $product->needs_check && (bool) $data['is_active'],
             ]);
-            $this->details($product, $data);
-            $this->images($product, $by, $data, $thumbnail, $gallery);
+            $this->details($product, $by, $data);
+            $this->images($product, $by, $data);
             $this->audit->updated($by, $product, $before, self::snapshot($product));
         });
     }
@@ -106,41 +78,22 @@ class ProductCatalog
         DB::transaction(function () use ($product, $by, $on): void {
             $product = self::lock($product);
 
-            if ($product->needs_check) {
-                throw new ActionBlocked("{$product->name} is not checked yet. Check it first.");
-            }
-
             if ($product->is_active !== $on) {
                 $product->update(['is_active' => $on]);
-                $this->audit->switched($by, $product, $on);
+                $this->audit->switched($by, $product, $on, $product->name);
             }
         });
     }
 
-    /** Marks a new stone or returned piece checked, so it shows on the website and the inquiry form. */
-    public function check(Product $product, User $by): void
-    {
-        DB::transaction(function () use ($product, $by): void {
-            $product = self::lock($product);
-
-            if (! $product->needs_check) {
-                throw new ActionBlocked("{$product->name} is already checked.");
-            }
-
-            $product->update(['needs_check' => false, 'is_active' => true]);
-            $this->audit->checked($by, $product);
-        });
-    }
-
-    /** Archives a product nothing uses. One on an inquiry, in stock or priced is switched off instead. */
+    /** Archives a product nothing uses. One on an inquiry or in stock is switched off instead. */
     public function archive(Product $product, User $by): void
     {
         DB::transaction(function () use ($product, $by): void {
             $product = self::lock($product);
-            $usage = self::usage($product);
+            $usage = self::usage([$product->id])->get($product->id);
 
             if ($usage !== null) {
-                throw new ActionBlocked("{$product->name} cannot be archived: {$usage}. Switch it off instead.");
+                throw new ActionBlocked("{$usage}, so {$product->name} cannot be archived.");
             }
 
             $this->audit->archived($by, $product, $product->name);
@@ -148,29 +101,41 @@ class ProductCatalog
         });
     }
 
-    /** What uses a product, or null when nothing does. */
-    public static function usage(Product $product): ?string
+    /**
+     * What uses these products, by product id. One that nothing uses is left out.
+     *
+     * @param  array<int, int>  $products
+     * @return Collection<int, string>
+     */
+    public static function usage(array $products): Collection
     {
-        return match (true) {
-            InquiryItem::query()->where('product_id', $product->id)->exists() => 'inquiries have it',
-            StockItem::query()->where('product_id', $product->id)->exists() => 'it is in the inventory',
-            ProjectSupply::query()->where('product_id', $product->id)->exists() => 'projects use it',
-            ProductPrice::query()->whereIn('product_variant_id', $product->variants()->select('id'))->exists() => 'it is on the price list',
-            $product->finishedProjects()->whereNull('archived_at')->exists() => 'finished projects show it',
-            default => null,
-        };
+        $uses = [
+            'Inquiries have it' => InquiryItem::query()->whereIn('product_id', $products)->pluck('product_id'),
+            'It is in stock' => StockItem::query()->whereIn('product_id', $products)->whereNull('archived_at')->pluck('product_id'),
+            'Projects use it' => ProjectSupply::query()->whereIn('product_id', $products)->pluck('product_id'),
+            'Projects on the website show it' => Product::query()->whereKey($products)
+                ->whereHas('finishedProjects', fn (Builder $project) => $project->whereNull('archived_at'))->pluck('id'),
+        ];
+        $found = new Collection;
+
+        foreach ($uses as $text => $ids) {
+            $found = $found->union($ids->unique()->mapWithKeys(fn (int $id): array => [$id => $text]));
+        }
+
+        return $found;
     }
 
     /** @param  array<string, mixed>  $data */
-    private function details(Product $product, array $data): void
+    private function details(Product $product, User $by, array $data): void
     {
         if ($product->type === ProductType::Stone) {
+            $this->checkFinishes($product, (int) $data['stone_type_id']);
             $product->stone()->updateOrCreate([], [
                 'stone_type_id' => $data['stone_type_id'],
                 'origin' => $data['origin'],
                 'size_note' => $data['size_note'] ?? null,
             ]);
-            $this->variants($product, array_values((array) ($data['variants'] ?? [])));
+            $this->variants($product, $by, array_values((array) ($data['variants'] ?? [])));
         }
 
         if ($product->type === ProductType::Furniture) {
@@ -179,18 +144,40 @@ class ProductCatalog
                 'table_shape_option_id' => $data['table_shape_option_id'] ?? null,
                 'table_base_design_option_id' => $data['table_base_design_option_id'] ?? null,
             ]);
+
+            // Furniture has no sizes, so one row with no size holds its price.
+            if (filled($data['price'] ?? null) || $product->variants()->exists()) {
+                $this->prices->set($by, $product->variants()->firstOrCreate([], ['position' => 0]), $data['price'] ?? null, $data['unit'] ?? null);
+            }
         }
 
         $product->unsetRelations();
     }
 
+    /** Its type cannot change to one that does not come in the finish of a piece in stock. */
+    private function checkFinishes(Product $product, int $typeId): void
+    {
+        if ($typeId === $product->stone?->stone_type_id) {
+            return;
+        }
+
+        $type = StoneType::query()->findOrFail($typeId);
+        $misfit = StockItem::query()->with('finish')->where('product_id', $product->id)->whereNull('archived_at')
+            ->whereNotNull('finish_id')->whereNotIn('finish_id', $type->finishes()->select('finishes.id'))->orderBy('id')->first();
+
+        if ($misfit !== null) {
+            throw ValidationException::withMessages(['stone_type_id' => "{$misfit->title()} is {$misfit->finish?->name}, which {$type->name} does not come in."]);
+        }
+    }
+
     /**
-     * Its size rows, changed in place, so prices and stock keep pointing at
-     * them. A row taken off is removed only when nothing uses it.
+     * Its size rows with their prices, changed in place, so prices and stock
+     * keep pointing at them. A row taken off goes with its prices, unless
+     * stock is kept in it.
      *
      * @param  list<array<string, mixed>>  $rows
      */
-    private function variants(Product $product, array $rows): void
+    private function variants(Product $product, User $by, array $rows): void
     {
         // Out of the way first, as each position is held once.
         $product->variants()->update(['position' => DB::raw('position + 1000')]);
@@ -204,37 +191,37 @@ class ProductCatalog
                 'thickness_id' => $row['thickness_id'] ?? null,
                 'position' => $position,
             ])->save();
+            $this->prices->set($by, $variant, $row['price'] ?? null, $row['unit'] ?? null);
             $kept[] = $variant->id;
         }
 
         $position = count($rows);
 
         foreach ($existing->except($kept) as $variant) {
-            $isUsed = ProductPrice::query()->where('product_variant_id', $variant->id)->exists()
-                || StockItem::query()->where('product_variant_id', $variant->id)->exists();
+            if (StockItem::query()->where('product_variant_id', $variant->id)->exists()) {
+                $variant->update(['position' => $position++]);
 
-            $isUsed ? $variant->update(['position' => $position++]) : $variant->delete();
+                continue;
+            }
+
+            $variant->prices()->delete();
+            $variant->delete();
         }
     }
 
     /**
-     * Its thumbnail first, then its gallery.
+     * Its photos, the cover first.
      *
      * @param  array<string, mixed>  $data
-     * @param  list<UploadedFile>  $gallery
      */
-    private function images(Product $product, User $by, array $data, ?UploadedFile $thumbnail, array $gallery): void
+    private function images(Product $product, User $by, array $data): void
     {
-        $images = $product->images()->get();
-        $cover = $thumbnail !== null ? $this->files->store($thumbnail, 'products', $by)->id : $images->first()?->file_id;
-        $keep = array_map(intval(...), Arr::wrap($data['gallery'] ?? []));
-        $files = [
-            ...($cover === null ? [] : [$cover]),
-            ...$images->skip(1)->filter(fn (ProductImage $image): bool => in_array($image->id, $keep, true))
-                ->sortBy(fn (ProductImage $image): int => (int) array_search($image->id, $keep, true))
-                ->pluck('file_id')->all(),
-            ...array_map(fn (UploadedFile $file): int => $this->files->store($file, 'products', $by)->id, $gallery),
-        ];
+        $saved = $product->images()->pluck('file_id')->unique()->values();
+        $files = $this->files->photos($saved, $data, self::MOST_PHOTOS, 'products', $by);
+
+        if ($files === $saved->all()) {
+            return;
+        }
 
         $product->images()->delete();
 
@@ -246,8 +233,10 @@ class ProductCatalog
     /** @return array<string, mixed> What the audit log compares. */
     private static function snapshot(Product $product): array
     {
-        $product->load(['brand', 'stone.stoneType', 'furniture.furnitureType', 'variants.size', 'variants.thickness', 'images']);
+        $product->load(['brand', 'stone.stoneType', 'furniture.furnitureType', 'variants.size', 'variants.thickness', 'variants.prices', 'images']);
         $shapes = self::shapes()->union(self::baseDesigns());
+        $isStone = $product->type === ProductType::Stone;
+        $price = fn (?ProductVariant $variant): ?string => $variant === null ? null : PriceList::text(PriceList::current($variant->prices));
 
         return [
             'name' => $product->name,
@@ -256,9 +245,10 @@ class ProductCatalog
             'stone_type' => $product->stone?->stoneType->name,
             'origin' => $product->stone?->origin,
             'size_note' => $product->stone?->size_note,
-            'sizes' => $product->variants->map(fn (ProductVariant $variant): string => $variant->size === null
-                ? 'No set size'.($variant->thickness === null ? '' : ', '.$variant->thickness->label())
-                : $variant->size->label().', '.$variant->thickness?->label())->implode('; '),
+            'sizes' => $isStone ? $product->variants->map(fn (ProductVariant $variant): string => collect([
+                $variant->size?->label() ?? 'No set size', $variant->thickness?->label(), $price($variant),
+            ])->filter()->implode(', '))->implode('; ') : null,
+            'price' => $isStone ? null : $price($product->variants->first()),
             'furniture_type' => $product->furniture?->furnitureType->name,
             'table_shape' => $shapes->get((int) $product->furniture?->table_shape_option_id),
             'table_base_design' => $shapes->get((int) $product->furniture?->table_base_design_option_id),
@@ -297,16 +287,11 @@ class ProductCatalog
         return $locked;
     }
 
-    /** @return array<string, list<array{value: string, label: string}>> The lists the drawer picks from. */
+    /** @return array<string, list<array{value: string, label: string}>> The table details a window picks from. */
     public static function choices(): array
     {
         $pick = fn (Collection $items): array => array_values($items->map(fn (string $label, int $id): array => ['value' => (string) $id, 'label' => $label])->all());
 
-        return [
-            'stone_types' => $pick(StoneType::query()->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')),
-            'furniture_types' => $pick(FurnitureType::query()->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')),
-            'shapes' => $pick(self::shapes()),
-            'base_designs' => $pick(self::baseDesigns()),
-        ];
+        return ['shapes' => $pick(self::shapes()), 'base_designs' => $pick(self::baseDesigns())];
     }
 }

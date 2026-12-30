@@ -1,15 +1,18 @@
 import { Paperclip, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { FieldError, staffButton } from '@/components/staff/ui';
+import { MB, useUploadLimits } from '@/hooks/use-upload-limits';
+import type { UploadLimits } from '@/hooks/use-upload-limits';
 
 export const FILE_TYPES = '.pdf,.png,.jpg,.jpeg';
-export const MAX_FILES = 10;
-const MAX_BYTES = 10 * 1024 * 1024;
 
 /** What is wrong with the files picked, checked before they are sent. */
-export function fileProblem(files: File[]): string | null {
-    if (files.length > MAX_FILES) {
-        return `Add up to ${MAX_FILES} files.`;
+export function fileProblem(
+    files: File[],
+    limits: UploadLimits,
+): string | null {
+    if (files.length > limits.files) {
+        return `Add up to ${limits.files} files.`;
     }
 
     const wrong = files.find((file) => !/\.(pdf|png|jpe?g)$/i.test(file.name));
@@ -18,9 +21,9 @@ export function fileProblem(files: File[]): string | null {
         return `${wrong.name} is not a PDF, PNG or JPG.`;
     }
 
-    const large = files.find((file) => file.size > MAX_BYTES);
+    const large = files.find((file) => file.size > limits.file_mb * MB);
 
-    return large ? `${large.name} is over 10 MB.` : null;
+    return large ? `${large.name} is over ${limits.file_mb} MB.` : null;
 }
 
 export function FilePicker({
@@ -33,6 +36,7 @@ export function FilePicker({
     error?: string;
 }) {
     const id = useId();
+    const limits = useUploadLimits();
     const [problem, setProblem] = useState<string | null>(null);
 
     return (
@@ -90,7 +94,7 @@ export function FilePicker({
                                 ...files,
                                 ...Array.from(event.target.files ?? []),
                             ];
-                            const wrong = fileProblem(next);
+                            const wrong = fileProblem(next, limits);
                             setProblem(wrong);
 
                             if (!wrong) {
@@ -103,7 +107,8 @@ export function FilePicker({
                     />
                 </label>
                 <p className="text-[13px] text-quiet">
-                    Drawings or photos. PDF, PNG or JPG, up to 10 MB each.
+                    Drawings or photos. PDF, PNG or JPG, up to {limits.file_mb}{' '}
+                    MB each.
                 </p>
             </div>
             <FieldError message={problem ?? error} />

@@ -1,11 +1,14 @@
 import type { Option, Paging } from '@/types/marketing';
+import type { InventoryRow, StockHistory } from '@/types/supply';
 
 export type { Option, Paging };
 
-/** A picture already saved, which a gallery can keep. */
+/** A photo already saved, by the id of its file. */
 export type SavedImage = { id: number; url: string };
 
-/** One field of a simple list's drawer, as the server describes it. */
+export type OfferedOption = Option & { off?: boolean };
+
+/** One field of a simple list's window, as the server describes it. */
 export type ListField = {
     name: string;
     label: string;
@@ -15,19 +18,24 @@ export type ListField = {
         | 'number'
         | 'select'
         | 'multiselect'
-        | 'switch'
-        | 'slug'
+        | 'check'
         | 'image'
         | 'suggestions';
-    group: string;
+    /** How much of the window it takes. Left out, all of it. */
+    width?: 'half' | 'third';
     required?: boolean;
     hint?: string;
     max?: number;
     step?: string;
-    options?: Option[];
+    /** An `off` one is only shown where it is picked already. */
+    options?: OfferedOption[];
+    /** Its tick boxes stand in two columns. */
+    split?: boolean;
+    /** Another list of the catalog it is picked from. */
+    link?: { label: string; list: string };
     /** Shown only while another field has one of these values. */
     showWhen?: { field: string; in: string[] };
-    /** Never changed in the drawer. */
+    /** Never changed in the window. */
     locked?: boolean;
     default?: string;
 };
@@ -43,6 +51,17 @@ export type ListRow = {
     cells: string[];
     /** Null for a list without a switch. */
     active: boolean | null;
+    /** The date it was archived, or null. */
+    archived: string | null;
+    archived_by: string | null;
+    /** The line under its name in its view, and what the view says. */
+    about: string;
+    facts: [string, string][];
+    /** Why it cannot be archived, or null. */
+    busy: string | null;
+    archive_text: string;
+    off_text: string;
+    off_button: string;
     values: Record<string, ListValue>;
     /** The fields this item cannot change. */
     fixed: string[];
@@ -57,8 +76,24 @@ export type CatalogListInfo = {
     columns: string[];
     fields: ListField[];
     has_switch: boolean;
-    /** Archiving removes an unused item, as it holds nothing else. */
-    removes: boolean;
+    /** Whether an item can be switched off. One that is off can always be switched on. */
+    can_switch_off: boolean;
+    is_wide: boolean;
+    has_image: boolean;
+    words: Record<
+        | 'all'
+        | 'on'
+        | 'off'
+        | 'switch_on'
+        | 'switch_off'
+        | 'ask_off'
+        | 'archive',
+        string
+    >;
+    statuses: Option[];
+    sorts: Option[];
+    filters: { key: string; label: string; all: string; options: Option[] }[];
+    restore_text: string;
 };
 
 export type BrandValues = {
@@ -69,7 +104,6 @@ export type BrandValues = {
     facts: { label: string; value: string }[];
     makes: string[];
     socials: { platform: string; url: string }[];
-    is_active: boolean;
     sort_order: string;
 };
 
@@ -81,7 +115,13 @@ export type BrandCard = {
     logo: string;
     cover: string | null;
     active: boolean;
+    /** The date it was archived, or null. */
+    archived: string | null;
+    archived_by: string | null;
+    /** What uses it, so it cannot be archived, or null. */
+    busy: string | null;
     products: string;
+    products_count: number;
     values: BrandValues;
 };
 
@@ -89,12 +129,11 @@ export type VariantRow = {
     id: number | null;
     size_id: string;
     thickness_id: string;
-    /** Prices or stock point at it, so it stays even when taken off. */
-    used: boolean;
+    price: string;
+    unit: string;
 };
 
 export type ProductValues = {
-    kind: string;
     name: string;
     brand_id: string;
     description: string;
@@ -105,32 +144,56 @@ export type ProductValues = {
     furniture_type_id: string;
     table_shape_option_id: string;
     table_base_design_option_id: string;
-    is_active: boolean;
+    /** Of a piece of furniture. A stone has a price on each size row. */
+    price: string;
+    unit: string;
 };
 
-export type ProductRow = {
+/** What every row of the admin's inventory has. */
+type StockedItem = {
     id: number;
     name: string;
-    slug: string;
-    kind: 'stone' | 'furniture';
+    kind_label: string;
+    /** Its type, such as Marble. */
+    detail: string | null;
+    origin: string | null;
     brand: string | null;
-    type: string | null;
-    details: string;
-    active: boolean;
-    needs_check: boolean;
     thumbnail: string | null;
-    gallery: SavedImage[];
+    /** The cover first. */
+    photos: SavedImage[];
+    /** Ready to show, or null without one. */
+    price: string | null;
+    /** Each size with its price, and since when. */
+    prices: [string, string][];
+    price_history: StockHistory[];
+    active: boolean;
+    /** "3 slabs", or "None". */
+    stock_label: string;
+    /** What uses it, so it cannot be archived, or null. */
+    busy: string | null;
+    /** The day it was archived, or null. */
+    archived: string | null;
+    archived_by: string | null;
+    /** Its pieces as Supply sees them, or null with no stock or for someone who does not manage it. */
+    stock: InventoryRow | null;
+};
+
+export type ProductRow = StockedItem & {
+    kind: 'stone' | 'furniture';
     values: ProductValues;
 };
 
+export type MaterialRow = StockedItem & { kind: 'supply'; values: null };
+
 export type ProductChoices = {
-    brands: Option[];
-    sizes: Option[];
-    thicknesses: Option[];
-    stone_types: Option[];
-    furniture_types: Option[];
+    brands: OfferedOption[];
+    sizes: OfferedOption[];
+    thicknesses: OfferedOption[];
+    stone_types: OfferedOption[];
+    furniture_types: OfferedOption[];
     shapes: Option[];
     base_designs: Option[];
+    units: Option[];
 };
 
 export type ServiceValues = {
@@ -149,7 +212,8 @@ export type ServiceValues = {
     is_application: boolean;
     has_applications: boolean;
     questions: { id: string; required: boolean }[];
-    is_active: boolean;
+    price: string;
+    unit: string;
     sort_order: string;
 };
 
@@ -158,8 +222,16 @@ export type ServiceRow = {
     name: string;
     type: string;
     image: string | null;
-    details: string;
+    /** "4 questions". */
+    asks: string;
+    /** What uses it, so it cannot be archived, or null. */
+    busy: string | null;
+    /** Ready to show, or null without one. */
+    price: string | null;
     active: boolean;
+    /** The day it was archived, or null. */
+    archived: string | null;
+    archived_by: string | null;
     /** Visible, and its type is visible and it has a stone type when it needs one. */
     offered: boolean;
     values: ServiceValues;
@@ -181,7 +253,6 @@ export type ProjectValues = {
     overview: string;
     products: string[];
     categories: string[];
-    is_published: boolean;
 };
 
 export type ProjectCard = {
@@ -189,9 +260,13 @@ export type ProjectCard = {
     name: string;
     slug: string;
     cover: string;
-    gallery: SavedImage[];
-    place: string;
+    /** The cover first. */
+    photos: SavedImage[];
     categories: string;
+    products: string;
     published: boolean;
+    /** The date it was archived, or null. */
+    archived: string | null;
+    archived_by: string | null;
     values: ProjectValues;
 };

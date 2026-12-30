@@ -3,66 +3,54 @@
 namespace App\Http\Requests\Admin\Catalog;
 
 use App\Catalog\CatalogNames;
+use App\Catalog\Offered;
 use App\Enums\ProductType;
+use App\Enums\QuotationUnit;
 use App\Models\Product;
 use App\Services\Catalog\CatalogFiles;
 use App\Services\Catalog\ProductCatalog;
+use App\Services\PriceList;
 use Closure;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-/** A stone or a piece of furniture, added or changed in its drawer. */
+/** A stone or a piece of furniture made by Regray, changed in its window. New ones are added as stock. */
 class ProductRequest extends CatalogRequest
 {
-    /** The product being changed, or null while one is being added. */
-    public function product(): ?Product
-    {
-        $product = $this->route('product');
-
-        return $product instanceof Product ? $product : null;
-    }
-
-    /** What it is: a new one's kind, or the one it already has. */
-    public function kind(): ProductType
-    {
-        return $this->product()->type ?? ProductType::tryFrom($this->string('kind')->toString()) ?? ProductType::Stone;
-    }
-
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $product = $this->product();
-        $isStone = fn (): bool => $this->kind() === ProductType::Stone;
-        $isFurniture = fn (): bool => $this->kind() === ProductType::Furniture;
+        /** @var Product $product */
+        $product = $this->route('product');
+        $isStone = $product->type === ProductType::Stone;
+        $isFurniture = $product->type === ProductType::Furniture;
         // Returned furniture has no brand.
-        $needsBrand = $product === null || $product->brand_id !== null || $isStone();
+        $needsBrand = $isStone || $product->brand_id !== null;
+        $sizes = $product->variants()->get(['size_id', 'thickness_id']);
 
         return [
-            'kind' => $product === null ? ['required', Rule::in([ProductType::Stone->value, ProductType::Furniture->value])] : ['nullable'],
             'name' => ['required', 'string', 'max:150', function (string $attribute, mixed $value, Closure $fail) use ($product): void {
-                if (is_string($value) && CatalogNames::taken(Product::class, $value, $product?->id)) {
+                if (is_string($value) && CatalogNames::taken(Product::class, $value, $product->id)) {
                     $fail('Another product already has this name, maybe an archived one.');
                 }
             }],
-            'brand_id' => [$needsBrand ? 'required' : 'nullable', 'integer', Rule::exists('brands', 'id')->whereNull('archived_at')],
+            'brand_id' => [$needsBrand ? 'required' : 'nullable', 'integer', Offered::rule('brands', [$product->brand_id])],
             'description' => ['nullable', 'string', 'max:5000'],
-            'stone_type_id' => [Rule::requiredIf($isStone), 'nullable', 'integer', Rule::exists('stone_types', 'id')->whereNull('archived_at')],
+            'stone_type_id' => [Rule::requiredIf($isStone), 'nullable', 'integer', Offered::rule('stone_types', [$product->stone?->stone_type_id])],
             'origin' => [Rule::requiredIf($isStone), 'nullable', 'string', 'max:255'],
             'size_note' => ['nullable', 'string', 'max:100'],
             'variants' => ['nullable', 'array', 'max:30'],
             'variants.*.id' => ['nullable', 'integer'],
-            'variants.*.size_id' => ['nullable', 'integer', 'exists:sizes,id'],
-            'variants.*.thickness_id' => ['nullable', 'integer', 'exists:thicknesses,id', 'required_with:variants.*.size_id'],
-            'furniture_type_id' => [Rule::requiredIf($isFurniture), 'nullable', 'integer', Rule::exists('furniture_types', 'id')->whereNull('archived_at')],
+            'variants.*.size_id' => ['nullable', 'integer', Offered::rule('sizes', $sizes->pluck('size_id')->all())],
+            'variants.*.thickness_id' => ['nullable', 'integer', Offered::rule('thicknesses', $sizes->pluck('thickness_id')->all()), 'required_with:variants.*.size_id'],
+            'variants.*.price' => PriceList::PRICE_RULES,
+            'variants.*.unit' => ['nullable', 'required_with:variants.*.price', Rule::enum(QuotationUnit::class)],
+            'price' => PriceList::PRICE_RULES,
+            'unit' => ['nullable', 'required_with:price', Rule::enum(QuotationUnit::class)],
+            'furniture_type_id' => [Rule::requiredIf($isFurniture), 'nullable', 'integer', Offered::rule('furniture_types', [$product->furniture?->furniture_type_id])],
             'table_shape_option_id' => ['nullable', 'integer', Rule::in(ProductCatalog::shapes()->keys()->all())],
             'table_base_design_option_id' => ['nullable', 'integer', Rule::in(ProductCatalog::baseDesigns()->keys()->all())],
-            'thumbnail' => [$product === null ? 'required' : 'nullable', ...CatalogFiles::RULES],
-            'gallery' => ['nullable', 'array', 'max:12'],
-            'gallery.*' => ['integer'],
-            'new_gallery' => ['nullable', 'array', 'max:12'],
-            'new_gallery.*' => CatalogFiles::RULES,
-            'is_active' => ['required', 'boolean'],
+            ...CatalogFiles::photoRules(ProductCatalog::MOST_PHOTOS),
         ];
     }
 
@@ -71,13 +59,14 @@ class ProductRequest extends CatalogRequest
     {
         return [
             'name.required' => 'Enter the product’s name.',
-            'kind.required' => 'Choose a stone or furniture.',
             'brand_id.required' => 'Choose its brand.',
             'stone_type_id.required' => 'Choose its stone type.',
             'origin.required' => 'Enter where the stone is from.',
             'furniture_type_id.required' => 'Choose its furniture type.',
-            'thumbnail.required' => 'Add its thumbnail.',
+            'photos.required_without' => 'Add at least 1 photo.',
             'variants.*.thickness_id.required_with' => 'Choose the thickness of this size.',
+            'variants.*.unit.required_with' => 'Choose what the price is per.',
+            'unit.required_with' => 'Choose what the price is per.',
             'table_shape_option_id.in' => 'Choose a table shape from the list.',
             'table_base_design_option_id.in' => 'Choose a base design from the list.',
         ];
@@ -99,11 +88,5 @@ class ProductRequest extends CatalogRequest
                 }
             }
         }];
-    }
-
-    /** @return list<UploadedFile> */
-    public function newGallery(): array
-    {
-        return array_values(array_filter((array) $this->file('new_gallery', []), fn (mixed $file): bool => $file instanceof UploadedFile));
     }
 }

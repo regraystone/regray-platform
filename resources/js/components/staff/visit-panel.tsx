@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import { CancelVisit, MoveVisit } from '@/components/staff/visit-windows';
 import {
     dialogClass,
@@ -8,9 +9,10 @@ import {
     FieldError,
     labelClass,
     StaffButton,
+    stickyBottom,
+    stickyTop,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -153,7 +155,7 @@ export function VisitDialog({
     const [who, ...why] = (visit.declined ?? '').split('. ');
 
     return (
-        <Dialog
+        <LeaveDialog
             open={open}
             onOpenChange={(next) => {
                 setOpen(next);
@@ -167,8 +169,10 @@ export function VisitDialog({
                 }
             }}
         >
-            <DialogContent className={cn(dialogClass, 'sm:max-w-[600px]')}>
-                <div className="flex flex-col gap-1">
+            <DialogContent
+                className={cn(dialogClass, 'text-sm sm:max-w-[600px]')}
+            >
+                <div className={cn(stickyTop, 'flex flex-col gap-1')}>
                     <DialogTitle className={dialogTitleClass}>
                         {visit.client}
                     </DialogTitle>
@@ -176,12 +180,12 @@ export function VisitDialog({
                         {visit.title}
                         {visit.soon && `, ${visit.soon}`}
                     </DialogDescription>
-                    {visit.notes && (
-                        <p className="mt-1 whitespace-pre-line text-quiet">
-                            {visit.notes}
-                        </p>
-                    )}
                 </div>
+                {visit.notes && (
+                    <p className="whitespace-pre-line text-quiet">
+                        {visit.notes}
+                    </p>
+                )}
                 {visit.declined && (
                     <p className="flex items-center gap-3.5 rounded-md border border-rose-200 bg-rose-50 px-4 py-3.5 text-rose-700">
                         <Undo2
@@ -243,7 +247,12 @@ export function VisitDialog({
                     <FieldError message={form.errors.sales_id} />
                 </form>
 
-                <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-between">
+                <div
+                    className={cn(
+                        stickyBottom,
+                        'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-between',
+                    )}
+                >
                     <div className="flex flex-col-reverse gap-2 sm:flex-row">
                         <StaffButton
                             variant="danger"
@@ -280,6 +289,6 @@ export function VisitDialog({
                     onClose={close}
                 />
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }

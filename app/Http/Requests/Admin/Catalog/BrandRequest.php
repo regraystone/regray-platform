@@ -38,7 +38,7 @@ class BrandRequest extends CatalogRequest
             'socials' => ['nullable', 'array', 'max:6'],
             'socials.*.platform' => ['required', Rule::enum(SocialPlatform::class), 'distinct'],
             'socials.*.url' => ['required', 'url:http,https', 'max:255'],
-            'is_active' => ['required', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:32000'],
         ];
     }
@@ -50,12 +50,12 @@ class BrandRequest extends CatalogRequest
             'name.required' => 'Enter the brand’s name.',
             'logo.required' => 'Add the brand’s logo.',
             'website_url.url' => 'Enter the whole address, starting with https://.',
-            'facts.*.label.required' => 'Write the fact’s label, or remove the row.',
-            'facts.*.value.required' => 'Write the fact, or remove the row.',
-            'makes.*.required' => 'Write what it makes, or remove the row.',
+            'facts.*.label.required' => 'Write each fact as Founded: 1967.',
+            'facts.*.value.required' => 'Write each fact as Founded: 1967.',
+            'makes.*.required' => 'Write what it makes.',
             'makes.*.distinct' => 'This is already listed.',
-            'socials.*.platform.distinct' => 'Each platform once.',
-            'socials.*.url.required' => 'Enter the link, or remove the row.',
+            'socials.*.platform.required' => 'Use links to Instagram, Facebook, Pinterest, YouTube, TikTok or LinkedIn.',
+            'socials.*.platform.distinct' => 'One link for each platform.',
             'socials.*.url.url' => 'Enter the whole link, starting with https://.',
         ];
     }

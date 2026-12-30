@@ -1,15 +1,18 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    ArrowLeftRight,
     ArrowRight,
-    Calendar,
-    Check,
+    Ban,
+    CalendarDays,
     MessageCircleMore,
     Plus,
     UserRound,
-    X,
+    UserRoundCheck,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { MoveOwner } from '@/components/admin/reassign';
+import { ViewWindow } from '@/components/admin/view-window';
 import { Details } from '@/components/staff/details';
 import { LeadNotes } from '@/components/staff/lead-notes';
 import { ReasonDialog } from '@/components/staff/reason-dialog';
@@ -25,6 +28,7 @@ import {
 import { Badge, StaffButton, staffButton } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { withQuery } from '@/lib/utils';
+import { visits } from '@/routes/marketing';
 import { create, lost, show } from '@/routes/marketing/inquiries';
 import { store as storeNote } from '@/routes/marketing/leads/notes';
 import { create as bookVisit } from '@/routes/marketing/visits';
@@ -44,8 +48,11 @@ export function MarkLost({
     open,
     onOpenChange,
     onCloseAutoFocus,
+    owner,
 }: {
     reference: string;
+    /** The lead owner, when that is someone else. */
+    owner?: string | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onCloseAutoFocus?: (event: Event) => void;
@@ -56,7 +63,7 @@ export function MarkLost({
             onOpenChange={onOpenChange}
             onCloseAutoFocus={onCloseAutoFocus}
             title={`Mark ${reference} as lost?`}
-            description="The inquiry will be cancelled. The client can still send a new one later, and you stay their lead owner."
+            description={`The inquiry will be cancelled. The client can still send a new one later, and ${owner ? `${owner} stays` : 'you stay'} their lead owner.`}
             label="Reason, only staff see it"
             confirm="Mark as lost"
             action={lost(reference)}
@@ -67,15 +74,19 @@ export function MarkLost({
 /** The eye and the three dots of a lead. With children, those open the view instead of the eye. */
 export function LeadActions({
     lead,
+    owners = null,
     children,
 }: {
     lead: LeadRow;
+    /** Whom the lead can move to, for the Administrator. */
+    owners?: { id: number; name: string }[] | null;
     children?: ReactNode;
 }) {
     const { url } = usePage();
     const { name, view, inquiry, next } = lead;
     const [isViewing, setIsViewing] = useState(false);
     const [isLosing, setIsLosing] = useState(false);
+    const [isMoving, setIsMoving] = useState(false);
     const dots = useRef<HTMLButtonElement>(null);
     // Opens over the list, so the page and the search stay.
     const qualify =
@@ -83,6 +94,9 @@ export function LeadActions({
             ? withQuery(url, { inquiry: inquiry.reference })
             : null;
     const newInquiry = create({ query: { client: view.client_id } });
+    const booking = owners
+        ? visits({ query: { book: view.client_id } })
+        : bookVisit({ query: { client: view.client_id } });
 
     return (
         <>
@@ -100,8 +114,8 @@ export function LeadActions({
             <RowMenu ref={dots} name={name}>
                 {qualify && (
                     <DropdownMenuItem asChild>
-                        <Link href={qualify} preserveScroll>
-                            <Check aria-hidden={true} /> Qualify
+                        <Link href={qualify} preserveScroll preserveState>
+                            <UserRoundCheck aria-hidden={true} /> Qualify
                         </Link>
                     </DropdownMenuItem>
                 )}
@@ -127,24 +141,71 @@ export function LeadActions({
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuItem asChild>
-                    <Link
-                        href={bookVisit({ query: { client: view.client_id } })}
-                    >
-                        <Calendar aria-hidden={true} /> Book a visit
+                    <Link href={booking}>
+                        <CalendarDays aria-hidden={true} /> Book a visit
                     </Link>
                 </DropdownMenuItem>
+                {owners && (
+                    <DropdownMenuItem onSelect={() => setIsMoving(true)}>
+                        <ArrowLeftRight aria-hidden={true} /> Move to another
+                        owner
+                    </DropdownMenuItem>
+                )}
                 {qualify && (
                     <DropdownMenuItem
                         onSelect={() => setIsLosing(true)}
                         className={dangerItem}
                     >
-                        <X aria-hidden={true} /> Mark as lost
+                        <Ban aria-hidden={true} /> Mark as lost
                     </DropdownMenuItem>
                 )}
             </RowMenu>
 
+            {owners && isViewing && (
+                <ViewWindow
+                    title={name}
+                    description={
+                        lead.claimed ? `Claimed on ${lead.claimed}` : undefined
+                    }
+                    onClose={() => setIsViewing(false)}
+                    rows={[
+                        [
+                            'Status',
+                            <Badge
+                                key="status"
+                                label={lead.status}
+                                tone={leadTones[lead.status]}
+                            />,
+                        ],
+                        ['Lead owner', view.owner],
+                        [
+                            'Inquiry',
+                            inquiry
+                                ? `${inquiry.reference}, ${inquiry.title}`
+                                : 'No inquiry yet',
+                        ],
+                        ['Cell phone', view.phone ?? 'None'],
+                        ['Why it was lost', view.lost_reason],
+                    ]}
+                />
+            )}
+            {owners && isMoving && view.owner_id !== null && view.owner && (
+                <MoveOwner
+                    word="lead"
+                    since={lead.claimed}
+                    leadId={lead.id}
+                    client={name}
+                    owner={{ id: view.owner_id, name: view.owner }}
+                    references={view.inquiries.map((one) => one.reference)}
+                    owners={owners}
+                    onClose={() => {
+                        setIsMoving(false);
+                        setTimeout(() => dots.current?.focus());
+                    }}
+                />
+            )}
             <ViewDialog
-                open={isViewing}
+                open={isViewing && !owners}
                 onOpenChange={setIsViewing}
                 title={name}
                 badge={
@@ -202,6 +263,7 @@ export function LeadActions({
             {inquiry && (
                 <MarkLost
                     reference={inquiry.reference}
+                    owner={owners && view.owner}
                     open={isLosing}
                     onOpenChange={setIsLosing}
                     onCloseAutoFocus={(event) => {

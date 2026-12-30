@@ -51,6 +51,10 @@ class CheckController extends Controller
         $this->checks->approve($inquiry, $request->user(), $data['note'] ?? null);
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$inquiry->reference} moved to For job order."]);
 
+        if ($request->user()->isAdministrator()) {
+            return to_route('admin.approvals');
+        }
+
         $next = $this->work->toCheck()->first();
 
         return $next === null ? to_route('records.checks') : to_route('records.checks.show', $next);

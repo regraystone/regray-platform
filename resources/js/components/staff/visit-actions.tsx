@@ -1,14 +1,14 @@
 import { Link, router } from '@inertiajs/react';
 import {
+    ArrowLeftRight,
+    Ban,
     Bell,
-    Calendar,
-    CalendarClock,
+    CalendarDays,
     MessageCircleMore,
-    UserRound,
-    X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ConfirmDialog } from '@/components/staff/confirm-dialog';
 import { Details } from '@/components/staff/details';
 import {
     dangerItem,
@@ -21,6 +21,7 @@ import {
 import { Badge, StaffButton, staffButton } from '@/components/staff/ui';
 import { CancelVisit, MoveVisit } from '@/components/staff/visit-windows';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useIsAdministrator } from '@/hooks/use-mine';
 import { visits as visitsPage } from '@/routes/marketing';
 import { create as bookVisit, remind } from '@/routes/marketing/visits';
 import { inbox } from '@/routes/staff';
@@ -40,15 +41,23 @@ export function VisitActions({
     today: string;
     children?: ReactNode;
 }) {
-    const [open, setOpen] = useState<'view' | 'move' | 'cancel' | null>(null);
+    const [open, setOpen] = useState<
+        'view' | 'move' | 'cancel' | 'remind' | null
+    >(null);
+    const isAdministrator = useIsAdministrator();
     const dots = useRef<HTMLButtonElement>(null);
     const name = `the visit of ${visit.client}`;
     const isComing = stage !== 'past';
-    const remindLabel = `Remind ${visit.sales?.split(' ')[0] ?? 'Sales'}`;
+    const sales = visit.sales?.split(' ')[0] ?? 'Sales';
+    const remindLabel = `Remind ${sales}`;
     const change = visitsPage({ query: { visit: visit.id } });
     const close = () => setOpen(null);
-    const sendReminder = () =>
+    const sendReminder = () => {
+        close();
         router.post(remind(visit.id), {}, { preserveScroll: true });
+    };
+    const askReminder = () =>
+        isAdministrator ? setOpen('remind') : sendReminder();
     const focusDots = (event: Event) => {
         event.preventDefault();
         dots.current?.focus();
@@ -69,20 +78,23 @@ export function VisitActions({
             )}
             <RowMenu ref={dots} name={name}>
                 {stage === 'waiting' && (
-                    <DropdownMenuItem onSelect={sendReminder}>
-                        <Bell aria-hidden={true} /> {remindLabel}
+                    <DropdownMenuItem onSelect={askReminder}>
+                        <Bell aria-hidden={true} />{' '}
+                        {isAdministrator
+                            ? 'Remind the sales person'
+                            : remindLabel}
                     </DropdownMenuItem>
                 )}
                 {isComing && (
                     <>
                         <DropdownMenuItem asChild>
                             <Link href={change} preserveScroll>
-                                <UserRound aria-hidden={true} /> Change sales
-                                person
+                                <ArrowLeftRight aria-hidden={true} /> Change
+                                sales person
                             </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setOpen('move')}>
-                            <CalendarClock aria-hidden={true} /> Move visit
+                            <CalendarDays aria-hidden={true} /> Move visit
                         </DropdownMenuItem>
                     </>
                 )}
@@ -98,16 +110,22 @@ export function VisitActions({
                         onSelect={() => setOpen('cancel')}
                         className={dangerItem}
                     >
-                        <X aria-hidden={true} /> Cancel visit
+                        <Ban aria-hidden={true} /> Cancel visit
                     </DropdownMenuItem>
                 ) : (
                     <DropdownMenuItem asChild>
                         <Link
-                            href={bookVisit({
-                                query: { client: visit.client_id },
-                            })}
+                            href={
+                                isAdministrator
+                                    ? visitsPage({
+                                          query: { book: visit.client_id },
+                                      })
+                                    : bookVisit({
+                                          query: { client: visit.client_id },
+                                      })
+                            }
                         >
-                            <Calendar aria-hidden={true} /> Book a visit
+                            <CalendarDays aria-hidden={true} /> Book a visit
                         </Link>
                     </DropdownMenuItem>
                 )}
@@ -142,7 +160,7 @@ export function VisitActions({
                                 Change sales person
                             </Link>
                             {stage === 'waiting' && (
-                                <StaffButton onClick={sendReminder}>
+                                <StaffButton onClick={askReminder}>
                                     {remindLabel}
                                 </StaffButton>
                             )}
@@ -156,6 +174,15 @@ export function VisitActions({
             >
                 <VisitDetails visit={visit} stage={stage} />
             </ViewDialog>
+            <ConfirmDialog
+                open={open === 'remind'}
+                tone="solid"
+                title={`Remind ${visit.sales}?`}
+                description={`${sales} gets a notification to answer the visit of ${visit.client}.`}
+                confirm="Send reminder"
+                onClose={close}
+                onConfirm={sendReminder}
+            />
             {isComing && (
                 <>
                     <MoveVisit

@@ -220,7 +220,9 @@ class LeadService
                 'draftsman' => [null, $draftsman->name],
             ]);
             $this->inquiries->changeStatus($inquiry, InquiryStatus::Negotiation, $by);
-            $this->chats->inquiryChat($inquiry, $by, $sales, $draftsman);
+            // Locked, so a lead that moves at the same time never leaves its old owner in the new chat.
+            $owner = $inquiry->client->lead()->lockForUpdate()->with('owner')->first()?->owner;
+            $this->chats->inquiryChat($inquiry, $owner ?? $by, $sales, $draftsman);
             $this->notifier->qualified($inquiry, $sales, $draftsman);
         });
     }

@@ -10,6 +10,7 @@ use App\Models\Inquiry;
 use App\Models\InquiryItem;
 use App\Models\InquiryProject;
 use App\Models\Quotation;
+use App\Support\Settings;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -72,7 +73,7 @@ class QuotationRequest extends FormRequest
         return [
             'submit' => ['boolean'],
             'source' => ['required', Rule::in([QuotationSource::Form->value, QuotationSource::Upload->value])],
-            'letter' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'letter' => ['nullable', 'file', 'mimes:pdf', 'max:'.Settings::FIXED_MB * 1024],
             'total' => [$this->isUpload() ? $complete : 'nullable', 'numeric', self::MONEY, 'min:0', 'max:999999999'],
 
             'items' => ['array', 'max:200'],

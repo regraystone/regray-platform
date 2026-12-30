@@ -15,7 +15,7 @@ class StoneController extends Controller
 {
     public function __invoke(Product $product): Response
     {
-        abort_unless($product->is_active && ! $product->needs_check && $product->archived_at === null && $product->type === ProductType::Stone, 404);
+        abort_unless($product->is_active && $product->archived_at === null && $product->type === ProductType::Stone, 404);
 
         $product->load([
             'brand',

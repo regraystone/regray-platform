@@ -1,3 +1,4 @@
+import type { UploadLimits } from '@/hooks/use-upload-limits';
 import type { Auth } from '@/types/auth';
 
 declare module 'react' {
@@ -12,6 +13,8 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            /** The Administrator's file limits. Null for a visitor. */
+            uploads: UploadLimits | null;
             [key: string]: unknown;
         };
     }

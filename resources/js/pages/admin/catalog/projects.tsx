@@ -1,33 +1,44 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { unlessBlocked } from '@/hooks/use-flash-toast';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import { useListFilters } from '@/components/admin/ui';
-import { CardGrid, CatalogCard } from '@/components/admin/catalog/card';
 import {
-    CatalogDrawer,
-    DrawerSection,
-} from '@/components/admin/catalog/drawer';
-import type { DrawerMode } from '@/components/admin/catalog/drawer';
+    CardCover,
+    CardGrid,
+    CatalogCard,
+} from '@/components/admin/catalog/card';
+import { CatalogDrawer } from '@/components/admin/catalog/drawer';
 import {
-    GalleryField,
-    ImageField,
-    PickField,
+    ChecksField,
+    firstError,
+    NamesField,
     RowInput,
     RowsField,
-    SlugField,
-    SwitchField,
     TextAreaField,
     TextField,
     useDrawer,
+    WebsiteButton,
 } from '@/components/admin/catalog/fields';
 import {
+    ArchivedWindow,
+    CAN_RESTORE,
     FilterSelect,
     ListToolbar,
-    RowActions,
-    RowSwitch,
-    useArchive,
+    useAsk,
+    useRestore,
+    ViewFacts,
 } from '@/components/admin/catalog/list-parts';
-import { CatalogHead, catalogCrumbs } from '@/components/admin/catalog/nav';
-import { Badge, StaffButton } from '@/components/staff/ui';
+import { catalogCrumbs } from '@/components/admin/catalog/nav';
+import {
+    noPhotos,
+    photoError,
+    photoFields,
+    PhotosField,
+    savedPhotos,
+} from '@/components/staff/inventory-photos';
+import type { PickedPhotos } from '@/components/staff/inventory-photos';
+import { Badge, PageHead, StaffButton } from '@/components/staff/ui';
 import { projects as projectsPage } from '@/routes/admin/catalog';
 import {
     archive,
@@ -47,26 +58,69 @@ type Props = {
 export default function Projects({ filters, projects, choices }: Props) {
     const { search, find, apply } = useListFilters(projectsPage().url, filters);
     const drawer = useDrawer<ProjectCard>();
-    const archiving = useArchive();
+    const { ask, dialog } = useAsk();
+    const restoring = useRestore();
+    const isArchive = filters.status === 'archived';
+    const open = drawer.state;
+
+    /** Asks before a project goes on the website or off it. */
+    const askTurn = (
+        project: ProjectCard,
+        on: boolean,
+        onSuccess: () => void,
+    ) =>
+        ask({
+            title: on
+                ? `Publish ${project.name}?`
+                : `Take ${project.name} off the website?`,
+            description: on
+                ? 'It shows on the website, and on the pages of the stones it used.'
+                : 'Visitors no longer see it. You can publish it again at any time.',
+            confirm: on ? 'Publish project' : 'Take it off',
+            tone: 'solid',
+            onConfirm: () =>
+                router.patch(
+                    switchMethod(project.id).url,
+                    { on },
+                    { preserveScroll: true, preserveState: true, onSuccess },
+                ),
+        });
+    const askArchive = (project: ProjectCard) =>
+        ask({
+            title: `Archive ${project.name}?`,
+            description: `It leaves this page${project.published ? ' and the website' : ''}. ${CAN_RESTORE}`,
+            confirm: 'Archive project',
+            onConfirm: () =>
+                router.delete(archive(project.id).url, {
+                    preserveScroll: true,
+                }),
+        });
+    const askRestore = (project: ProjectCard) =>
+        restoring.ask(
+            project,
+            'project',
+            'It returns to this page, not published. Publish it when it is ready.',
+        );
 
     return (
         <>
-            <Head title="Finished projects" />
-            <CatalogHead
-                title="Finished projects"
-                section="projects"
+            <Head title="Projects" />
+            <PageHead
+                title="Projects"
+                keepAction
                 action={
-                    <StaffButton onClick={drawer.add}>
-                        <Plus aria-hidden={true} className="size-4" />
-                        Add project
-                    </StaffButton>
+                    !isArchive && (
+                        <StaffButton onClick={drawer.add}>
+                            <Plus aria-hidden={true} className="size-4" />
+                            Add project
+                        </StaffButton>
+                    )
                 }
             >
-                The finished projects on the website, with their photos,
-                categories and the products used.
-            </CatalogHead>
+                Past work shown on the website, newest first.
+            </PageHead>
 
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-4 max-lg:mt-5 lg:-mt-2">
                 <ListToolbar
                     id="project-search"
                     label="Search by name"
@@ -81,6 +135,7 @@ export default function Projects({ filters, projects, choices }: Props) {
                         options={[
                             { value: 'published', label: 'Published' },
                             { value: 'draft', label: 'Not published' },
+                            { value: 'archived', label: 'Archived' },
                         ]}
                         onChange={(status) => apply({ status })}
                     />
@@ -90,66 +145,98 @@ export default function Projects({ filters, projects, choices }: Props) {
                     empty={
                         projects.length > 0
                             ? null
-                            : filters.q || filters.status
-                              ? 'No project matches. Try another name.'
-                              : 'No finished projects yet. Add the first one.'
+                            : isArchive && !filters.q
+                              ? 'No archived projects.'
+                              : filters.q || filters.status
+                                ? 'No project matches. Try another name.'
+                                : 'No projects yet. Add the first one.'
                     }
                 >
                     {projects.map((project) => (
                         <CatalogCard
                             key={project.id}
-                            image={project.cover}
-                            title={project.name}
-                            lines={[project.place, project.categories].filter(
-                                Boolean,
-                            )}
-                            badge={
-                                <Badge
-                                    label={
-                                        project.published
-                                            ? 'Published'
-                                            : 'Hidden'
-                                    }
-                                    tone={project.published ? 'green' : 'slate'}
-                                />
+                            name={project.name}
+                            text={
+                                project.archived
+                                    ? `Archived by ${project.archived_by ?? 'someone'}`
+                                    : `${project.values.location}, ${project.values.completed_year}`
                             }
-                            toggle={
-                                <RowSwitch
-                                    name={project.name}
-                                    on={project.published}
-                                    route={switchMethod(project.id)}
-                                />
-                            }
-                            actions={
-                                <RowActions
-                                    name={project.name}
-                                    onView={() => drawer.view(project)}
-                                    onEdit={() => drawer.edit(project)}
-                                    onArchive={() =>
-                                        archiving.ask(
-                                            project.name,
-                                            archive(project.id),
-                                        )
-                                    }
-                                />
-                            }
+                            cover={<CardCover image={project.cover} />}
+                            status={<ProjectStatus project={project} />}
+                            note={project.archived ?? project.categories}
+                            isArchived={project.archived !== null}
+                            onView={() => drawer.view(project)}
+                            onEdit={() => drawer.edit(project)}
+                            onArchive={() => askArchive(project)}
+                            onRestore={() => askRestore(project)}
                         />
                     ))}
                 </CardGrid>
             </div>
 
-            {drawer.state && (
-                <ProjectDrawer
-                    key={drawer.state.item?.id ?? 'new'}
-                    mode={drawer.state.mode}
-                    project={drawer.state.item}
-                    choices={choices}
+            {open?.mode === 'view' && open.item && !open.item.archived && (
+                <CatalogDrawer
+                    open
+                    mode="view"
+                    title={open.item.name}
+                    description={open.item.values.location}
+                    processing={false}
                     onClose={drawer.close}
                     onEdit={drawer.toEdit}
+                    onSubmit={drawer.close}
+                >
+                    <div className="flex flex-col items-start gap-5">
+                        <div className="w-full overflow-hidden rounded-md">
+                            <CardCover image={open.item.cover} />
+                        </div>
+                        <ProjectStatus project={open.item} />
+                        <p className="text-sm leading-relaxed whitespace-pre-line">
+                            {open.item.values.overview}
+                        </p>
+                    </div>
+                    <ViewFacts
+                        items={[
+                            ['Year completed', open.item.values.completed_year],
+                            ['Categories', open.item.categories || 'None'],
+                            ['Products used', open.item.products || 'None'],
+                        ]}
+                    />
+                </CatalogDrawer>
+            )}
+            <ArchivedWindow
+                item={open?.item?.archived ? open.item : null}
+                onClose={drawer.close}
+                onRestore={() => {
+                    drawer.close();
+
+                    if (open?.item) {
+                        askRestore(open.item);
+                    }
+                }}
+            />
+            {open && open.mode !== 'view' && (
+                <ProjectWindow
+                    key={open.item?.id ?? 'new'}
+                    project={open.item}
+                    choices={choices}
+                    onClose={drawer.close}
+                    onTurn={askTurn}
                 />
             )}
-            {archiving.dialog}
+            {dialog}
+            {restoring.dialog}
         </>
+    );
+}
+
+function ProjectStatus({ project }: { project: ProjectCard }) {
+    return project.archived ? (
+        <Badge label="Archived" tone="slate" />
+    ) : (
+        <Badge
+            label={project.published ? 'Published' : 'Not published'}
+            tone={project.published ? 'green' : 'slate'}
+        />
     );
 }
 
@@ -160,34 +247,29 @@ const empty: ProjectValues = {
     overview: '',
     products: [],
     categories: [],
-    is_published: false,
 };
 
 type Form = ProjectValues & {
-    cover: File | null;
-    gallery: number[];
-    new_gallery: File[];
+    photos: PickedPhotos;
     new_categories: string[];
 };
 
-function ProjectDrawer({
-    mode,
+/** The window that adds or changes a project. */
+function ProjectWindow({
     project,
     choices,
     onClose,
-    onEdit,
+    onTurn,
 }: {
-    mode: DrawerMode;
     project: ProjectCard | null;
     choices: Props['choices'];
     onClose: () => void;
-    onEdit: () => void;
+    onTurn: (project: ProjectCard, on: boolean, onSuccess: () => void) => void;
 }) {
+    const [isPublished, setIsPublished] = useState(project?.published ?? false);
     const form = useForm<Form>({
         ...(project?.values ?? empty),
-        cover: null,
-        gallery: project?.gallery.map((image) => image.id) ?? [],
-        new_gallery: [],
+        photos: project ? savedPhotos(project.photos) : noPhotos,
         new_categories: [],
     });
     const errors = form.errors as Partial<Record<string, string>>;
@@ -195,150 +277,135 @@ function ProjectDrawer({
     return (
         <CatalogDrawer
             open
-            mode={mode}
-            title={project === null ? 'Add a finished project' : project.name}
+            wide
+            mode={project === null ? 'add' : 'edit'}
+            title={project === null ? 'Add project' : `Edit ${project.name}`}
+            confirm={project === null ? 'Add project' : 'Save project'}
             processing={form.processing}
             onClose={onClose}
-            onEdit={onEdit}
-            onSubmit={() =>
+            onSubmit={() => {
+                form.transform(({ photos, ...current }) => ({
+                    ...current,
+                    ...photoFields(photos),
+                }));
                 form.submit(project === null ? store() : update(project.id), {
                     preserveScroll: true,
-                    onSuccess: onClose,
-                })
-            }
+                    onSuccess: unlessBlocked(onClose),
+                });
+            }}
         >
-            <DrawerSection title="Identity">
-                <TextField
-                    id="project-name"
-                    label="Name"
-                    value={form.data.name}
-                    onChange={(name) => form.setData('name', name)}
-                    error={errors.name}
-                    required
-                    max={150}
-                />
-                <SlugField slug={project?.slug ?? null} />
-                <TextField
-                    id="project-location"
-                    label="Location"
-                    value={form.data.location}
-                    onChange={(location) => form.setData('location', location)}
-                    error={errors.location}
-                    required
-                    max={255}
-                />
-                <TextField
-                    id="project-year"
-                    type="number"
-                    label="Year completed"
-                    value={form.data.completed_year}
-                    onChange={(year) => form.setData('completed_year', year)}
-                    error={errors.completed_year}
-                    required
-                />
-            </DrawerSection>
-
-            <DrawerSection title="Images">
-                <ImageField
-                    label="Cover"
-                    current={project?.cover ?? null}
-                    file={form.data.cover}
-                    onChange={(file) => form.setData('cover', file)}
-                    error={errors.cover}
-                />
-                <GalleryField
-                    label="Gallery"
-                    saved={project?.gallery ?? []}
-                    keep={form.data.gallery}
-                    onKeep={(keep) => form.setData('gallery', keep)}
-                    files={form.data.new_gallery}
-                    onFiles={(files) => form.setData('new_gallery', files)}
-                    max={30}
-                    error={
-                        errors.gallery ??
-                        errors.new_gallery ??
-                        Object.entries(errors).find(([key]) =>
-                            key.startsWith('new_gallery.'),
-                        )?.[1]
+            <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-5">
+                    <TextField
+                        id="project-name"
+                        label="Name"
+                        value={form.data.name}
+                        onChange={(name) => form.setData('name', name)}
+                        error={errors.name}
+                        required
+                        max={150}
+                    />
+                    <TextField
+                        id="project-location"
+                        label="Location"
+                        value={form.data.location}
+                        onChange={(location) =>
+                            form.setData('location', location)
+                        }
+                        error={errors.location}
+                        required
+                        max={255}
+                    />
+                    <TextField
+                        id="project-year"
+                        type="number"
+                        label="Year completed"
+                        value={form.data.completed_year}
+                        onChange={(year) =>
+                            form.setData('completed_year', year)
+                        }
+                        error={errors.completed_year}
+                        required
+                    />
+                    <TextAreaField
+                        id="project-overview"
+                        label="Overview"
+                        value={form.data.overview}
+                        onChange={(overview) =>
+                            form.setData('overview', overview)
+                        }
+                        error={errors.overview}
+                        required
+                        max={10000}
+                    />
+                </div>
+                <div className="flex min-w-0 flex-col gap-5">
+                    <PhotosField
+                        value={form.data.photos}
+                        onChange={(photos) => form.setData('photos', photos)}
+                        // The same as ProjectCatalog::MOST_PHOTOS.
+                        max={31}
+                        main="cover"
+                        stacked
+                        error={photoError(errors)}
+                    />
+                    <ChecksField
+                        label="Categories"
+                        options={choices.categories}
+                        value={form.data.categories}
+                        onChange={(categories) =>
+                            form.setData('categories', categories)
+                        }
+                        error={firstError(errors, 'categories')}
+                    />
+                    <RowsField
+                        rows={form.data.new_categories}
+                        onChange={(names) =>
+                            form.setData('new_categories', names)
+                        }
+                        blank={() => ''}
+                        addLabel="Add a category"
+                        max={5}
+                        render={(name, change, index) => (
+                            <RowInput
+                                label="Category name"
+                                value={name}
+                                max={100}
+                                onChange={change}
+                                error={errors[`new_categories.${index}`]}
+                            />
+                        )}
+                    />
+                </div>
+            </div>
+            <NamesField
+                id="project-products"
+                label="Products used"
+                options={choices.products}
+                value={form.data.products}
+                onChange={(products) => form.setData('products', products)}
+                error={firstError(errors, 'products')}
+                hint="Type a name to add one."
+            />
+            {project && (
+                <WebsiteButton
+                    label={isPublished ? 'Take off the website' : 'Publish'}
+                    text={
+                        isPublished
+                            ? 'Visitors see it now.'
+                            : 'Visitors do not see it yet.'
+                    }
+                    onClick={() =>
+                        onTurn(project, !isPublished, () =>
+                            setIsPublished(!isPublished),
+                        )
                     }
                 />
-            </DrawerSection>
-
-            <DrawerSection title="Overview">
-                <TextAreaField
-                    id="project-overview"
-                    label="Overview"
-                    value={form.data.overview}
-                    onChange={(overview) => form.setData('overview', overview)}
-                    error={errors.overview}
-                    required
-                    max={10000}
-                />
-            </DrawerSection>
-
-            <DrawerSection title="Products used">
-                <PickField
-                    id="project-products"
-                    label="Products used"
-                    options={choices.products}
-                    value={form.data.products}
-                    onChange={(products) => form.setData('products', products)}
-                    error={
-                        errors.products ??
-                        Object.entries(errors).find(([key]) =>
-                            key.startsWith('products.'),
-                        )?.[1]
-                    }
-                    addLabel="Add a product"
-                />
-            </DrawerSection>
-
-            <DrawerSection title="Categories">
-                <PickField
-                    id="project-categories"
-                    label="Categories"
-                    options={choices.categories}
-                    value={form.data.categories}
-                    onChange={(categories) =>
-                        form.setData('categories', categories)
-                    }
-                    error={errors.categories}
-                    addLabel="Add a category"
-                />
-                <RowsField
-                    label="New categories"
-                    rows={form.data.new_categories}
-                    onChange={(names) => form.setData('new_categories', names)}
-                    blank={() => ''}
-                    addLabel="Add a new category"
-                    max={5}
-                    hint="For a category the list does not have yet."
-                    render={(name, change, index) => (
-                        <RowInput
-                            label="Category name"
-                            value={name}
-                            max={100}
-                            onChange={change}
-                            error={errors[`new_categories.${index}`]}
-                        />
-                    )}
-                />
-            </DrawerSection>
-
-            <DrawerSection title="Display">
-                <SwitchField
-                    id="project-published"
-                    label="Published"
-                    hint="Shown on the website, its Blogs and the pages of the products used."
-                    checked={form.data.is_published}
-                    onChange={(on) => form.setData('is_published', on)}
-                    error={errors.is_published}
-                />
-            </DrawerSection>
+            )}
         </CatalogDrawer>
     );
 }
 
 Projects.layout = {
-    breadcrumbs: catalogCrumbs('Finished projects', projectsPage().url),
+    breadcrumbs: catalogCrumbs('Projects', projectsPage().url),
 };

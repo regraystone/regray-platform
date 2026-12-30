@@ -45,6 +45,8 @@ jobs:
           php-version: '8.6'
           tools: composer:v2
           coverage: none
+          # The same as Sail. The app never allows larger uploads than PHP does.
+          ini-values: upload_max_filesize=100M, post_max_size=100M
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

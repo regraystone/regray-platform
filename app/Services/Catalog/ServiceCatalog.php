@@ -7,8 +7,8 @@ use App\Exceptions\ActionBlocked;
 use App\Models\DetailField;
 use App\Models\InquiryProject;
 use App\Models\Service;
-use App\Models\ServicePrice;
 use App\Models\User;
+use App\Services\PriceList;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -18,6 +18,7 @@ class ServiceCatalog
     public function __construct(
         private readonly CatalogAudit $audit,
         private readonly CatalogFiles $files,
+        private readonly PriceList $prices,
     ) {}
 
     /** @param  array<string, mixed>  $data  The drawer's checked values. */
@@ -50,29 +51,32 @@ class ServiceCatalog
 
             if ($service->is_active !== $on) {
                 $service->update(['is_active' => $on]);
-                $this->audit->switched($by, $service, $on);
+                $this->audit->switched($by, $service, $on, $service->name);
             }
         });
     }
 
-    /** Archives a service nothing uses. One inquiries asked for, or on the price list, is hidden instead. */
+    /** Archives a service nothing uses. One inquiries asked for is hidden instead. */
     public function archive(Service $service, User $by): void
     {
         DB::transaction(function () use ($service, $by): void {
             $service = self::lock($service);
-            $usage = match (true) {
-                InquiryProject::query()->where('service_id', $service->id)->orWhere('application_id', $service->id)->exists() => 'inquiries asked for it',
-                ServicePrice::query()->where('service_id', $service->id)->exists() => 'it is on the price list',
-                default => null,
-            };
+
+            $usage = self::usage(InquiryProject::query()->where('service_id', $service->id)->orWhere('application_id', $service->id)->count());
 
             if ($usage !== null) {
-                throw new ActionBlocked("{$service->name} cannot be archived: {$usage}. Hide it instead.");
+                throw new ActionBlocked("{$usage}, so {$service->name} cannot be archived.");
             }
 
             $this->audit->archived($by, $service, $service->name);
             $service->update(['archived_at' => now(), 'is_active' => false]);
         });
+    }
+
+    /** Why it cannot be archived, such as "3 projects of inquiries ask for it", or null when none do. */
+    public static function usage(int $projects): ?string
+    {
+        return $projects === 0 ? null : $projects.($projects === 1 ? ' project of an inquiry asks for it' : ' projects of inquiries ask for it');
     }
 
     /** @param  array<string, mixed>  $data */
@@ -93,7 +97,7 @@ class ServiceCatalog
             'offers_backlit' => (bool) $data['offers_backlit'],
             'is_application' => (bool) $data['is_application'],
             'has_applications' => (bool) $data['has_applications'],
-            'is_active' => (bool) $data['is_active'],
+            'is_active' => (bool) ($data['is_active'] ?? ($service->exists ? $service->is_active : true)),
             'sort_order' => is_numeric($order) ? (int) $order : ($service->exists ? $service->sort_order : (int) Service::query()->max('sort_order') + 1),
         ]);
 
@@ -104,6 +108,7 @@ class ServiceCatalog
         }
 
         $service->save();
+        $this->prices->set($by, $service, $data['price'] ?? null, $data['unit'] ?? null);
 
         $service->features()->delete();
 
@@ -122,12 +127,13 @@ class ServiceCatalog
     /** @return array<string, mixed> What the audit log compares. */
     private static function snapshot(Service $service): array
     {
-        $service->load(['serviceType', 'features', 'stoneTypes', 'questions']);
+        $service->load(['serviceType', 'features', 'stoneTypes', 'questions', 'prices']);
 
         return [
             'name' => $service->name,
             'service_type' => $service->serviceType->name,
             'description' => $service->description,
+            'price' => PriceList::text(PriceList::current($service->prices)),
             'image_file_id' => $service->image_file_id,
             'features' => $service->features->pluck('text')->implode('; '),
             'requires_stones' => $service->requires_stones,

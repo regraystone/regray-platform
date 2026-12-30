@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ImagePlus, Plus, X } from 'lucide-react';
+import { ImageIcon, Plus, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Select } from '@/components/staff/select';
@@ -10,7 +10,7 @@ import {
     staffButton,
 } from '@/components/staff/ui';
 import { cn } from '@/lib/utils';
-import type { Option, SavedImage } from '@/types/catalog';
+import type { Option } from '@/types/catalog';
 
 /** A text box with its label. */
 export function TextField({
@@ -37,13 +37,7 @@ export function TextField({
     step?: string;
 }) {
     return (
-        <Field
-            id={id}
-            label={label}
-            error={error}
-            hint={hint}
-            optional={!required}
-        >
+        <Field id={id} label={label} error={error} hint={hint}>
             <input
                 id={id}
                 type={type}
@@ -70,6 +64,7 @@ export function TextAreaField({
     hint,
     required = false,
     max,
+    tall = false,
 }: {
     id: string;
     label: string;
@@ -79,28 +74,193 @@ export function TextAreaField({
     hint?: string;
     required?: boolean;
     max?: number;
+    /** Starts with a third line. */
+    tall?: boolean;
 }) {
     return (
-        <Field
-            id={id}
-            label={label}
-            error={error}
-            hint={hint}
-            optional={!required}
-        >
+        <Field id={id} label={label} error={error} hint={hint}>
             <textarea
                 id={id}
-                rows={4}
+                rows={2}
                 required={required}
                 maxLength={max}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
                 aria-invalid={!!error}
-                className={cn(inputClass, 'min-h-24 resize-y')}
+                className={cn(
+                    inputClass,
+                    'field-sizing-content max-h-52 min-h-[60px] resize-y',
+                    tall && 'min-h-[82px]',
+                )}
             />
         </Field>
     );
 }
+
+/** Short lines typed in one box, one on each line. */
+export function LinesField({
+    id,
+    label,
+    lines = [],
+    onChange,
+    error,
+    hint,
+}: {
+    id: string;
+    label: string;
+    /** What it starts with. */
+    lines?: string[];
+    onChange: (lines: string[]) => void;
+    error?: string;
+    hint?: string;
+}) {
+    // Kept as typed, so a new line does not vanish while it is still empty.
+    const [text, setText] = useState(lines.join('\n'));
+
+    return (
+        <TextAreaField
+            id={id}
+            label={label}
+            value={text}
+            onChange={(next) => {
+                setText(next);
+                onChange(
+                    next
+                        .split('\n')
+                        .map((line) => line.trim())
+                        .filter(Boolean),
+                );
+            }}
+            error={error}
+            hint={hint}
+        />
+    );
+}
+
+/** Items found by typing their name, such as the stones a project used. */
+export function NamesField({
+    id,
+    label,
+    options,
+    value,
+    onChange,
+    error,
+    hint,
+}: {
+    id: string;
+    label: string;
+    options: Option[];
+    value: string[];
+    onChange: (value: string[]) => void;
+    error?: string;
+    hint?: string;
+}) {
+    const [text, setText] = useState('');
+    const add = (typed: string) => {
+        const name = typed.trim().toLowerCase();
+        const found = options.find(
+            (option) =>
+                option.label.toLowerCase() === name &&
+                !value.includes(option.value),
+        );
+
+        if (found) {
+            onChange([...value, found.value]);
+        }
+
+        setText(found ? '' : typed);
+    };
+
+    return (
+        <Field id={id} label={label} error={error} hint={hint}>
+            <div className="flex min-h-11 flex-wrap items-center gap-1.5 border border-neutral-300 px-2 py-1.5 focus-within:border-neutral-950 focus-within:ring-1 focus-within:ring-neutral-950">
+                {value.map((one) => {
+                    const name =
+                        options.find((option) => option.value === one)?.label ??
+                        'No longer listed';
+
+                    return (
+                        <span
+                            key={one}
+                            className="inline-flex items-center rounded-md bg-neutral-100 pl-2.5 text-sm"
+                        >
+                            {name}
+                            <button
+                                type="button"
+                                aria-label={`Remove ${name}`}
+                                onClick={() =>
+                                    onChange(
+                                        value.filter((other) => other !== one),
+                                    )
+                                }
+                                className="grid size-11 cursor-pointer place-items-center rounded-md outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-950"
+                            >
+                                <X aria-hidden={true} className="size-3.5" />
+                            </button>
+                        </span>
+                    );
+                })}
+                <input
+                    id={id}
+                    list={`${id}-names`}
+                    autoComplete="off"
+                    value={text}
+                    onChange={(event) => add(event.target.value)}
+                    onKeyDown={(event) => {
+                        // Enter would save the whole form.
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                        }
+                    }}
+                    aria-invalid={!!error}
+                    className="min-h-8 min-w-40 flex-1 bg-transparent px-1 text-base outline-none lg:text-sm"
+                />
+                <datalist id={`${id}-names`}>
+                    {options
+                        .filter((option) => !value.includes(option.value))
+                        .map((option) => (
+                            <option key={option.value} value={option.label} />
+                        ))}
+                </datalist>
+            </div>
+        </Field>
+    );
+}
+
+/** A button of an edit window that shows or hides the item, and what it does. */
+export function WebsiteButton({
+    label,
+    text,
+    onClick,
+}: {
+    label: string;
+    text: string;
+    onClick: () => void;
+}) {
+    return (
+        <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 pt-5">
+            <button
+                type="button"
+                onClick={onClick}
+                className={staffButton({
+                    variant: 'outline',
+                    size: 'tap',
+                    className: 'min-h-11',
+                })}
+            >
+                {label}
+            </button>
+            <p className="min-w-0 flex-1 text-[13px] text-quiet max-sm:basis-full">
+                {text}
+            </p>
+        </div>
+    );
+}
+
+/** The first error of a field or of one of its rows. */
+export const firstError = (errors: Errors, field: string) =>
+    errors[field] ??
+    Object.entries(errors).find(([key]) => key.startsWith(`${field}.`))?.[1];
 
 /** One choice from a list. */
 export function SelectField({
@@ -152,105 +312,139 @@ export function SelectField({
     );
 }
 
-/** An on or off setting, such as "Can be backlit". */
-export function SwitchField({
+/** A price in pesos and what it is for, such as one square metre. */
+export function PriceFields({
     id,
-    label,
+    price,
+    unit,
+    units,
+    onChange,
+    errors,
     hint,
+}: {
+    id: string;
+    price: string;
+    unit: string;
+    units: Option[];
+    onChange: (value: { price: string; unit: string }) => void;
+    errors: { price?: string; unit?: string };
+    hint?: string;
+}) {
+    return (
+        <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-2 items-end gap-3">
+                <Field
+                    id={`${id}-price`}
+                    label="Price (₱)"
+                    error={errors.price}
+                >
+                    <input
+                        id={`${id}-price`}
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={price}
+                        onChange={(event) =>
+                            onChange({ price: event.target.value, unit })
+                        }
+                        aria-invalid={!!errors.price}
+                        className={inputClass}
+                    />
+                </Field>
+                <SelectField
+                    id={`${id}-unit`}
+                    label="Per"
+                    value={unit}
+                    options={units}
+                    onChange={(next) => onChange({ price, unit: next })}
+                    error={errors.unit}
+                />
+            </div>
+            {hint && <p className="text-[13px] text-quiet">{hint}</p>}
+        </div>
+    );
+}
+
+/** One thing that is so or not, such as "Can be backlit". */
+export function CheckField({
+    label,
     checked,
     onChange,
     error,
     disabled = false,
 }: {
-    id: string;
     label: string;
-    hint?: string;
     checked: boolean;
     onChange: (checked: boolean) => void;
     error?: string;
     disabled?: boolean;
 }) {
     return (
-        <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                    <p id={`${id}-label`} className="text-sm font-semibold">
-                        {label}
-                    </p>
-                    {hint && (
-                        <p className="mt-0.5 text-[13px] text-quiet">{hint}</p>
-                    )}
-                </div>
-                <SwitchButton
-                    id={id}
-                    labelledBy={`${id}-label`}
-                    on={checked}
+        <div className="min-w-0">
+            <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm max-lg:min-h-11">
+                <input
+                    type="checkbox"
+                    checked={checked}
                     disabled={disabled}
-                    onClick={() => onChange(!checked)}
+                    onChange={(event) => onChange(event.target.checked)}
+                    className="size-[18px] shrink-0 cursor-pointer accent-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2"
                 />
-            </div>
+                <span className="min-w-0 break-words">{label}</span>
+            </label>
             <FieldError message={error} />
         </div>
     );
 }
 
-/** The switch itself. A row of a table uses it to turn its item on or off. */
-export function SwitchButton({
-    id,
-    on,
+/** Several items ticked from a list. The ticked ones keep their order, and a new one goes last. */
+export function ChecksField({
     label,
-    labelledBy,
-    disabled = false,
-    onClick,
+    options,
+    value,
+    onChange,
+    error,
+    hint,
+    split = false,
 }: {
-    id?: string;
-    on: boolean;
-    label?: string;
-    labelledBy?: string;
-    disabled?: boolean;
-    onClick: () => void;
+    label: string;
+    options: Option[];
+    value: string[];
+    onChange: (value: string[]) => void;
+    error?: string;
+    hint?: string;
+    /** In two columns. */
+    split?: boolean;
 }) {
     return (
-        <button
-            id={id}
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label={label}
-            aria-labelledby={labelledBy}
-            disabled={disabled}
-            onClick={onClick}
-            className="grid min-h-11 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-50"
-        >
-            <span
-                className={cn(
-                    'block h-6 w-11 rounded-full p-0.5 transition-colors',
-                    on ? 'bg-neutral-900' : 'bg-neutral-400',
-                )}
-            >
-                <span
-                    className={cn(
-                        'block size-5 rounded-full bg-white transition-transform',
-                        on && 'translate-x-5',
-                    )}
-                />
-            </span>
-        </button>
-    );
-}
-
-/** The slug, made from the name when the item is added and never changed. */
-export function SlugField({ slug }: { slug: string | null }) {
-    return (
-        <div className="flex flex-col gap-1.5">
-            <p className={labelClass}>Slug</p>
-            <p className="min-h-11 border border-dashed border-neutral-300 bg-neutral-50 px-3 py-2.5 text-sm break-all text-quiet">
-                {slug ?? 'Made from the name when it is added'}
-            </p>
-            <p className="text-[13px] text-quiet">
-                Links use it, so it does not change.
-            </p>
-        </div>
+        <fieldset className="min-w-0">
+            <legend className="mb-1 text-sm font-semibold">{label}</legend>
+            <div className={cn(split && 'grid gap-x-4 sm:grid-cols-2')}>
+                {options.map((option) => (
+                    <CheckField
+                        key={option.value}
+                        label={option.label}
+                        checked={value.includes(option.value)}
+                        onChange={(checked) =>
+                            onChange(
+                                checked
+                                    ? [...value, option.value]
+                                    : value.filter(
+                                          (one) => one !== option.value,
+                                      ),
+                            )
+                        }
+                    />
+                ))}
+            </div>
+            {options.length === 0 && (
+                <p className="text-sm text-quiet">Nothing to pick yet.</p>
+            )}
+            {hint && !error && (
+                <p className="mt-1 text-[13px] text-quiet">{hint}</p>
+            )}
+            <FieldError message={error} />
+        </fieldset>
     );
 }
 
@@ -273,6 +467,10 @@ function usePreview(file: File | null): string | null {
     return url;
 }
 
+/** The plain buttons beside a picture. */
+const pictureButton =
+    'inline-flex min-h-11 cursor-pointer items-center rounded-md border border-neutral-300 bg-white px-3.5 text-[13px] font-semibold outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-950';
+
 const PICTURE_TYPES = '.jpg,.jpeg,.png,.webp';
 
 /** One picture, such as a logo or a thumbnail: the saved one, or a new one picked. */
@@ -285,6 +483,7 @@ export function ImageField({
     onRemove,
     error,
     hint,
+    dark = false,
 }: {
     label: string;
     current: string | null;
@@ -296,6 +495,8 @@ export function ImageField({
     onRemove?: (removed: boolean) => void;
     error?: string;
     hint?: string;
+    /** On a dark ground, for a white logo. */
+    dark?: boolean;
 }) {
     const id = useId();
     const preview = usePreview(file);
@@ -304,32 +505,38 @@ export function ImageField({
     return (
         <div className="flex flex-col gap-1.5">
             <p className={labelClass}>{label}</p>
-            <div className="flex items-center gap-4">
-                <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-md border border-neutral-200 bg-neutral-50">
+            <div className="flex items-start gap-3">
+                <div
+                    className={cn(
+                        'grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-md border border-neutral-200 bg-neutral-50',
+                        dark && shown && 'bg-neutral-900 p-1',
+                    )}
+                >
                     {shown ? (
                         <img
                             src={shown}
                             alt=""
-                            className="size-full object-cover"
+                            className={cn(
+                                'size-full',
+                                dark ? 'object-contain' : 'object-cover',
+                            )}
                         />
                     ) : (
-                        <ImagePlus
+                        <ImageIcon
                             aria-hidden={true}
-                            className="size-6 text-quiet"
+                            className="size-4 text-quiet"
                         />
                     )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <label
                         htmlFor={id}
-                        className={staffButton({
-                            variant: 'outline',
-                            size: 'small',
-                            className:
-                                'focus-within:ring-2 focus-within:ring-neutral-950 focus-within:ring-offset-2 [fieldset:disabled_&]:pointer-events-none [fieldset:disabled_&]:opacity-50',
-                        })}
+                        className={cn(
+                            pictureButton,
+                            'focus-within:ring-2 focus-within:ring-neutral-950 focus-within:ring-offset-2',
+                        )}
                     >
-                        {shown ? 'Replace' : 'Choose picture'}
+                        {shown ? 'Change picture' : 'Choose picture'}
                         <input
                             id={id}
                             type="file"
@@ -356,10 +563,7 @@ export function ImageField({
                                     onRemove?.(true);
                                 }
                             }}
-                            className={staffButton({
-                                variant: 'outline',
-                                size: 'small',
-                            })}
+                            className={pictureButton}
                         >
                             Remove
                         </button>
@@ -369,243 +573,6 @@ export function ImageField({
             {hint && !error && <p className="text-[13px] text-quiet">{hint}</p>}
             <FieldError message={error} />
         </div>
-    );
-}
-
-/** More pictures: the saved ones kept, in order, and new ones added. */
-export function GalleryField({
-    label,
-    saved,
-    keep,
-    onKeep,
-    files,
-    onFiles,
-    error,
-    max = 12,
-}: {
-    label: string;
-    saved: SavedImage[];
-    keep: number[];
-    onKeep: (keep: number[]) => void;
-    files: File[];
-    onFiles: (files: File[]) => void;
-    error?: string;
-    max?: number;
-}) {
-    const id = useId();
-    const kept = keep
-        .map((imageId) => saved.find((image) => image.id === imageId))
-        .filter((image): image is SavedImage => image !== undefined);
-    const isFull = kept.length + files.length >= max;
-
-    return (
-        <div className="flex flex-col gap-1.5">
-            <p className={labelClass}>{label}</p>
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {kept.map((image) => (
-                    <Thumb
-                        key={image.id}
-                        url={image.url}
-                        label="Remove this picture"
-                        onRemove={() =>
-                            onKeep(keep.filter((one) => one !== image.id))
-                        }
-                    />
-                ))}
-                {files.map((file, index) => (
-                    <NewThumb
-                        key={`${file.name}-${index}`}
-                        file={file}
-                        onRemove={() =>
-                            onFiles(files.filter((_, at) => at !== index))
-                        }
-                    />
-                ))}
-                {!isFull && (
-                    <li>
-                        <label
-                            htmlFor={id}
-                            className="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-neutral-300 text-quiet focus-within:ring-2 focus-within:ring-neutral-950 hover:bg-neutral-50 [fieldset:disabled_&]:pointer-events-none [fieldset:disabled_&]:opacity-50"
-                        >
-                            <span className="flex flex-col items-center gap-1 text-xs font-semibold">
-                                <Plus aria-hidden={true} className="size-5" />
-                                Add
-                            </span>
-                            <input
-                                id={id}
-                                type="file"
-                                multiple
-                                accept={PICTURE_TYPES}
-                                className="sr-only"
-                                onChange={(event) => {
-                                    const picked = Array.from(
-                                        event.target.files ?? [],
-                                    );
-                                    event.target.value = '';
-                                    onFiles(
-                                        [...files, ...picked].slice(
-                                            0,
-                                            max - kept.length,
-                                        ),
-                                    );
-                                }}
-                            />
-                        </label>
-                    </li>
-                )}
-            </ul>
-            <p className="text-[13px] text-quiet">
-                JPG, PNG or WebP, up to 10 MB each, {max} at most.
-            </p>
-            <FieldError message={error} />
-        </div>
-    );
-}
-
-function NewThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
-    const url = usePreview(file);
-
-    return url ? (
-        <Thumb url={url} label={`Remove ${file.name}`} onRemove={onRemove} />
-    ) : null;
-}
-
-function Thumb({
-    url,
-    label,
-    onRemove,
-}: {
-    url: string;
-    label: string;
-    onRemove: () => void;
-}) {
-    return (
-        <li className="relative aspect-square overflow-hidden rounded-md border border-neutral-200">
-            <img src={url} alt="" className="size-full object-cover" />
-            <button
-                type="button"
-                aria-label={label}
-                onClick={onRemove}
-                className="absolute top-1 right-1 grid size-8 cursor-pointer place-items-center rounded-md bg-white/90 hover:bg-white [fieldset:disabled_&]:hidden"
-            >
-                <X aria-hidden={true} className="size-4" />
-            </button>
-        </li>
-    );
-}
-
-/**
- * Several items picked from a list, such as a stone type's finishes. With
- * `ordered`, they keep the order they are listed in and can be moved.
- */
-export function PickField({
-    id,
-    label,
-    options,
-    value,
-    onChange,
-    error,
-    hint,
-    ordered = false,
-    addLabel = 'Add',
-}: {
-    id: string;
-    label: string;
-    options: Option[];
-    value: string[];
-    onChange: (value: string[]) => void;
-    error?: string;
-    hint?: string;
-    ordered?: boolean;
-    addLabel?: string;
-}) {
-    const picked = value.map(
-        (one) =>
-            options.find((option) => option.value === one) ?? {
-                value: one,
-                label: 'No longer listed',
-            },
-    );
-    const left = options.filter((option) => !value.includes(option.value));
-    const move = (from: number, to: number) => {
-        const next = [...value];
-        [next[from], next[to]] = [next[to], next[from]];
-        onChange(next);
-    };
-
-    return (
-        <Field id={id} label={label} error={error} hint={hint}>
-            {picked.length > 0 && (
-                <ul className="flex flex-col divide-y divide-neutral-200 border border-neutral-200">
-                    {picked.map((option, index) => (
-                        <li
-                            key={option.value}
-                            className="flex min-h-11 items-center gap-1 py-1 pr-1 pl-3 text-sm"
-                        >
-                            <span className="min-w-0 flex-1 truncate">
-                                {option.label}
-                            </span>
-                            {ordered && (
-                                <>
-                                    <SmallButton
-                                        label={`Move ${option.label} up`}
-                                        disabled={index === 0}
-                                        onClick={() => move(index, index - 1)}
-                                    >
-                                        <ArrowUp
-                                            aria-hidden={true}
-                                            className="size-4"
-                                        />
-                                    </SmallButton>
-                                    <SmallButton
-                                        label={`Move ${option.label} down`}
-                                        disabled={index === picked.length - 1}
-                                        onClick={() => move(index, index + 1)}
-                                    >
-                                        <ArrowDown
-                                            aria-hidden={true}
-                                            className="size-4"
-                                        />
-                                    </SmallButton>
-                                </>
-                            )}
-                            <SmallButton
-                                label={`Remove ${option.label}`}
-                                onClick={() =>
-                                    onChange(
-                                        value.filter(
-                                            (one) => one !== option.value,
-                                        ),
-                                    )
-                                }
-                            >
-                                <X aria-hidden={true} className="size-4" />
-                            </SmallButton>
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {left.length > 0 && (
-                <Select
-                    id={id}
-                    value=""
-                    onChange={(event) =>
-                        event.target.value &&
-                        onChange([...value, event.target.value])
-                    }
-                >
-                    <option value="">{addLabel}</option>
-                    {left.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </Select>
-            )}
-            {picked.length === 0 && left.length === 0 && (
-                <p className="text-sm text-quiet">Nothing to pick yet.</p>
-            )}
-        </Field>
     );
 }
 
@@ -627,7 +594,7 @@ export function SmallButton({
             aria-label={label}
             disabled={disabled}
             onClick={onClick}
-            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-950 disabled:cursor-default disabled:opacity-30 [fieldset:disabled_&]:hidden"
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-950 disabled:cursor-default disabled:opacity-30 [fieldset:disabled_&]:hidden"
         >
             {children}
         </button>
@@ -649,7 +616,7 @@ export function RowsField<T>({
     error,
     hint,
 }: {
-    label: string;
+    label?: string;
     rows: T[];
     onChange: (rows: T[]) => void;
     blank: () => T;
@@ -661,7 +628,7 @@ export function RowsField<T>({
 }) {
     return (
         <div className="flex flex-col gap-1.5">
-            <p className={labelClass}>{label}</p>
+            {label && <p className={labelClass}>{label}</p>}
             {rows.length > 0 && (
                 <ul className="flex flex-col gap-2">
                     {rows.map((row, index) => (
@@ -699,7 +666,7 @@ export function RowsField<T>({
                         onClick={() => onChange([...rows, blank()])}
                         className={staffButton({
                             variant: 'outline',
-                            size: 'small',
+                            size: 'tap',
                             className: '[fieldset:disabled_&]:hidden',
                         })}
                     >

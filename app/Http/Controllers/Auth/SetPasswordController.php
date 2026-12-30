@@ -15,7 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "Set your password": an account made with a temporary password chooses its
+ * "Set your password": an account with a password made for it chooses its
  * own before using the system.
  */
 class SetPasswordController extends Controller
@@ -46,7 +46,7 @@ class SetPasswordController extends Controller
                 ...$this->passwordRules(),
                 function (string $attribute, mixed $value, Closure $fail) use ($user): void {
                     if (is_string($value) && Hash::check($value, $user->password)) {
-                        $fail('Choose a password different from the temporary one.');
+                        $fail('Choose a password different from the one you were given.');
                     }
                 },
             ],

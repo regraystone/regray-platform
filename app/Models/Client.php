@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\ContactType;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,10 +55,35 @@ class Client extends Model
         return $this->hasMany(Inquiry::class);
     }
 
+    /** @return HasMany<LoyaltyEntry, $this> */
+    public function loyaltyEntries(): HasMany
+    {
+        return $this->hasMany(LoyaltyEntry::class);
+    }
+
     /** @return HasOne<Conversation, $this> */
     public function teamChat(): HasOne
     {
         return $this->hasOne(Conversation::class);
+    }
+
+    /**
+     * By name, email or phone.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSearch(Builder $query, string $text): void
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+        $phone = PhoneNumber::normalize($text);
+
+        $query->where(fn (Builder $any) => $any
+            ->where('full_name', 'ilike', $like)
+            ->orWhereHas('user', fn (Builder $user) => $user->where('email', 'ilike', $like))
+            ->orWhereHas('contacts', fn (Builder $contact) => $contact
+                ->where(fn (Builder $email) => $email->where('type', ContactType::Email)->where('value', 'ilike', $like))
+                ->when($phone !== '', fn (Builder $any) => $any
+                    ->orWhere(fn (Builder $number) => $number->where('type', ContactType::Phone)->where('value', 'like', "%{$phone}%")))));
     }
 
     /** shortcut: for a client with one phone number, change it when a client can have more. */

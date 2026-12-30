@@ -290,3 +290,15 @@ test('asking for a refund takes back what the client was asked to pay', function
 
     expect($request->refresh()->cancelled_at)->not->toBeNull()->and(($this->ledger)()->due())->toBeNull();
 });
+
+test('a refund is not dated before it was approved, and Supply is told without the amount', function () {
+    Notification::fake();
+    $supply = staff(Role::SupplyOperations, 'Mario Cruz');
+    paidBy($this->inquiry, $this->carla);
+    ($this->ask)('15000');
+    ($this->decide)(['decision' => 'approved'])->assertSessionHasNoErrors();
+
+    Notification::assertSentTo($supply, WorkNotice::class, fn (WorkNotice $notice): bool => $notice->kind === 'refund.approved' && ! str_contains((string) json_encode($notice->toArray($supply)), '15,000'));
+    ($this->transfer)(['paid_on' => LocalTime::now()->subDay()->format('Y-m-d')])->assertSessionHasErrors('paid_on');
+    ($this->transfer)()->assertSessionHasNoErrors();
+});

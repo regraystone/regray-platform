@@ -1,19 +1,26 @@
 import type { FormEvent, ReactNode } from 'react';
-import { captionClass, StaffButton } from '@/components/staff/ui';
+import { useLeaveCheck } from '@/components/staff/confirm-dialog';
+import { windowClass } from '@/components/staff/supply-window';
 import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetTitle,
-} from '@/components/ui/sheet';
+    captionClass,
+    dialogTitleClass,
+    StaffButton,
+} from '@/components/staff/ui';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
-/** What a drawer is open for. */
+/** What a window is open for. */
 export type DrawerMode = 'add' | 'view' | 'edit';
 
 /**
- * The drawer that opens from the right to add, view or edit an item. Its
- * fields are grouped under headings. Viewing shows them without letting
- * them change, with a button to edit.
+ * The window to add, view or edit an item, in the frame of the Supply
+ * Operations windows. Viewing shows the fields without letting them change,
+ * with a button to edit. Closing it with something typed asks first.
  */
 export function CatalogDrawer({
     open,
@@ -24,6 +31,10 @@ export function CatalogDrawer({
     onClose,
     onEdit,
     onSubmit,
+    viewAction,
+    confirm,
+    wide = false,
+    className,
     children,
 }: {
     open: boolean;
@@ -32,67 +43,88 @@ export function CatalogDrawer({
     description?: string;
     processing: boolean;
     onClose: () => void;
-    onEdit: () => void;
+    /** Left out for an item that cannot change. */
+    onEdit?: () => void;
     onSubmit: () => void;
+    /** Another way on from viewing, beside Edit. */
+    viewAction?: ReactNode;
+    /** The button that saves, such as "Save brand". */
+    confirm?: string;
+    wide?: boolean;
+    className?: string;
     children: ReactNode;
 }) {
+    const check = useLeaveCheck(open, onClose);
+
     return (
-        <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-            <SheetContent
-                side="right"
-                className="w-full gap-0 bg-white text-neutral-950 scheme-light sm:max-w-xl"
+        <Dialog open={open} onOpenChange={(next) => !next && check.leave()}>
+            <DialogContent
+                className={cn(
+                    windowClass,
+                    wide ? 'sm:max-w-[832px]' : 'sm:max-w-lg',
+                    className,
+                )}
+                {...(!description && { 'aria-describedby': undefined })}
             >
                 <form
+                    onChange={check.onChange}
                     onSubmit={(event: FormEvent) => {
                         event.preventDefault();
                         onSubmit();
                     }}
                     className="flex min-h-0 flex-1 flex-col"
                 >
-                    <div className="border-b border-neutral-200 px-5 py-4 pr-12">
-                        <SheetTitle className="font-display text-xl leading-7 font-normal">
+                    <div className="border-b border-neutral-200 px-5 py-4 sm:px-6">
+                        <DialogTitle className={dialogTitleClass}>
                             {title}
-                        </SheetTitle>
+                        </DialogTitle>
                         {description && (
-                            <SheetDescription className="mt-1 text-sm text-quiet">
+                            <DialogDescription className="mt-1 pr-6 text-sm text-quiet">
                                 {description}
-                            </SheetDescription>
+                            </DialogDescription>
                         )}
                     </div>
-                    <fieldset
-                        disabled={mode === 'view'}
-                        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5"
-                    >
-                        {children}
-                    </fieldset>
-                    <div className="flex flex-col-reverse gap-2 border-t border-neutral-200 px-5 py-4 sm:flex-row sm:justify-end">
-                        <StaffButton variant="outline" onClick={onClose}>
+                    {/* Around the fieldset, as a fieldset does not scroll by itself. */}
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                        <fieldset
+                            disabled={mode === 'view'}
+                            className="flex min-w-0 flex-col gap-6 px-5 py-5 sm:px-6"
+                        >
+                            {children}
+                        </fieldset>
+                    </div>
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 bg-neutral-50 px-5 py-4 sm:px-6">
+                        <StaffButton variant="outline" onClick={check.leave}>
                             {mode === 'view' ? 'Close' : 'Cancel'}
                         </StaffButton>
+                        {mode === 'view' && viewAction}
                         {mode === 'view' ? (
-                            <StaffButton
-                                key="edit"
-                                onClick={(event) => {
-                                    // So the click does not submit the form it now belongs to.
-                                    event.preventDefault();
-                                    onEdit();
-                                }}
-                            >
-                                Edit
-                            </StaffButton>
+                            onEdit && (
+                                <StaffButton
+                                    key="edit"
+                                    onClick={(event) => {
+                                        // So the click does not submit the form it now belongs to.
+                                        event.preventDefault();
+                                        onEdit();
+                                    }}
+                                >
+                                    Edit
+                                </StaffButton>
+                            )
                         ) : (
                             <StaffButton
                                 key="save"
                                 type="submit"
                                 disabled={processing}
                             >
-                                {mode === 'add' ? 'Add' : 'Save'}
+                                {confirm ?? (mode === 'add' ? 'Add' : 'Save')}
                             </StaffButton>
                         )}
                     </div>
                 </form>
-            </SheetContent>
-        </Sheet>
+                {check.dialog}
+            </DialogContent>
+        </Dialog>
     );
 }
 

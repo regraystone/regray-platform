@@ -258,6 +258,8 @@ class ConversationService
     public function join(?Conversation $conversation, User $user, string $team): void
     {
         if ($conversation !== null && $this->addMember($conversation, $user->id)) {
+            // The Administrator can do every team's work, and is in none of them.
+            $team = $user->isAdministrator() ? 'Administrator' : $team;
             $this->post($conversation, "{$user->name} ({$team}) joined the chat.");
         }
     }

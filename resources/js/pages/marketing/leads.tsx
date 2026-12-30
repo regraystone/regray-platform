@@ -7,6 +7,7 @@ import {
     UserRound,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { LeaveDialog } from '@/components/staff/confirm-dialog';
 import {
     actionCard,
     AssignVisitCard,
@@ -27,7 +28,6 @@ import {
     thClass,
 } from '@/components/staff/ui';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -64,6 +64,8 @@ type Props = {
     salesPeople: StaffOption[];
     draftsmen: StaffOption[];
     visitsToAssign: VisitToAssign[];
+    /** Whom a lead can move to. Null for Marketing, who sees only their own leads. */
+    owners: { id: number; name: string }[] | null;
 };
 
 const sourceIcons: Record<string, typeof Calendar> = {
@@ -86,6 +88,11 @@ const columns: [string, string][] = [
     ['Status', 'w-[14%]'],
     ['Actions', 'w-[14%]'],
 ];
+
+const allColumns = columns.map(([name, width]): [string, string] => [
+    name === 'Claimed on' ? 'Lead owner' : name,
+    width,
+]);
 
 const emptyText: Record<Tab, string> = {
     mine: 'You have no open leads. Claim a new one, or record an inquiry.',
@@ -137,7 +144,7 @@ function QualifyDialog({
     const [open, setOpen] = useState(true);
 
     return (
-        <Dialog
+        <LeaveDialog
             open={open}
             onOpenChange={(next) => {
                 setOpen(next);
@@ -146,7 +153,11 @@ function QualifyDialog({
                     router.get(
                         withQuery(url, { inquiry: null }),
                         {},
-                        { preserveScroll: true, replace: true },
+                        {
+                            preserveState: true,
+                            preserveScroll: true,
+                            replace: true,
+                        },
                     );
                 }
             }}
@@ -167,7 +178,7 @@ function QualifyDialog({
                     draftsmen={draftsmen}
                 />
             </DialogContent>
-        </Dialog>
+        </LeaveDialog>
     );
 }
 
@@ -181,6 +192,7 @@ export default function Leads({
     salesPeople,
     draftsmen,
     visitsToAssign,
+    owners,
 }: Props) {
     const tab = filters.status;
     const waiting = visitsToAssign.length + unclaimed.length;
@@ -225,7 +237,9 @@ export default function Leads({
                     </Link>
                 }
             >
-                Claim new leads, and give each showroom visit a sales person.
+                {owners
+                    ? 'Claim new leads, and move a lead to another owner.'
+                    : 'Claim new leads, and give each showroom visit a sales person.'}
             </PageHead>
 
             {waiting > 0 && (
@@ -272,10 +286,10 @@ export default function Leads({
                     id="claimed"
                     className="text-lg font-semibold tracking-[-0.02em] lg:mb-6 lg:text-xl"
                 >
-                    Claimed by you
+                    {owners ? 'Every lead' : 'Claimed by you'}
                 </h2>
                 <InquiryFilters
-                    label="Search your leads"
+                    label={owners ? 'Search leads' : 'Search your leads'}
                     search={search}
                     onSearch={(q) => {
                         setSearch(q);
@@ -298,26 +312,30 @@ export default function Leads({
                         <EmptyRow>
                             {filters.q
                                 ? 'No lead matches. Try another search or status.'
-                                : emptyText[tab]}
+                                : owners && tab === 'mine'
+                                  ? 'No open leads.'
+                                  : emptyText[tab]}
                         </EmptyRow>
                     ) : (
                         <>
                             <table className="hidden w-full table-fixed border-collapse lg:table">
                                 <thead>
                                     <tr className="border-b border-neutral-200">
-                                        {columns.map(([name, width]) => (
-                                            <th
-                                                key={name}
-                                                scope="col"
-                                                className={cn(
-                                                    thClass,
-                                                    'first:pl-5 last:pr-5 last:text-right',
-                                                    width,
-                                                )}
-                                            >
-                                                {name}
-                                            </th>
-                                        ))}
+                                        {(owners ? allColumns : columns).map(
+                                            ([name, width]) => (
+                                                <th
+                                                    key={name}
+                                                    scope="col"
+                                                    className={cn(
+                                                        thClass,
+                                                        'first:pl-5 last:pr-5 last:text-right',
+                                                        width,
+                                                    )}
+                                                >
+                                                    {name}
+                                                </th>
+                                            ),
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-neutral-200">
@@ -349,7 +367,19 @@ export default function Leads({
                                                 )}
                                             </td>
                                             <td className="p-3">
-                                                {lead.claimed}
+                                                {owners ? (
+                                                    <>
+                                                        <p className="truncate font-semibold">
+                                                            {lead.view.owner}
+                                                        </p>
+                                                        <p className="truncate text-[13px] text-quiet">
+                                                            Claimed{' '}
+                                                            {lead.claimed}
+                                                        </p>
+                                                    </>
+                                                ) : (
+                                                    lead.claimed
+                                                )}
                                             </td>
                                             <td className="p-3">
                                                 <Badge
@@ -361,7 +391,10 @@ export default function Leads({
                                             </td>
                                             <td className="py-3 pr-5 pl-3">
                                                 <div className="flex justify-end">
-                                                    <LeadActions lead={lead} />
+                                                    <LeadActions
+                                                        lead={lead}
+                                                        owners={owners}
+                                                    />
                                                 </div>
                                             </td>
                                         </tr>
@@ -374,7 +407,10 @@ export default function Leads({
                                         key={lead.id}
                                         className="flex items-start"
                                     >
-                                        <LeadActions lead={lead}>
+                                        <LeadActions
+                                            lead={lead}
+                                            owners={owners}
+                                        >
                                             <span className="block font-semibold">
                                                 {lead.name}
                                             </span>
@@ -384,7 +420,10 @@ export default function Leads({
                                                     : 'No inquiry yet'}
                                             </span>
                                             <span className="block text-[13px] text-quiet">
-                                                Claimed on {lead.claimed}
+                                                {owners &&
+                                                    `Lead of ${lead.view.owner}, `}
+                                                {owners ? 'claimed' : 'Claimed'}{' '}
+                                                on {lead.claimed}
                                             </span>
                                             <span className="mt-2 block">
                                                 <Badge

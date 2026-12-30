@@ -10,6 +10,7 @@ use App\Models\Quotation;
 use App\Models\Schedule;
 use App\Models\SiteVisit;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -98,6 +99,27 @@ class RecordsWork
             ->orderBy('sent_at')
             ->get()
             ->all());
+    }
+
+    /**
+     * Every answer to record, the longest waiting first.
+     *
+     * @return Collection<int, Quotation|SiteVisit|Schedule>
+     */
+    public function answers(): Collection
+    {
+        return Collection::make($this->quotations()->all())->concat($this->visits()->all())->concat($this->schedules()->all())
+            ->sortBy(fn (Quotation|SiteVisit|Schedule $item): int => self::since($item)?->getTimestamp() ?? 0)->values();
+    }
+
+    /** When the client could first answer. */
+    public static function since(Quotation|SiteVisit|Schedule $item): ?CarbonInterface
+    {
+        return match (true) {
+            $item instanceof Quotation => $item->approval?->decided_at,
+            $item instanceof Schedule => $item->sent_at,
+            default => $item->created_at,
+        };
     }
 
     /** @return array{checks: int, answers: int, inbox: int} */

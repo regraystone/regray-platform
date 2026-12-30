@@ -52,7 +52,7 @@ class MarketingWork
      */
     public function visitsToAssign(User $user): Builder
     {
-        return $this->visitsToAct($user)->whereHas('lead', fn (Builder $lead) => $lead->where('owner_id', $user->id));
+        return $this->visitsToAct($user)->whereHas('lead', fn (Builder $lead) => $lead->handledBy($user));
     }
 
     /** @return array{leads: int, visits: int, inbox: int} */

@@ -3,7 +3,6 @@
 namespace App\Catalog\Lists;
 
 use App\Catalog\CatalogListDefinition;
-use App\Models\Furniture;
 use App\Models\FurnitureType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,8 +14,6 @@ use Illuminate\Database\Eloquent\Model;
  */
 class FurnitureTypeList extends CatalogListDefinition
 {
-    public bool $hasSwitch = true;
-
     public bool $hasOrder = true;
 
     public ?string $slugColumn = 'slug';
@@ -33,7 +30,7 @@ class FurnitureTypeList extends CatalogListDefinition
 
     public function subtitle(): string
     {
-        return 'The kinds of furniture a piece is filed under.';
+        return 'The types of furniture a piece is filed under.';
     }
 
     public function model(): string
@@ -56,10 +53,8 @@ class FurnitureTypeList extends CatalogListDefinition
     public function fields(): array
     {
         return [
-            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'group' => 'Identity', 'required' => true, 'max' => 100],
-            ['name' => 'slug', 'label' => 'Slug', 'type' => 'slug', 'group' => 'Identity'],
+            ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'width' => 'half', 'required' => true, 'max' => 100],
             self::orderField(),
-            self::activeField('On the website', 'When it is off, a new piece cannot be filed under it.'),
         ];
     }
 
@@ -76,8 +71,9 @@ class FurnitureTypeList extends CatalogListDefinition
     public function row(Model $item): array
     {
         return [
-            'cells' => [self::count((int) $item->getAttribute('pieces_count'), 'piece'), (string) $item->sort_order],
-            'values' => ['name' => $item->name, 'slug' => $item->slug, 'sort_order' => (string) $item->sort_order, 'is_active' => $item->is_active],
+            'cells' => [(string) $item->getAttribute('pieces_count'), (string) $item->sort_order],
+            'facts' => [['Pieces', (string) $item->getAttribute('pieces_count')], ['Order', (string) $item->sort_order]],
+            'values' => ['name' => $item->name, 'sort_order' => (string) $item->sort_order],
         ];
     }
 
@@ -89,9 +85,7 @@ class FurnitureTypeList extends CatalogListDefinition
 
     public function usage(Model $item): ?string
     {
-        $pieces = Furniture::query()->where('furniture_type_id', $item->id)->whereHas('product', fn (Builder $product) => $product->whereNull('archived_at'))->count();
-
-        return $pieces === 0 ? null : self::count($pieces, 'piece').' '.($pieces === 1 ? 'is' : 'are').' filed under it';
+        return self::uses((int) $item->getAttribute('pieces_count'), 'piece');
     }
 
     public function snapshot(Model $item): array

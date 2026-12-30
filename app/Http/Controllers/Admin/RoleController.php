@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
-use App\Http\Presenters\AccountPresenter;
+use App\Models\User;
 use App\Services\RolePermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,28 +17,28 @@ use Spatie\Permission\Models\Role as RoleModel;
 /** Permissions belong to a role, never to one person. */
 class RoleController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(): Response
     {
-        $role = Role::tryFrom($request->string('role')->toString()) ?? Role::Sales;
-        $given = RoleModel::query()->where(['name' => $role->value, 'guard_name' => 'web'])->with('permissions')->firstOrFail()->permissions->pluck('name')->all();
-        $headcounts = AccountPresenter::headcounts();
+        $given = RoleModel::query()->where('guard_name', 'web')->with('permissions')->get()->keyBy('name');
+        $people = User::query()->active()->whereHas('roles')->with('roles')->orderBy('name')->get()
+            ->groupBy(fn (User $user): string => (string) $user->getRoleNames()->first());
 
         return Inertia::render('admin/roles', [
-            'role' => $role->value,
-            'roles' => array_map(fn (Role $one): array => [
-                'value' => $one->value,
-                'label' => $one->label(),
-                'people' => $headcounts[$one->value] ?? 0,
+            'roles' => array_map(fn (Role $role): array => [
+                'value' => $role->value,
+                'label' => $role->label(),
+                'people' => $people->get($role->value)?->pluck('name')->all() ?? [],
+                'editable' => $role !== Role::Administrator,
+                'permissions' => $role === Role::Administrator
+                    ? array_column(Permission::cases(), 'value')
+                    : $given->get($role->value)?->permissions->pluck('name')->all() ?? [],
             ], Role::cases()),
-            'editable' => $role !== Role::Administrator,
-            'total' => count(Permission::cases()),
             'groups' => array_map(fn (string $group): array => [
                 'name' => $group,
                 'permissions' => array_values(array_map(fn (Permission $permission): array => [
                     'value' => $permission->value,
                     'label' => $permission->label(),
-                    'on' => $role === Role::Administrator || in_array($permission->value, $given, true),
-                    'fixed' => $role === Role::Administrator ? 'The Administrator has every permission' : $permission->fixedBecause(),
+                    'fixed' => $permission->fixedBecause(),
                 ], array_filter(Permission::cases(), fn (Permission $permission): bool => $permission->group() === $group))),
             ], Permission::GROUPS),
         ]);

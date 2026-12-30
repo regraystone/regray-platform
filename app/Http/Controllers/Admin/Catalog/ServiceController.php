@@ -4,13 +4,18 @@ namespace App\Http\Controllers\Admin\Catalog;
 
 use App\Catalog\Lists\QuestionList;
 use App\Enums\Fulfillment;
+use App\Enums\QuotationUnit;
 use App\Http\Requests\Admin\Catalog\CatalogActionRequest;
 use App\Http\Requests\Admin\Catalog\ServiceRequest;
 use App\Models\DetailField;
+use App\Models\InquiryProject;
 use App\Models\Service;
 use App\Models\ServiceType;
 use App\Models\StoneType;
+use App\Queries\ArchivedBy;
 use App\Services\Catalog\ServiceCatalog;
+use App\Services\PriceList;
+use App\Support\LocalTime;
 use App\Support\Paging;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -25,20 +30,24 @@ class ServiceController extends CatalogController
     {
         $search = trim($request->string('q')->toString());
         $type = $request->integer('type') ?: null;
-        $status = in_array($request->query('status'), ['visible', 'hidden'], true) ? (string) $request->query('status') : null;
+        $status = in_array($request->query('status'), ['visible', 'hidden', 'archived'], true) ? (string) $request->query('status') : null;
         $like = '%'.addcslashes($search, '%_\\').'%';
 
-        $rows = Paging::of(Service::query()->whereNull('archived_at')
+        $rows = Paging::of(Service::query()->whereNull('archived_at', not: $status === 'archived')
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any->where('name', 'ilike', $like)->orWhere('description', 'ilike', $like)))
             ->when($type !== null, fn (Builder $query) => $query->where('service_type_id', $type))
-            ->when($status !== null, fn (Builder $query) => $query->where('is_active', $status === 'visible'))
-            ->with(['serviceType', 'image', 'features', 'stoneTypes', 'questions'])
+            ->when(in_array($status, ['visible', 'hidden'], true), fn (Builder $query) => $query->where('is_active', $status === 'visible'))
+            ->select('services.*')->selectSub(InquiryProject::query()->selectRaw('count(*)')->where(fn (Builder $any) => $any->whereColumn('service_id', 'services.id')->orWhereColumn('application_id', 'services.id')), 'inquiries_count')
+            ->with(['serviceType', 'image', 'features', 'stoneTypes', 'questions', 'prices'])
+            ->orderBy(ServiceType::query()->select('sort_order')->whereColumn('service_types.id', 'services.service_type_id'))
             ->orderBy('sort_order')->orderBy('name'));
+        $archivedBy = ArchivedBy::names(Service::class, $rows->getCollection()->toBase());
 
         return Inertia::render('admin/catalog/services', [
             'filters' => ['q' => $search, 'type' => $type === null ? null : (string) $type, 'status' => $status],
             'paging' => Paging::present($rows),
-            'services' => $rows->getCollection()->map(fn (Service $service): array => self::row($service))->values(),
+            'services' => $rows->getCollection()->map(fn (Service $service): array => self::row($service, $archivedBy->get($service->id)))->values(),
+            'units' => PriceList::units(),
             'choices' => [
                 'fulfillments' => self::fulfillments(),
                 'service_types' => ServiceType::query()->whereNull('archived_at')->orderBy('sort_order')->orderBy('name')->get()
@@ -89,31 +98,33 @@ class ServiceController extends CatalogController
     }
 
     /** @return array<string, mixed> A service's row, and what its drawer starts with. */
-    private static function row(Service $service): array
+    private static function row(Service $service, ?string $archivedBy): array
     {
         $isOffered = $service->is_active && $service->serviceType->is_active && (! $service->requires_stones || $service->stoneTypes->isNotEmpty());
+        $price = PriceList::current($service->prices);
 
         return [
             'id' => $service->id,
             'name' => $service->name,
             'type' => $service->serviceType->name,
             'image' => $service->image?->url(),
-            'details' => collect([
-                $service->is_application ? 'Application' : null,
-                $service->requires_stones ? $service->stoneTypes->count().' stone '.($service->stoneTypes->count() === 1 ? 'type' : 'types') : 'No stones',
-                $service->isInstalled() ? 'Installed' : 'Delivery or pickup',
-                $service->questions->count().' '.($service->questions->count() === 1 ? 'question' : 'questions'),
-            ])->filter()->implode(' · '),
+            'asks' => $service->questions->count().' '.($service->questions->count() === 1 ? 'question' : 'questions'),
+            'busy' => ServiceCatalog::usage((int) $service->getAttribute('inquiries_count')),
+            'price' => PriceList::short($price),
             'active' => $service->is_active,
+            'archived' => $service->archived_at === null ? null : LocalTime::from($service->archived_at)->format('M j, Y'),
+            'archived_by' => $archivedBy,
             // Visible, but not on the form while its type is hidden or it has no stone type.
             'offered' => $isOffered,
             'values' => [
                 'name' => $service->name,
                 'service_type_id' => (string) $service->service_type_id,
                 'description' => $service->description,
+                'price' => (string) $price?->price,
+                'unit' => ($price->unit ?? QuotationUnit::SquareMetre)->value,
                 'features' => $service->features->pluck('text')->all(),
                 'requires_stones' => $service->requires_stones,
-                'stone_types' => $service->stoneTypes->map(fn (StoneType $type): string => (string) $type->id)->all(),
+                'stone_types' => $service->stoneTypes->whereNull('archived_at')->values()->map(fn (StoneType $type): string => (string) $type->id)->all(),
                 'fulfillment' => $service->fulfillment->value,
                 'delivery_note' => (string) $service->delivery_note,
                 'schedule_note' => (string) $service->schedule_note,
@@ -126,7 +137,6 @@ class ServiceController extends CatalogController
                     'id' => (string) $question->id,
                     'required' => (bool) $question->getRelationValue('pivot')->is_required,
                 ])->all(),
-                'is_active' => $service->is_active,
                 'sort_order' => (string) $service->sort_order,
             ],
         ];

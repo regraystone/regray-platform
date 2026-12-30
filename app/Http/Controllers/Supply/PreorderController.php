@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Supply;
 use App\Http\Controllers\Controller;
 use App\Models\Preorder;
 use App\Services\MaterialReleaseService;
+use App\Support\SlabSizes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -37,6 +38,12 @@ class PreorderController extends Controller
             'thickness' => ['nullable', 'numeric', 'gt:0', 'max:999'],
             'count' => ['nullable', 'integer', 'min:1'],
         ], ['count.*' => 'Enter how many arrived.']);
+
+        // Stone counted by its unit has no size. The service asks for one that is missing.
+        if (isset($data['width'], $data['length'], $data['thickness'])) {
+            $item = $preorder->inquiryItem;
+            SlabSizes::check($data, [...($item->sizeInMetres() ?? ['width' => 0, 'length' => 0]), 'thickness' => $item->thicknessMm()]);
+        }
 
         $release->arrived($preorder, $request->user(), $data, isset($data['count']) ? (int) $data['count'] : null);
         $name = $preorder->inquiryItem->product->name;

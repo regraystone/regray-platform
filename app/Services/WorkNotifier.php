@@ -542,7 +542,10 @@ class WorkNotifier
             return;
         }
 
-        $this->tell([$inquiry->assigned(Role::Sales), ...$this->supply()], $inquiry, 'refund.approved', "{$by->name} approved the refund for {$inquiry->client->full_name}", "{$inquiry->reference}, {$inquiry->title()}. {$amount}.", $by);
+        $title = "{$by->name} approved the refund for {$inquiry->client->full_name}";
+        $this->tell([$inquiry->assigned(Role::Sales)], $inquiry, 'refund.approved', $title, "{$inquiry->reference}, {$inquiry->title()}. {$amount}.", $by);
+        // Supply never sees money.
+        $this->tell($this->supply(), $inquiry, 'refund.approved', $title, "{$inquiry->reference}, {$inquiry->title()}.", $by);
         $this->refundReady($refund);
     }
 

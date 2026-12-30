@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\LeadNote;
 use App\Models\Message;
 use App\Models\ShowroomBooking;
+use App\Models\User;
 use App\Support\LocalTime;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Str;
@@ -73,12 +74,12 @@ class LeadPresenter
 
     /**
      * What the view window of a lead shows. Needs client.contacts, client.user,
-     * client.teamChat, client.inquiries.projects, owner, notes.user, and the
+     * client.teamChat, client.inquiries with projects and conversation, owner, notes.user, and the
      * bookings with their lead, sales and responses.
      *
      * @return array<string, mixed>
      */
-    public static function view(Lead $lead): array
+    public static function view(Lead $lead, User $viewer): array
     {
         $client = $lead->client;
 
@@ -87,8 +88,9 @@ class LeadPresenter
             'client_id' => $client->id,
             'company' => $client->company,
             'has_account' => $client->user_id !== null,
-            'chat_id' => $client->teamChat?->id,
+            'chat_id' => self::chat($lead, $viewer),
             'owner' => $lead->owner?->name,
+            'owner_id' => $lead->owner_id,
             'claimed_at' => $lead->claimed_at === null ? null : LocalTime::from($lead->claimed_at)->format('M j, Y').' at '.LocalTime::clock($lead->claimed_at),
             'lost_reason' => $lead->status() === LeadStatus::Lost ? $lead->latestInquiry?->decision?->reason : null,
             'inquiries' => array_values($client->inquiries->sortByDesc('id')->map(fn (Inquiry $inquiry): array => [
@@ -111,6 +113,17 @@ class LeadPresenter
                 'team' => false,
             ])->all()),
         ];
+    }
+
+    /**
+     * The chat with the client that the viewer may open. Only the lead owner
+     * reads the client's own chat, and others the group chat of the newest inquiry.
+     */
+    public static function chat(Lead $lead, User $viewer): ?int
+    {
+        return $lead->isOwnedBy($viewer)
+            ? $lead->client->teamChat?->id
+            : $lead->client->inquiries->sortByDesc('id')->first(fn (Inquiry $inquiry): bool => $inquiry->conversation !== null)?->conversation?->id;
     }
 
     /**

@@ -101,6 +101,7 @@ export type Money = {
 export type DueRow = {
     reference: string;
     client: string;
+    total: string;
     paid: string;
     balance: string;
     status: StatusBadge | null;

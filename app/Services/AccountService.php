@@ -113,7 +113,8 @@ class AccountService
                 return false;
             }
 
-            // Its phone numbers and emails go with it.
+            // Its phone numbers, emails and opening points go with it. Points of an inquiry are kept, and so is their client.
+            $client?->loyaltyEntries()->delete();
             $client?->delete();
             $user->socialAccounts()->delete();
             $user->notifications()->delete();

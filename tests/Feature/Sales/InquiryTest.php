@@ -15,6 +15,7 @@ use App\Models\StoneType;
 use App\Models\Thickness;
 use App\Services\InquiryService;
 use App\Services\QuotationService;
+use App\Support\LocalTime;
 use Database\Seeders\QuestionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -194,6 +195,8 @@ test('a stone row answers what its service asks, from what the stone comes in', 
 });
 
 test('the site questions follow the projects’ services', function () {
+    // Dec 30 in the Philippines, still Dec 29 in UTC: the 5 days count from the Philippine date.
+    $this->travelTo(LocalTime::parse('2026-12-30', '07:00'));
     withAddress($this->inquiry);
     $installed = ['service_id' => Service::query()->where('slug', 'slab-supply-and-installation')->value('id'), 'application_id' => Service::query()->where('slug', 'wall-cladding')->value('id')];
     $send = fn (array $project, array $changes) => $this->actingAs($this->paolo)->post(route('staff.inquiries.update', $this->inquiry), ($this->form)($project, $changes));
@@ -201,7 +204,7 @@ test('the site questions follow the projects’ services', function () {
     $send(['brand_no_preference' => '0'], [])->assertSessionHasErrors(['projects.0.brand_ids' => 'Pick at least one brand, or No preference.']);
     $send([], ['delivery_method' => ''])->assertSessionHasErrors(['delivery_method' => 'Pick delivery or pickup.']);
     $send(['service_id' => Service::query()->where('slug', 'dining-tables')->value('id')], ['target_date' => now()->addDay()->format('Y-m-d')])
-        ->assertSessionHasErrors(['target_date' => 'Pick '.now()->addDays(5)->format('Y-m-d').' or later, to give each service its lead time.']);
+        ->assertSessionHasErrors(['target_date' => 'Pick 2027-01-04 or later, to give each service its lead time.']);
     $send($installed, ['delivery_method' => '', 'address' => null])->assertSessionHasErrors(['address.barangay_code', 'address.street'])->assertSessionDoesntHaveErrors('delivery_method');
 
     $send($installed, ['delivery_method' => 'pickup', 'address' => ['barangay_code' => '137403001', 'street' => 'Sampaguita Street']])->assertSessionHasNoErrors();

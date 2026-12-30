@@ -160,7 +160,7 @@ class ProjectController extends Controller
             'waiting' => $lists['waiting']->map(fn (Inquiry $row): array => ProjectPresenter::card($row)),
             'with_client' => $lists['with_client']->map(fn (Inquiry $row): array => ProjectPresenter::card($row)),
             'order' => $inquiry === null ? null : ProjectPresenter::order($inquiry),
-            'inquiry_url' => $inquiry === null ? null : route('project.inquiries.show', $inquiry, absolute: false),
+            'inquiry_url' => $inquiry === null ? null : route(request()->user()?->isAdministrator() ? 'owner.inquiries.show' : 'project.inquiries.show', $inquiry, absolute: false),
         ]);
     }
 }

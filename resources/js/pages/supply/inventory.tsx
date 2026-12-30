@@ -17,7 +17,6 @@ import {
     AddMaterial,
     AddStone,
     EditDetails,
-    EditStone,
     FurnitureForm,
 } from '@/components/staff/inventory-forms';
 import {
@@ -45,6 +44,7 @@ import {
     thClass,
 } from '@/components/staff/ui';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useWindows } from '@/hooks/use-windows';
 import { cn } from '@/lib/utils';
 import { inventory as inventoryPage } from '@/routes/supply';
 import type { Option, Paging as PagingData } from '@/types/marketing';
@@ -93,15 +93,6 @@ const link = (filters: Filters) =>
         ),
     });
 
-/** What had the focus. For an item of a row's menu, the dots that opened it. */
-const focused = () => {
-    const menu = document.activeElement?.closest('[role=menu]');
-
-    return menu
-        ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '')
-        : (document.activeElement as HTMLElement | null);
-};
-
 /** The inventory: stones, returned furniture and materials in one list. */
 export default function Inventory({
     filters,
@@ -113,26 +104,11 @@ export default function Inventory({
     choices,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
-    const [opened, setOpened] = useState<Opened | null>(null);
-    const opener = useRef<HTMLElement | null>(null);
+    const { opened, open, close } = useWindows<Opened>();
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
-    const open = (next: Opened) => {
-        if (opened === null) {
-            opener.current = focused();
-        }
-
-        setOpened(next);
-    };
-    const close = (stays: boolean) => {
-        if (!stays) {
-            setOpened(null);
-            // One window can open another, so the last one does not know what opened the first.
-            setTimeout(() => opener.current?.focus());
-        }
-    };
     const go = (next: Partial<Filters>) => {
         clearTimeout(timer.current);
         router.get(
@@ -248,10 +224,6 @@ export default function Inventory({
 
         if (row.kind === 'stone') {
             return [
-                row.edit !== null && [
-                    'Edit stone',
-                    () => open({ window: 'edit', row }),
-                ],
                 choices.stones.some(
                     (stone) => stone.value === String(row.product_id),
                 ) && ['Add more', () => open({ window: 'stone', from: row })],
@@ -381,7 +353,7 @@ export default function Inventory({
                                         scope="col"
                                         className={cn(thClass, 'w-[11%]')}
                                     >
-                                        Kind
+                                        Type
                                     </th>
                                     <th scope="col" className={thClass}>
                                         Details
@@ -560,10 +532,6 @@ export default function Inventory({
                     row={opened.row}
                     piece={opened.piece}
                     actions={[
-                        opened.row.edit !== null && [
-                            'Edit stone',
-                            () => open({ window: 'edit', row: opened.row }),
-                        ],
                         opened.piece.can_edit && [
                             'Edit details',
                             () => open({ ...opened, window: 'details' }),
@@ -576,16 +544,6 @@ export default function Inventory({
                     onOpenChange={close}
                 />
             )}
-            {opened?.window === 'edit' &&
-                opened.row.kind === 'stone' &&
-                opened.row.edit && (
-                    <EditStone
-                        product={opened.row.product_id}
-                        stone={opened.row.edit}
-                        choices={choices}
-                        onOpenChange={close}
-                    />
-                )}
             {opened?.window === 'edit' &&
                 opened.row.kind === 'furniture' &&
                 opened.row.edit && (
@@ -601,6 +559,7 @@ export default function Inventory({
                     piece={opened.piece}
                     name={opened.row.name}
                     finishes={opened.row.finishes}
+                    choices={choices}
                     onOpenChange={close}
                 />
             )}

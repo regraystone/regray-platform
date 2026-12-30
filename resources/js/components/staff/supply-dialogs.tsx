@@ -9,6 +9,7 @@ import {
     Next,
     ReasonField,
     Segments,
+    SlabFields,
     Subject,
 } from '@/components/staff/supply-window';
 import { Field, FieldError } from '@/components/staff/ui';
@@ -30,6 +31,7 @@ import type {
     ReleaseOrder,
     ReleaseSupply,
     ReturnOrder,
+    SlabChoices,
 } from '@/types/supply';
 
 /**
@@ -41,12 +43,14 @@ export function ArrivalDialog({
     project,
     line,
     preorder,
+    slabs,
     onOpenChange,
 }: {
     reference: string;
     project: string;
     line: ReleaseLine;
     preorder: PreorderBrief;
+    slabs: SlabChoices;
     onOpenChange: (open: boolean) => void;
 }) {
     const form = useForm({
@@ -95,37 +99,21 @@ export function ArrivalDialog({
             )}
             {line.kind === 'slab' && (
                 <div>
-                    <div className="grid grid-cols-3 gap-3">
-                        <AmountField
-                            id="arrived-width"
-                            label="Width"
-                            unit="m"
-                            value={form.data.width}
-                            onChange={(value) => form.setData('width', value)}
-                            error={form.errors.width}
-                        />
-                        <AmountField
-                            id="arrived-length"
-                            label="Length"
-                            unit="m"
-                            value={form.data.length}
-                            onChange={(value) => form.setData('length', value)}
-                            error={form.errors.length}
-                        />
-                        <AmountField
-                            id="arrived-thickness"
-                            label="Thickness"
-                            unit="mm"
-                            value={form.data.thickness}
-                            onChange={(value) =>
-                                form.setData('thickness', value)
-                            }
-                            error={form.errors.thickness}
-                        />
-                    </div>
+                    <SlabFields
+                        data={form.data}
+                        now={preorder}
+                        choices={slabs}
+                        errors={form.errors}
+                        onChange={(changes) =>
+                            form.setData((current) => ({
+                                ...current,
+                                ...changes,
+                            }))
+                        }
+                    />
                     <p className="mt-2 text-[13px] text-quiet">
-                        This is the size the client asked for. Change it if the
-                        slabs are different.
+                        It starts with the size the client asked for. Change it
+                        if the slabs are different.
                     </p>
                 </div>
             )}

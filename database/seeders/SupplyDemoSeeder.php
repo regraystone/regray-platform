@@ -81,7 +81,7 @@ class SupplyDemoSeeder extends InstallationDemoSeeder
             $this->held();
             $this->sourcing();
             $this->listed();
-            $this->on(1, '10:15', fn () => $this->unchecked());
+            $this->on(1, '10:15', fn () => $this->newItems());
         }
     }
 
@@ -109,8 +109,8 @@ class SupplyDemoSeeder extends InstallationDemoSeeder
         }
     }
 
-    /** A stone the catalog did not have, and furniture that came back. They wait for a check. */
-    private function unchecked(): void
+    /** A stone the catalog did not have, and furniture that came back. */
+    private function newItems(): void
     {
         $catalog = app(StockCatalog::class);
         $catalog->addStone($this->mario, [

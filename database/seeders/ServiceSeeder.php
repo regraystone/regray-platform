@@ -86,7 +86,7 @@ class ServiceSeeder extends Seeder
             $type = ServiceType::query()->updateOrCreate(['slug' => $typeSlug], [
                 'name' => $typeName,
                 'image_file_id' => CatalogSeeder::file(self::IMAGES[$typeSlug])->id,
-                'sort_order' => $typeOrder,
+                'sort_order' => $typeOrder + 1,
             ]);
 
             foreach ($services as $order => [$slug, $name, $description, $settings, $features]) {
@@ -103,7 +103,7 @@ class ServiceSeeder extends Seeder
                     'lead_days' => null,
                     'offers_backlit' => true,
                     'asks_property_type' => true,
-                    'sort_order' => $order,
+                    'sort_order' => $order + 1,
                     ...$settings,
                 ]);
 

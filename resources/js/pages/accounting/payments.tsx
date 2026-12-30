@@ -1,13 +1,23 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { ViewWindow } from '@/components/admin/view-window';
 import { ViewInquiry } from '@/components/staff/inquiry-menu';
 import { InquiryFilters, Options } from '@/components/staff/inquiry-table';
 import { Paging } from '@/components/staff/paging';
 import { PaymentMenu } from '@/components/staff/payment-menu';
-import { Badge, EmptyRow, PageHead, thClass } from '@/components/staff/ui';
+import { ViewButton } from '@/components/staff/row-actions';
+import {
+    Badge,
+    EmptyRow,
+    PageHead,
+    staffButton,
+    thClass,
+} from '@/components/staff/ui';
+import { useIsAdministrator } from '@/hooks/use-mine';
 import { cn } from '@/lib/utils';
 import { payments as paymentsPage } from '@/routes/accounting';
 import { show } from '@/routes/accounting/inquiries';
+import { show as ownerShow } from '@/routes/owner/inquiries';
 import type { Option, Paging as PagingData } from '@/types/marketing';
 import type { DueRow } from '@/types/payments';
 
@@ -159,7 +169,12 @@ function PaymentRow({
     today: string;
 }) {
     const { due } = row;
-    const page = show(row.reference, { query: { tab: 'payments' } });
+    const isAdministrator = useIsAdministrator();
+    // The Administrator has one inquiry page, under Clients.
+    const page = (isAdministrator ? ownerShow : show)(row.reference, {
+        query: { tab: 'payments' },
+    });
+    const [isOpen, setIsOpen] = useState(false);
     const cell = 'p-3 align-middle';
 
     return (
@@ -192,7 +207,14 @@ function PaymentRow({
             </td>
             <td className={cell}>
                 <div className="flex justify-end">
-                    <ViewInquiry reference={row.reference} href={page} />
+                    {isAdministrator ? (
+                        <ViewButton
+                            name={row.reference}
+                            onClick={() => setIsOpen(true)}
+                        />
+                    ) : (
+                        <ViewInquiry reference={row.reference} href={page} />
+                    )}
                     <PaymentMenu
                         reference={row.reference}
                         client={row.client}
@@ -202,7 +224,45 @@ function PaymentRow({
                         today={today}
                     />
                 </div>
+                {isOpen && (
+                    <ViewWindow
+                        title={row.reference}
+                        description={row.client}
+                        onClose={() => setIsOpen(false)}
+                        action={
+                            <Link
+                                href={page}
+                                className={staffButton({ variant: 'outline' })}
+                            >
+                                Open inquiry
+                            </Link>
+                        }
+                        rows={[
+                            [
+                                'Status',
+                                row.status ? (
+                                    <Badge key="status" {...row.status} />
+                                ) : (
+                                    'Not billed yet'
+                                ),
+                            ],
+                            [
+                                'Step to bill',
+                                due
+                                    ? `${due.step.position} of ${due.step.count}, ${due.step.name}`
+                                    : 'Nothing left to bill',
+                            ],
+                            ['Paid', row.paid],
+                            ['Balance', row.balance],
+                            ['Total', row.total],
+                        ]}
+                    />
+                )}
             </td>
         </tr>
     );
 }
+
+Payments.layout = {
+    breadcrumbs: [{ title: 'Payments', href: paymentsPage() }],
+};

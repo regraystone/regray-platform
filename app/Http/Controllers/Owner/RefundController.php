@@ -58,6 +58,6 @@ class RefundController extends Controller
             default => "{$refund->quotation->inquiry->reference} is cancelled, with nothing to pay back.",
         }]);
 
-        return to_route('owner.approvals');
+        return to_route($request->user()->isAdministrator() ? 'admin.approvals' : 'owner.approvals');
     }
 }

@@ -1,13 +1,16 @@
 <?php
 
 use App\Jobs\HandlePaymongoEvent;
+use App\Models\FailedSignIn;
 use App\Services\AccountService;
+use App\Services\DatabaseBackup;
 use App\Services\OnlinePayments;
 use App\Services\PaymentReminder;
 use App\Services\PaymongoClient;
 use App\Services\RefundService;
 use App\Services\ScheduleReminder;
 use App\Services\ShowroomBookingService;
+use App\Services\SystemHealth;
 use App\Services\VisitReminder;
 use App\Services\WaitingWorkReminder;
 use App\Support\LocalTime;
@@ -65,6 +68,23 @@ Artisan::command('paymongo:webhook {url? : The address PayMongo sends to. The si
     return 0;
 })->purpose('Tell PayMongo where to send its payment messages');
 
+Artisan::command('backup:database', function (DatabaseBackup $backup) {
+    if (! $backup->run()) {
+        $this->error((string) $backup->problem());
+
+        return 1;
+    }
+
+    $this->info('Backed up.');
+
+    return 0;
+})->purpose('Copy the database to the private disk, and delete the copies older than 30 days');
+
+Artisan::command('health:check', function (SystemHealth $health) {
+    $health->check();
+    $this->table(['Part', 'State'], array_map(fn (array $part): array => [$part['name'], $part['badge']['label']], $health->parts()));
+})->purpose('Check every part of the system, and tell the Administrators of a new problem');
+
 Schedule::command('work:remind')->hourly()->withoutOverlapping();
 Schedule::command('visits:remind')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('visits:expire')->everyFiveMinutes()->withoutOverlapping();
@@ -72,3 +92,9 @@ Schedule::command('payments:remind')->dailyAt('09:00')->timezone(LocalTime::ZONE
 Schedule::command('schedules:remind')->dailyAt('08:00')->timezone(LocalTime::ZONE)->withoutOverlapping();
 Schedule::command('payments:close')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('accounts:delete')->hourly()->withoutOverlapping();
+// Failed tasks are kept for 7 days, as their page says, and failed sign-ins for 30.
+Schedule::command('queue:prune-failed', ['--hours' => 24 * 7])->daily();
+Schedule::command('model:prune', ['--model' => [FailedSignIn::class]])->daily();
+// Last, so the short ones do not wait for them. When a job is added or moved, change SystemHealth::JOBS.
+Schedule::command('health:check')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('backup:database')->dailyAt('02:00')->timezone(LocalTime::ZONE)->withoutOverlapping();

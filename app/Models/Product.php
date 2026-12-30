@@ -26,7 +26,6 @@ use Illuminate\Support\Str;
  * @property string $slug
  * @property string|null $description
  * @property bool $is_active
- * @property bool $needs_check Added by Supply Operations, and off the website until it is checked.
  * @property int $sort_order
  * @property Carbon|null $archived_at
  * @property-read Collection<int, ProductImage> $images
@@ -35,12 +34,12 @@ use Illuminate\Support\Str;
  * @property-read Stone|null $stone
  * @property-read Furniture|null $furniture
  */
-#[Fillable(['brand_id', 'type', 'name', 'slug', 'description', 'is_active', 'needs_check', 'sort_order', 'archived_at'])]
+#[Fillable(['brand_id', 'type', 'name', 'slug', 'description', 'is_active', 'sort_order', 'archived_at'])]
 class Product extends Model
 {
     protected function casts(): array
     {
-        return ['type' => ProductType::class, 'is_active' => 'boolean', 'needs_check' => 'boolean', 'archived_at' => 'datetime'];
+        return ['type' => ProductType::class, 'is_active' => 'boolean', 'archived_at' => 'datetime'];
     }
 
     /**
@@ -51,7 +50,6 @@ class Product extends Model
     public function scopeShown(Builder $query): void
     {
         $query->where('is_active', true)
-            ->where('needs_check', false)
             ->whereNull('archived_at')
             ->whereIn('type', [ProductType::Stone, ProductType::Furniture])
             ->orderBy('sort_order')

@@ -25,7 +25,9 @@ class InventoryPresenter
     private const int HISTORY = 50;
 
     /**
-     * Stock that shows as one row. Needs what InventoryList::pieces loads.
+     * Stock that shows as one row. Pieces of different sizes or finishes, as in
+     * the row of a whole product, leave that detail to the pieces. Needs what
+     * InventoryList::pieces loads.
      *
      * @param  Collection<int, StockItem>  $pieces
      * @param  Collection<int, AuditLog>  $edits
@@ -42,6 +44,9 @@ class InventoryPresenter
             ProductType::Furniture => 'furniture',
             ProductType::Supply => 'material',
         };
+        $same = fn (callable $of): ?string => $pieces->map($of)->unique()->count() === 1 ? $of($first) : null;
+        $size = $same(fn (StockItem $piece): string => (string) $piece->size());
+        $finish = $same(fn (StockItem $piece): string => (string) self::finish($piece));
         $isStonePiece = $kind === 'stone' && $first->isPiece();
         $history = Collection::make(self::edited($edits->where('subject_type', $product->getMorphClass()), null))->merge($pieces->flatMap(fn (StockItem $piece): array => self::history($piece, $edits->where('subject_type', $piece->getMorphClass())->where('subject_id', $piece->id), $pieces->count() > 1)));
 
@@ -54,7 +59,7 @@ class InventoryPresenter
             'code' => self::codes($pieces),
             'photo' => $photo === null ? $product->images->first()?->file->url() : PrivateFiles::link($photo),
             'details' => match ($kind) {
-                'stone' => implode(', ', array_filter([$first->size(), self::finish($first)])),
+                'stone' => implode(', ', array_filter([$size, $finish])),
                 'furniture' => implode(', ', array_filter([self::condition($first), $first->returnedFrom === null ? null : "from {$first->returnedFrom->reference}"])),
                 'material' => self::level($first, 'released') > 0 ? StockItem::number(self::level($first, 'released')).' out' : '',
             },
@@ -63,8 +68,8 @@ class InventoryPresenter
             'on_website' => $product->is_active,
             'facts' => match ($kind) {
                 'stone' => self::facts([
-                    'Size' => $first->size(),
-                    'Finish' => $isStonePiece && $first->finish === null ? 'Not finished yet, so it can fill an order for any finish' : $first->finish?->name,
+                    'Size' => $size,
+                    'Finish' => $isStonePiece && $first->finish === null && $finish !== null ? 'Not finished yet, so it can fill an order for any finish' : $finish,
                     'Stone type' => $product->stone?->stoneType->name,
                     'Brand' => $product->brand?->name,
                     'Origin' => $product->stone?->origin,
@@ -86,26 +91,18 @@ class InventoryPresenter
             'pieces' => $pieces->map(fn (StockItem $piece): array => self::piece($piece, $edits->where('subject_type', $piece->getMorphClass())->where('subject_id', $piece->id)))->all(),
             'history' => self::newest($history),
             'finishes' => $product->stone === null ? [] : InventoryList::finishes($product->stone->stoneType),
-            'edit' => ! $product->needs_check ? null : match ($kind) {
-                'stone' => [
-                    'name' => $product->name,
-                    'stone_type_id' => (string) $product->stone?->stone_type_id,
-                    'brand_id' => (string) $product->brand_id,
-                    'origin' => $product->stone->origin ?? '',
-                ],
-                'furniture' => [
-                    'name' => $product->name,
-                    'furniture_type_id' => (string) $product->furniture?->furniture_type_id,
-                    'inquiry_id' => (string) $first->returned_inquiry_id,
-                    'condition' => $first->condition ?? 'good',
-                    'condition_note' => $first->condition_note ?? '',
-                    'width' => StockItem::centimetres($first->width),
-                    'length' => StockItem::centimetres($first->length),
-                    'height' => StockItem::centimetres($first->height),
-                    'description' => $product->description ?? '',
-                ],
-                'material' => null,
-            },
+            // The Administrator changes a stone's own details, on the catalog page.
+            'edit' => $kind !== 'furniture' ? null : [
+                'name' => $product->name,
+                'furniture_type_id' => (string) $product->furniture?->furniture_type_id,
+                'inquiry_id' => (string) $first->returned_inquiry_id,
+                'condition' => $first->condition ?? 'good',
+                'condition_note' => $first->condition_note ?? '',
+                'width' => StockItem::centimetres($first->width),
+                'length' => StockItem::centimetres($first->length),
+                'height' => StockItem::centimetres($first->height),
+                'description' => $product->description ?? '',
+            ],
         ];
     }
 
@@ -147,7 +144,7 @@ class InventoryPresenter
             'held_for' => $reserved > 0 ? $holder?->inquiryItem?->project->inquiry->reference : null,
             'can_count' => ! $piece->isPiece() || $released <= 0 && $damaged <= 0,
             'can_damage' => $available + $reserved > 0,
-            'can_edit' => $piece->isPiece() && ($piece->product->type === ProductType::Stone || $piece->product->needs_check),
+            'can_edit' => $piece->isPiece(),
             'history' => self::newest(Collection::make(self::history($piece, $edits, false))),
         ];
     }
@@ -174,13 +171,15 @@ class InventoryPresenter
         }
 
         $unit = $first->unit === null ? '' : " {$first->unit->value}";
+        // Stone from when it was counted by its unit cannot be added up with pieces.
+        $isMixed = $pieces->unique('unit')->count() > 1;
         $badges = [];
 
         foreach (StockState::cases() as $state) {
             $count = (float) $pieces->sum(fn (StockItem $piece): float => self::level($piece, $state->value));
 
             if ($count > 0) {
-                $badges[] = ['label' => $badges === [] ? $state->label() : StockItem::number($count).$unit.' '.mb_strtolower($state->label()), 'tone' => $state->tone()];
+                $badges[] = ['label' => $badges === [] || $isMixed ? $state->label() : StockItem::number($count).$unit.' '.mb_strtolower($state->label()), 'tone' => $state->tone()];
             }
         }
 
@@ -208,9 +207,9 @@ class InventoryPresenter
     /** @param  Collection<int, StockItem>  $pieces */
     private static function onHand(Collection $pieces): string
     {
-        $unit = $pieces->first()?->unit?->value;
-
-        return StockItem::number((float) $pieces->sum(fn (StockItem $piece): float => self::level($piece, 'available') + self::level($piece, 'reserved'))).($unit === null ? '' : " {$unit}");
+        return $pieces->groupBy(fn (StockItem $piece): string => $piece->unit->value ?? '')
+            ->map(fn (Collection $some, string $unit): string => trim(StockItem::number((float) $some->sum(fn (StockItem $piece): float => self::level($piece, 'available') + self::level($piece, 'reserved')))." {$unit}"))
+            ->implode(', ');
     }
 
     private static function level(StockItem $piece, string $state): float
@@ -301,10 +300,11 @@ class InventoryPresenter
 
     /**
      * @param  Collection<int, array{at: int, entry: array{id: string, title: string, text: string|null, by: string|null, when: string}}>  $entries
-     * @return list<array{id: string, title: string, text: string|null, by: string|null, when: string}>
+     * @return list<array{id: string, title: string, text: string|null, by: string|null, when: string, at: int}>
      */
     private static function newest(Collection $entries): array
     {
-        return array_values($entries->sortByDesc('at')->take(self::HISTORY)->pluck('entry')->all());
+        return array_values($entries->sortByDesc('at')->take(self::HISTORY)
+            ->map(fn (array $entry): array => [...$entry['entry'], 'at' => $entry['at']])->all());
     }
 }

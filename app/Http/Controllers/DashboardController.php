@@ -17,7 +17,7 @@ class DashboardController extends Controller
         $user = $request->user();
 
         return match (true) {
-            $user->isAdministrator() => to_route('admin.approvals'),
+            $user->isAdministrator() => to_route('admin.home'),
             $user->can(Permission::LeadsClaim->value) => to_route('marketing.home'),
             $user->can(Permission::QuotationsSubmit->value) => to_route('sales.home'),
             $user->can(Permission::QuotationsDecide->value) => to_route('owner.approvals'),

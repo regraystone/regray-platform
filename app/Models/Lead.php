@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\InquiryDecisionType;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
+use App\Enums\Permission;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -93,6 +94,12 @@ class Lead extends Model
         return $this->owner_id === $user->id;
     }
 
+    /** Whether the user works on it: its owner, and on every claimed lead who may move it to another owner. */
+    public function isHandledBy(User $user): bool
+    {
+        return $this->isOwnedBy($user) || ($this->owner_id !== null && $user->can(Permission::LeadsReassign->value));
+    }
+
     /** @param  Builder<self>  $query */
     public function scopeUnclaimed(Builder $query): void
     {
@@ -103,6 +110,16 @@ class Lead extends Model
     public function scopeOwnedBy(Builder $query, User $user): void
     {
         $query->where('owner_id', $user->id);
+    }
+
+    /**
+     * The leads isHandledBy() is true for.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeHandledBy(Builder $query, User $user): void
+    {
+        $user->can(Permission::LeadsReassign->value) ? $query->whereNotNull('owner_id') : $query->where('owner_id', $user->id);
     }
 
     /**
